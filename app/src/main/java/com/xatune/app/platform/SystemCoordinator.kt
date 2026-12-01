@@ -77,6 +77,16 @@ object SystemCoordinator {
             android.util.Log.w("SystemCoordinator", "Failed to synchronize reminders", e)
         }
         CampusWidgets.publish(context, account, table, semesterId = semester, exams = examSnapshot)
+        if (account.isNotBlank() && CalendarSyncManager.isEnabled(context)) {
+            try {
+                val anchor = table?.monday?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() } ?: schoolToday()
+                CalendarSyncManager.syncIfEnabled(context, table, exams, anchor)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                android.util.Log.w("SystemCoordinator", "Failed to synchronize system calendar", e)
+            }
+        }
     } }
     fun maintain(context: Context) {
         WorkManager.getInstance(context).enqueueUniquePeriodicWork("campus-maintenance", ExistingPeriodicWorkPolicy.KEEP, PeriodicWorkRequestBuilder<MaintenanceWorker>(12, TimeUnit.HOURS).build())

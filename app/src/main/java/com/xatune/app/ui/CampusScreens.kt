@@ -629,6 +629,281 @@ fun CalendarScreen(controller: CampusController, onBack: () -> Unit) {
     }
 }
 
+@Composable
+private fun CalendarSyncSection(permissionEpoch: Int) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val syncState by CalendarSyncManager.state.collectAsStateWithLifecycle()
+    var hasPermission by remember { mutableStateOf(CalendarSyncManager.hasCalendarPermissions(context)) }
+    var busy by remember { mutableStateOf(false) }
+    var layoutMenuOpen by remember { mutableStateOf(false) }
+    var showPermissionDialog by remember { mutableStateOf(false) }
+    var showDisableDialog by remember { mutableStateOf(false) }
+    var removalError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        CalendarSyncManager.refreshState(context)
+        hasPermission = CalendarSyncManager.hasCalendarPermissions(context)
+    }
+
+    LaunchedEffect(permissionEpoch) {
+        if (permissionEpoch == 0) return@LaunchedEffect
+        val previous = hasPermission
+        val current = CalendarSyncManager.hasCalendarPermissions(context)
+        hasPermission = current
+        val loaded = CalendarSyncManager.refreshState(context)
+        if (!previous && current && loaded.enabled) {
+            CalendarSyncManager.syncCurrentAccount(context, manual = true)
+        }
+    }
+
+    fun openAppSettings() {
+        runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+            )
+        }
+    }
+
+    fun enableAfterGrant() {
+        val current = CalendarSyncManager.refreshState(context)
+        val ensureBoth = !current.includeCourses && !current.includeExams
+        CalendarSyncManager.updateSettings(
+            context = context,
+            enabled = true,
+            includeCourses = if (ensureBoth) true else current.includeCourses,
+            includeExams = if (ensureBoth) true else current.includeExams
+        )
+        scope.launch {
+            CalendarSyncManager.syncCurrentAccount(context, manual = true)
+        }
+    }
+
+    val calendarPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        val granted = results[Manifest.permission.READ_CALENDAR] == true &&
+            results[Manifest.permission.WRITE_CALENDAR] == true
+        hasPermission = granted || CalendarSyncManager.hasCalendarPermissions(context)
+        if (hasPermission) {
+            enableAfterGrant()
+        } else {
+            showPermissionDialog = true
+        }
+    }
+
+    fun requestDisable() {
+        if (busy) return
+        scope.launch {
+            busy = true
+            val hasManaged = CalendarSyncManager.hasManagedCalendars(context)
+            busy = false
+            if (hasManaged) {
+                showDisableDialog = true
+            } else {
+                CalendarSyncManager.updateSettings(context, enabled = false)
+            }
+        }
+    }
+
+    fun disableSync(removeCalendars: Boolean) {
+        CalendarSyncManager.updateSettings(context, enabled = false)
+        if (!removeCalendars) return
+        scope.launch {
+            busy = true
+            val error = CalendarSyncManager.removeManagedCalendars(context)
+            busy = false
+            if (!error.isNullOrBlank()) removalError = error
+        }
+    }
+
+    val footer = if (!syncState.enabled) {
+        "将当前学期课程与考试写入系统日历专属分组，不添加系统日历提醒闹钟，退出登录不删除已写入日程。"
+    } else {
+        when {
+            !hasPermission -> "未获得系统日历读写权限，开启后才会同步。"
+            !syncState.lastError.isNullOrBlank() -> syncState.lastError
+            syncState.lastSyncedAt != null -> "上次更新：${moneyTime(syncState.lastSyncedAt!!)}"
+            else -> "已开启自动更新，课表或考试更新时自动同步。"
+        }
+    }
+
+    GroupedSection(title = "写入日历日程", footer = footer) {
+        item { shape ->
+            GroupedToggleRow(
+                shape = shape,
+                title = "写入日历日程",
+                subtitle = "自动同步当前学期课程与考试到系统日历",
+                checked = syncState.enabled,
+                onCheckedChange = { target ->
+                    if (busy || target == syncState.enabled) return@GroupedToggleRow
+                    if (target) {
+                        if (CalendarSyncManager.hasCalendarPermissions(context)) {
+                            hasPermission = true
+                            enableAfterGrant()
+                        } else {
+                            calendarPermissionLauncher.launch(
+                                arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
+                            )
+                        }
+                    } else {
+                        requestDisable()
+                    }
+                },
+                icon = Icons.Default.Event,
+                enabled = !busy,
+                switchModifier = Modifier.testTag("calendarSyncEnabled")
+            )
+        }
+
+        if (syncState.enabled) {
+            item { shape ->
+                Box {
+                    GroupedNavigationRow(
+                        shape = shape,
+                        title = "日历方式",
+                        value = syncState.layout.label,
+                        enabled = !busy && !syncState.syncing,
+                        modifier = Modifier.testTag("calendarSyncLayout"),
+                        onClick = { layoutMenuOpen = true }
+                    )
+                    DropdownMenu(layoutMenuOpen, { layoutMenuOpen = false }) {
+                        CalendarSyncLayout.entries.forEach { option ->
+                            DropdownMenuItem(
+                                text = { Text(option.label) },
+                                onClick = {
+                                    layoutMenuOpen = false
+                                    if (option != syncState.layout) {
+                                        CalendarSyncManager.updateSettings(context, layout = option)
+                                        scope.launch { CalendarSyncManager.syncCurrentAccount(context, manual = true) }
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            item { shape ->
+                GroupedToggleRow(
+                    shape = shape,
+                    title = "写入课程",
+                    checked = syncState.includeCourses,
+                    onCheckedChange = { target ->
+                        if (busy || syncState.syncing || target == syncState.includeCourses) return@GroupedToggleRow
+                        if (!target && !syncState.includeExams) {
+                            requestDisable()
+                        } else {
+                            CalendarSyncManager.updateSettings(context, includeCourses = target)
+                            scope.launch { CalendarSyncManager.syncCurrentAccount(context, manual = true) }
+                        }
+                    },
+                    enabled = !busy && !syncState.syncing,
+                    switchModifier = Modifier.testTag("calendarSyncCourses")
+                )
+            }
+
+            item { shape ->
+                GroupedToggleRow(
+                    shape = shape,
+                    title = "写入考试",
+                    checked = syncState.includeExams,
+                    onCheckedChange = { target ->
+                        if (busy || syncState.syncing || target == syncState.includeExams) return@GroupedToggleRow
+                        if (!target && !syncState.includeCourses) {
+                            requestDisable()
+                        } else {
+                            CalendarSyncManager.updateSettings(context, includeExams = target)
+                            scope.launch { CalendarSyncManager.syncCurrentAccount(context, manual = true) }
+                        }
+                    },
+                    enabled = !busy && !syncState.syncing,
+                    switchModifier = Modifier.testTag("calendarSyncExams")
+                )
+            }
+
+            if (!hasPermission) {
+                item { shape ->
+                    GroupedNavigationRow(
+                        shape = shape,
+                        title = "前往系统设置开启日历权限",
+                        subtitle = "需要读写日历权限才能创建并更新专属日历",
+                        icon = Icons.Default.LockOpen,
+                        onClick = ::openAppSettings
+                    )
+                }
+            } else {
+                item { shape ->
+                    GroupedNavigationRow(
+                        shape = shape,
+                        title = "立即更新日历",
+                        value = if (syncState.syncing) "更新中…" else null,
+                        icon = Icons.Default.Sync,
+                        enabled = !busy && !syncState.syncing,
+                        modifier = Modifier.testTag("calendarSyncNow"),
+                        onClick = {
+                            scope.launch { CalendarSyncManager.syncCurrentAccount(context, manual = true) }
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    if (showPermissionDialog) {
+        AlertDialog(
+            onDismissRequest = { showPermissionDialog = false },
+            title = { Text("需要系统日历权限") },
+            text = { Text("请在系统设置中允许 XATune 读写日历，以便写入和自动更新课程与考试日程。") },
+            confirmButton = {
+                TextButton(onClick = { showPermissionDialog = false; openAppSettings() }) { Text("前往设置") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPermissionDialog = false }) { Text("取消") }
+            }
+        )
+    }
+
+    if (showDisableDialog) {
+        AlertDialog(
+            onDismissRequest = { showDisableDialog = false },
+            title = { Text("关闭写入日历日程") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("是否同时移除 XATune 创建的日历和日程？")
+                    Button(
+                        onClick = { showDisableDialog = false; disableSync(removeCalendars = true) },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("移除日历并关闭") }
+                    OutlinedButton(
+                        onClick = { showDisableDialog = false; disableSync(removeCalendars = false) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("保留日历并关闭") }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { showDisableDialog = false }) { Text("取消") }
+            }
+        )
+    }
+
+    removalError?.let { message ->
+        AlertDialog(
+            onDismissRequest = { removalError = null },
+            title = { Text("移除日历失败") },
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(onClick = { removalError = null }) { Text("好") }
+            }
+        )
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReminderScreen(controller: CampusController, onBack: () -> Unit) {
@@ -661,6 +936,10 @@ fun ReminderScreen(controller: CampusController, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier.fillMaxSize().testTag("reminders")
         ) {
+            item {
+                CalendarSyncSection(permissionEpoch = permissionEpoch)
+            }
+
             item {
                 GroupedSection(
                     title = "课程提醒",
