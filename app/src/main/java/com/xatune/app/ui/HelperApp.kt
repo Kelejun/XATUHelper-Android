@@ -230,6 +230,7 @@ import java.time.format.DateTimeFormatter
             onTimetableSettings = { timetableSettingsReturn = "settings"; page = "timetableSettings" },
             onInformationUpdates = { page = "informationUpdates" },
             onAppUpdates = { page = "appUpdates" },
+            onSupport = { page = "support" },
             onLoadProfile = { model.loadAcademic(AcademicKind.PLAN, "all") }
         )
         "timetableSettings" -> TimetableSettingsScreen(
@@ -255,6 +256,7 @@ import java.time.format.DateTimeFormatter
             onAutomaticUpdates = model::automaticUpdates,
             onCheckUpdates = { model.checkUpdates(manual = true) }
         )
+        "support" -> SupportScreen(onBack = { page = "settings" })
         "announcementHistory" -> announcements?.let { AnnouncementHistoryScreen(it, { page = "settings" }, { selectedAnnouncement = it }) }
         "electricity" -> model.campus?.let {
             ElectricityScreen(it, { page = null }, { page = "charge" }, onHistory = { page = "electricityHistory" })

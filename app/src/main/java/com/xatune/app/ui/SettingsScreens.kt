@@ -67,6 +67,7 @@ fun SettingsScreen(
     onTimetableSettings: (() -> Unit)? = null,
     onInformationUpdates: (() -> Unit)? = null,
     onAppUpdates: (() -> Unit)? = null,
+    onSupport: (() -> Unit)? = null,
     onLoadProfile: (() -> Unit)? = null
 ) {
     var confirmLogout by remember { mutableStateOf(false) }
@@ -288,6 +289,19 @@ fun SettingsScreen(
                                 icon = Icons.Default.PrivacyTip,
                                 onClick = { privacy = true }
                             )
+                        }
+                        if (onSupport != null) {
+                            item { shape ->
+                                GroupedNavigationRow(
+                                    shape = shape,
+                                    title = "赞助支持",
+                                    icon = Icons.Default.Favorite,
+                                    iconContainerColor = SupportHeartColor.copy(alpha = 0.14f),
+                                    iconTint = SupportHeartColor,
+                                    modifier = Modifier.testTag("supportEntry"),
+                                    onClick = onSupport
+                                )
+                            }
                         }
                         item { shape ->
                             GroupedToggleRow(
