@@ -70,6 +70,17 @@ class ReleaseAssetsTest(unittest.TestCase):
         self.assertIn("请下载XATune-v1.1.9.r32.abcdef0-arm64-v8a.apk**", notes)
         self.assertIn("### 提交记录\n\n- abcdef0 修复登录\n- 1234567 更新课表", notes)
         self.assertLess(notes.index("提交记录"), notes.index("- `arm64-v8a`"))
+        manifest = json.loads((self.output / "prerelease.update.json").read_text())
+        self.assertIn("提交记录：\n- abcdef0 修复登录\n- 1234567 更新课表", manifest["notes"])
+
+    def test_release_changelog_is_embedded_in_manifest_and_notes(self):
+        changelog = "更新内容：（自 1.1.8）\n\n- 新增：支持更新日志展示。"
+        self.prepare("release", changelog)
+        manifest = json.loads((self.output / "release.update.json").read_text())
+        self.assertIn(changelog, manifest["notes"])
+        notes = (self.output / "release-notes.md").read_text()
+        self.assertIn(changelog, notes)
+        self.assertLess(notes.index(changelog), notes.index("- `arm64-v8a`"))
 
     def test_prerelease_keeps_ci_names_and_rolling_tag(self):
         outputs = self.prepare("prerelease")

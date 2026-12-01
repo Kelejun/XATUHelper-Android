@@ -20,6 +20,7 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 const val RELEASES_URL = "https://github.com/Kelejun/XATUHelper-Android/releases"
+const val GITHUB_RELEASES_API_URL = "https://api.github.com/repos/Kelejun/XATUHelper-Android/releases/tags"
 const val API_BASE_URL = "https://api.xatune.cn"
 const val API_RELEASE_MANIFEST_URL = "$API_BASE_URL/download/release/release.update.json"
 const val API_RELEASE_DOWNLOAD_BASE_URL = "$API_BASE_URL/download/release"
@@ -52,7 +53,64 @@ data class AppUpdateState(
     val checking: Boolean = false, val message: String? = null, val offer: AppRelease? = null
 )
 
-fun updateNotesForDisplay(notes: String): String = notes.substringBefore("附件：").substringBefore("附件:").trim()
+private val RELEASE_VERSION_HEADER_REGEX = Regex(
+    """^XATune\s+\d+\.\d+\.\d+（构建\s*\d+）(?:，基于提交\s*`?[0-9a-fA-F]+`?。?)?$"""
+)
+private val ATTACHMENT_SECTION_REGEX = Regex("""(?m)^\s*(?:#{1,6}\s*)?附件[：:]?\s*$""")
+private val MARKDOWN_HEADING_PREFIX_REGEX = Regex("""^#{1,6}\s+""")
+
+private fun stripAttachmentSection(notes: String): String {
+    val withoutInline = notes.substringBefore("附件：").substringBefore("附件:")
+    val match = ATTACHMENT_SECTION_REGEX.find(withoutInline)
+    return (if (match != null) withoutInline.substring(0, match.range.first) else withoutInline).trim()
+}
+
+private fun isReleaseBoilerplateLine(line: String): Boolean {
+    val trimmed = line.trim()
+    if (trimmed.isEmpty()) return false
+    return trimmed.contains("国内服务器下载：") ||
+        trimmed.contains("对于大多数用户，如果你不知道该下哪个") ||
+        trimmed.contains("此处提供的是开发版的自动构建") ||
+        trimmed.startsWith("Commit:", ignoreCase = true) ||
+        RELEASE_VERSION_HEADER_REGEX.matches(trimmed)
+}
+
+private fun extractMeaningfulChangelog(notes: String): String {
+    val base = stripAttachmentSection(notes)
+    if (base.isEmpty()) return ""
+    val kept = buildList {
+        var lastBlank = true
+        for (rawLine in base.lines()) {
+            if (isReleaseBoilerplateLine(rawLine)) continue
+            val normalized = rawLine.trimEnd().let { line ->
+                val trimmedStart = line.trimStart()
+                if (trimmedStart.startsWith("#")) MARKDOWN_HEADING_PREFIX_REGEX.replace(trimmedStart, "") else line
+            }
+            if (normalized.isBlank()) {
+                if (!lastBlank) {
+                    add("")
+                    lastBlank = true
+                }
+            } else {
+                add(normalized)
+                lastBlank = false
+            }
+        }
+    }
+    return kept.joinToString("\n").trim()
+}
+
+fun hasDetailedUpdateNotes(notes: String): Boolean = extractMeaningfulChangelog(notes).isNotBlank()
+
+fun updateNotesForDisplay(notes: String): String {
+    val cleaned = extractMeaningfulChangelog(notes)
+    return if (cleaned.isNotBlank()) cleaned else stripAttachmentSection(notes)
+}
+
+fun githubReleaseApiUrl(channel: UpdateChannel, version: String): String {
+    val tag = if (channel == UpdateChannel.PRERELEASE) "Prerelease" else "v$version"
+    return "$GITHUB_RELEASES_API_URL/$tag"
+}
 fun updateManifestUrl(channel: UpdateChannel): String = when (channel) {
     UpdateChannel.RELEASE -> "$RELEASES_URL/latest/download/release.update.json"
     UpdateChannel.PRERELEASE -> "$RELEASES_URL/download/Prerelease/prerelease.update.json"
@@ -104,7 +162,8 @@ class AppUpdateRepository(
     private val endpoint: (UpdateChannel, UpdateServer) -> String = ::updateManifestUrl,
     private val currentVersionCode: Int = BuildConfig.VERSION_CODE,
     private val clock: () -> Long = System::currentTimeMillis,
-    private val apiDownloadUrl: () -> String = { apiReleaseDownloadUrl() }
+    private val apiDownloadUrl: () -> String = { apiReleaseDownloadUrl() },
+    private val releaseNotesUrl: (UpdateChannel, String) -> String = ::githubReleaseApiUrl
 ) {
     private val stateMutex = Mutex()
     private val checkMutex = Mutex()
@@ -151,14 +210,21 @@ class AppUpdateRepository(
                 val version = json.get("versionName")?.asString?.takeIf { it.isNotBlank() } ?: throw IOException("清单缺少版本名称")
                 val githubUrl = if (settings.channel == UpdateChannel.PRERELEASE) "$RELEASES_URL/tag/Prerelease" else "$RELEASES_URL/tag/v$version"
                 val apiUrl = if (settings.channel == UpdateChannel.RELEASE) apiDownloadUrl() else null
-                AppRelease(
+                val manifestNotes = json.get("notes")?.takeUnless { it.isJsonNull }?.asString.orEmpty().take(8000)
+                val baseRelease = AppRelease(
                     version = version,
-                    notes = json.get("notes")?.takeUnless { it.isJsonNull }?.asString.orEmpty().take(4000),
+                    notes = manifestNotes,
                     url = githubUrl,
                     versionCode = code,
                     server = settings.server,
                     apiUrl = apiUrl
                 )
+                if (code > currentVersionCode && !hasDetailedUpdateNotes(manifestNotes)) {
+                    val fetchedNotes = fetchReleaseNotes(settings.channel, version)
+                    if (!fetchedNotes.isNullOrBlank() && hasDetailedUpdateNotes(fetchedNotes)) {
+                        baseRelease.copy(notes = fetchedNotes.take(8000))
+                    } else baseRelease
+                } else baseRelease
             }
             val newer = release.versionCode > currentVersionCode
             record(settings, !manual, true, if (newer) "发现新版本 ${release.version}（${release.versionCode}）" else "当前已是最新版本", release.takeIf { newer })
@@ -190,6 +256,29 @@ class AppUpdateRepository(
             }
         }
         throw IOException("$serverName ${channel.label}更新清单尚未发布（HTTP 404）")
+    }
+
+    private fun fetchReleaseNotes(channel: UpdateChannel, version: String): String? = try {
+        val url = releaseNotesUrl(channel, version).toHttpUrl()
+        val notesClient = client.newBuilder()
+            .connectTimeout(4, TimeUnit.SECONDS)
+            .readTimeout(4, TimeUnit.SECONDS)
+            .callTimeout(6, TimeUnit.SECONDS)
+            .build()
+        val request = Request.Builder().url(url)
+            .header("Accept", "application/vnd.github+json")
+            .header("User-Agent", "XATune-Android")
+            .build()
+        notesClient.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return null
+            val body = response.body?.string()?.takeIf { it.isNotBlank() } ?: return null
+            val json = JsonParser.parseString(body).asJsonObject
+            json.get("body")?.takeUnless { it.isJsonNull }?.asString?.take(8000)
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 
     private suspend fun record(settings: UpdateSettings, automatic: Boolean, success: Boolean, detail: String, release: AppRelease?) = stateMutex.withLock {

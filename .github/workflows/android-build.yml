@@ -11,6 +11,11 @@ on:
         options:
           - prerelease
           - release
+      changelog:
+        description: 正式版更新日志（可选，将写入发布说明与更新清单）
+        type: string
+        required: false
+        default: ''
   schedule:
     - cron: "0 22 * * *" # 北京时间每天 06:00，仅更新预发布渠道
 
@@ -70,4 +75,5 @@ jobs:
     uses: ./.github/workflows/android-package.yml
     with:
       channel: release
+      changelog: ${{ inputs.changelog }}
     secrets: inherit

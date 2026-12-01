@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -82,15 +83,43 @@ import java.time.format.DateTimeFormatter
         onDismissRequest = onDismiss,
         title = { Text("发现新版本 ${release.version}") },
         text = {
-            Column(
-                Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
                     if (apiUrl != null) "确认后将在浏览器中打开对应下载链接，由你完成安装。"
-                    else "确认后将在浏览器中打开 GitHub Release 页面，由你下载并安装新版本。"
+                    else "确认后将在浏览器中打开 GitHub Release 页面，由你下载并安装新版本。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                if (notes.isNotBlank()) Text(notes)
+                if (notes.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth().testTag("updateChangelog")
+                    ) {
+                        Column(
+                            Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                "更新日志",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 240.dp)
+                                    .verticalScroll(rememberScrollState())
+                            ) {
+                                Text(
+                                    notes,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    lineHeight = 20.sp
+                                )
+                            }
+                        }
+                    }
+                }
                 if (linkError) {
                     Text(
                         "没有可打开下载链接的浏览器，请安装浏览器后重试。",
@@ -158,6 +187,66 @@ import java.time.format.DateTimeFormatter
     }
 }
 
+private data class CourseDetailTarget(
+    val block: CourseBlock,
+    val readOnly: Boolean = false,
+    val ownerName: String? = null,
+    val manualPeerId: String? = null
+)
+
+private data class DecodedPeerImport(
+    val payload: TimetableShareCodec.Payload,
+    val replacingPeer: PeerTimetable? = null
+)
+
+private fun participantsForWeek(state: UiState, week: Int): List<TimetableParticipant> {
+    val selfBlocks = state.table?.let { blocksFor(it.courses, week, state.hideRemoteCourses) }.orEmpty()
+    val result = mutableListOf<TimetableParticipant>()
+    state.selectedParticipantIds.forEach { id ->
+        if (id == TimetableMemberID.SELF_ID) {
+            result.add(
+                TimetableParticipant(
+                    id = TimetableMemberID.SELF_ID,
+                    name = "我",
+                    badge = "我",
+                    colorIndex = PeerPalette.SELF_COLOR_INDEX,
+                    isSelf = true,
+                    mode = PeerShareMode.FULL,
+                    blocks = selfBlocks
+                )
+            )
+        } else {
+            state.peerTimetables.firstOrNull { it.id == id }?.let { peer ->
+                result.add(
+                    TimetableParticipant(
+                        id = peer.id,
+                        name = peer.nickname,
+                        badge = peer.badgeText,
+                        colorIndex = peer.colorIndex,
+                        isSelf = false,
+                        mode = peer.mode,
+                        blocks = peer.blocksInWeek(week)
+                    )
+                )
+            }
+        }
+    }
+    if (result.isEmpty()) {
+        result.add(
+            TimetableParticipant(
+                id = TimetableMemberID.SELF_ID,
+                name = "我",
+                badge = "我",
+                colorIndex = PeerPalette.SELF_COLOR_INDEX,
+                isSelf = true,
+                mode = PeerShareMode.FULL,
+                blocks = selfBlocks
+            )
+        )
+    }
+    return result
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun MainShell(state: UiState, model: HelperViewModel, onRelogin: () -> Unit, announcements: AnnouncementViewModel?) {
     var selectedAnnouncement by remember { mutableStateOf<com.xatune.app.data.ReceivedAnnouncement?>(null) }
@@ -167,13 +256,35 @@ import java.time.format.DateTimeFormatter
     var remindersReturn by rememberSaveable { mutableStateOf<String?>("settings") }
     var academicScope by rememberSaveable { mutableStateOf<String?>(null) }
     var showCalibration by remember { mutableStateOf(false) }
-    var course by remember { mutableStateOf<CourseBlock?>(null) }
+    var courseDetail by remember { mutableStateOf<CourseDetailTarget?>(null) }
+    var dualSelection by remember { mutableStateOf<DualSlotSelection?>(null) }
+    var groupSelection by remember { mutableStateOf<GroupGridRun?>(null) }
     var editRequest by remember { mutableStateOf<CourseEditRequest?>(null) }
     var history by remember { mutableStateOf(false) }
     var timetableTitleMenu by remember { mutableStateOf(false) }
     var timetableOverflow by remember { mutableStateOf(false) }
+    var showPeerSelector by remember { mutableStateOf(false) }
+    var showShareQr by remember { mutableStateOf(false) }
+    var showScanner by remember { mutableStateOf(false) }
+    var scannerUpdatingPeer by remember { mutableStateOf<PeerTimetable?>(null) }
+    var pendingImport by remember { mutableStateOf<DecodedPeerImport?>(null) }
+    var editingPeerMeta by remember { mutableStateOf<PeerTimetable?>(null) }
+    var showManualPeerCreate by remember { mutableStateOf(false) }
+    var managingManualPeerId by remember { mutableStateOf<String?>(null) }
+    var addingManualCoursePeerId by remember { mutableStateOf<String?>(null) }
+    var editingManualCourse by remember { mutableStateOf<Pair<String, CourseBlock>?>(null) }
+    var showCommonFree by remember { mutableStateOf(false) }
+    var crossSemesterSavedPeer by remember { mutableStateOf<PeerTimetable?>(null) }
     val canEdit = state.table != null && state.kind == TableKind.STUDENT && !state.busy
-    LaunchedEffect(state.account, state.selectedSemester, state.kind) { course = null; editRequest = null; history = false }
+    val isViewingOnlySelf = state.selectedParticipantIds.size == 1 && state.selectedParticipantIds.first() == TimetableMemberID.SELF_ID
+    val soleSelectedManualPeer = remember(state.selectedParticipantIds, state.peerTimetables) {
+        if (state.selectedParticipantIds.size == 1 && state.selectedParticipantIds.first() != TimetableMemberID.SELF_ID) {
+            state.peerTimetables.firstOrNull { it.id == state.selectedParticipantIds.first() && it.isManualPeer }
+        } else null
+    }
+    LaunchedEffect(state.account, state.selectedSemester, state.kind) {
+        courseDetail = null; dualSelection = null; groupSelection = null; editRequest = null; history = false
+    }
     val requestedPage by model.destination.collectAsStateWithLifecycle()
     LaunchedEffect(requestedPage) {
         val request = requestedPage
@@ -316,7 +427,7 @@ import java.time.format.DateTimeFormatter
                                 onRefresh = model::refresh,
                                 modifier = Modifier.weight(1f).fillMaxWidth()
                             ) {
-                                HomeScreen(state, { tab = 1 }, { course = it }, { model.campus?.dismissError(); page = it }, campusState)
+                                HomeScreen(state, { tab = 1 }, { courseDetail = CourseDetailTarget(it) }, { model.campus?.dismissError(); page = it }, campusState)
                             }
                         }
                         1 -> Column(Modifier.fillMaxSize()) {
@@ -357,8 +468,12 @@ import java.time.format.DateTimeFormatter
                                     }
                                 },
                                 actions = {
-                                    if (canEdit) {
+                                    if (isViewingOnlySelf && canEdit) {
                                         IconButton(onClick = { editRequest = CourseEditRequest(EditKind.ADD) }) {
+                                            Icon(Icons.Default.Add, "添加课程")
+                                        }
+                                    } else if (soleSelectedManualPeer != null) {
+                                        IconButton(onClick = { addingManualCoursePeerId = soleSelectedManualPeer.id }) {
                                             Icon(Icons.Default.Add, "添加课程")
                                         }
                                     }
@@ -369,6 +484,11 @@ import java.time.format.DateTimeFormatter
                                             }
                                         }
                                         DropdownMenu(expanded = timetableOverflow, onDismissRequest = { timetableOverflow = false }) {
+                                            DropdownMenuItem(
+                                                text = { Text("多人课表") },
+                                                leadingIcon = { Icon(Icons.Default.Groups, null, Modifier.size(20.dp)) },
+                                                onClick = { timetableOverflow = false; showPeerSelector = true }
+                                            )
                                             if (canEdit) {
                                                 DropdownMenuItem(
                                                     text = {
@@ -378,7 +498,7 @@ import java.time.format.DateTimeFormatter
                                                     onClick = { timetableOverflow = false; history = true }
                                                 )
                                             }
-                                            if (!state.demo) {
+                                            if (!state.demo && TimetableMemberID.SELF_ID in state.selectedParticipantIds) {
                                                 DropdownMenuItem(
                                                     text = { Text("刷新课表") },
                                                     leadingIcon = { Icon(Icons.Default.Refresh, null, Modifier.size(20.dp)) },
@@ -418,7 +538,15 @@ import java.time.format.DateTimeFormatter
                                 onRefresh = model::refresh,
                                 modifier = Modifier.weight(1f).fillMaxWidth()
                             ) {
-                                TimetableScreen(state, model, { course = it })
+                                TimetableScreen(
+                                    state = state,
+                                    model = model,
+                                    onCourse = { courseDetail = it },
+                                    onDualSelect = { dualSelection = it },
+                                    onGroupSelect = { groupSelection = it },
+                                    onOpenPeerSelector = { showPeerSelector = true },
+                                    onOpenCommonFree = { showCommonFree = true }
+                                )
                             }
                         }
                         else -> CampusScreen(
@@ -489,7 +617,7 @@ import java.time.format.DateTimeFormatter
     selectedAnnouncement?.let { record ->
         announcements?.let { center -> AnnouncementDetail(record.announcement, record.receivedAt, center) { center.acknowledge(record); selectedAnnouncement = null } }
     }
-    if (page == null && course == null && editRequest == null && !history && !showCalibration && selectedAnnouncement == null &&
+    if (page == null && courseDetail == null && dualSelection == null && groupSelection == null && editRequest == null && !history && !showCalibration && !showPeerSelector && !showShareQr && !showScanner && pendingImport == null && !showCommonFree && selectedAnnouncement == null &&
         state.notice == null && update.offer == null && (state.demo || campusState.promptedClasses || tab != 1)) {
         announcements?.let { AnnouncementNotification(it) }
     }
@@ -501,24 +629,257 @@ import java.time.format.DateTimeFormatter
             model.dismissNotice()
         }, onDismiss = model::dismissNotice)
     }
-    course?.let { selected ->
-        ModalBottomSheet(onDismissRequest = { course = null }) {
+    courseDetail?.let { detail ->
+        val manualPeer = detail.manualPeerId?.let { id -> state.peerTimetables.firstOrNull { it.id == id } }
+        val selected = remember(detail, manualPeer) {
+            if (manualPeer != null && detail.block.occurrenceIds.isNotEmpty()) {
+                manualPeer.allCourseBlocks.firstOrNull { it.occurrenceIds == detail.block.occurrenceIds } ?: detail.block
+            } else detail.block
+        }
+        ModalBottomSheet(onDismissRequest = { courseDetail = null }) {
             Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(selected.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                detail.ownerName?.let { owner ->
+                    DetailRow(Icons.Default.Groups, "成员：$owner")
+                }
                 DetailRow(Icons.Default.Schedule, "周${"一二三四五六日"[selected.day - 1]} · ${selected.periodText} · ${Periods.range(selected)}")
                 DetailRow(Icons.Default.LocationOn, selected.room.ifEmpty { "未提供教室" })
                 DetailRow(Icons.Default.Person, selected.teacher.ifEmpty { "未提供教师" })
-                DetailRow(Icons.Default.DateRange, "上课周次：${selected.weeks.joinToString("、")}")
-                if (canEdit) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
-                    FilledTonalButton(onClick = { editRequest = CourseEditRequest(EditKind.MOVE, selected); course = null }) { Text("修改课程") }
-                    OutlinedButton(
-                        onClick = { editRequest = CourseEditRequest(EditKind.REMOVE, selected); course = null },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                    ) { Text("移除课程") }
+                DetailRow(Icons.Default.DateRange, "上课周次：${selected.weeksText.ifEmpty { selected.weeks.joinToString("、") }}")
+                if (!detail.readOnly && canEdit) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
+                        FilledTonalButton(onClick = { editRequest = CourseEditRequest(EditKind.MOVE, selected); courseDetail = null }) { Text("修改课程") }
+                        OutlinedButton(
+                            onClick = { editRequest = CourseEditRequest(EditKind.REMOVE, selected); courseDetail = null },
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                        ) { Text("移除课程") }
+                    }
+                } else if (manualPeer != null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
+                        FilledTonalButton(onClick = { editingManualCourse = manualPeer.id to selected; courseDetail = null }) { Text("编辑课程") }
+                        OutlinedButton(
+                            onClick = {
+                                model.removeManualPeerCourse(manualPeer.id, selected.occurrenceIds)
+                                courseDetail = null
+                            },
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                        ) { Text("删除课程") }
+                    }
                 }
-                if (!selected.key.startsWith("local-")) Text("课程号 ${selected.key}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                if (!detail.readOnly && !selected.key.startsWith("local-") && !selected.key.startsWith("ext-") && selected.key.isNotEmpty()) {
+                    Text("课程号 ${selected.key}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
+    }
+
+    dualSelection?.let { sel ->
+        DualSlotDetailSheet(selection = sel, onDismiss = { dualSelection = null })
+    }
+
+    groupSelection?.let { run ->
+        GroupSlotDetailSheet(run = run, onDismiss = { groupSelection = null })
+    }
+
+    if (showPeerSelector) {
+        val activeSemesterName = state.semesters.firstOrNull { it.id == state.selectedSemester }?.name
+            ?: state.table?.semester?.name
+            ?: "当前学期"
+        val currentParticipants = participantsForWeek(state, state.week)
+        PeerSelectorSheet(
+            week = state.week,
+            semesterName = activeSemesterName,
+            kind = state.kind,
+            unitCount = state.table?.unitCount ?: 12,
+            showWeekend = state.showWeekend,
+            peers = state.peerTimetables,
+            selectedParticipantIds = state.selectedParticipantIds,
+            participants = currentParticipants,
+            onToggleParticipant = model::toggleParticipant,
+            onEditPeer = { editingPeerMeta = it },
+            onDeletePeer = { model.deletePeerTimetable(it.id) },
+            onOpenShare = { showShareQr = true },
+            onOpenScanner = { target -> scannerUpdatingPeer = target; showScanner = true },
+            onOpenManualCreate = { showManualPeerCreate = true },
+            onOpenManualManage = { managingManualPeerId = it.id },
+            onOpenCommonFree = { showCommonFree = true },
+            onDismiss = { showPeerSelector = false }
+        )
+    }
+
+    if (showCommonFree) {
+        val activeSemesterName = state.semesters.firstOrNull { it.id == state.selectedSemester }?.name
+            ?: state.table?.semester?.name
+            ?: ""
+        val currentParticipants = participantsForWeek(state, state.week)
+        val periodCount = maxOf(
+            currentParticipants.flatMap { it.blocks }.maxOfOrNull { it.end } ?: 0,
+            (state.table?.unitCount ?: 12).coerceIn(8, 12)
+        )
+        val slots = MultiTimetablePlanner.commonFreeSlots(
+            participants = currentParticipants,
+            dayCount = if (state.showWeekend) 7 else 5,
+            periodCount = periodCount
+        )
+        CommonFreeSlotsSheet(
+            week = state.week,
+            semesterName = activeSemesterName,
+            participants = currentParticipants,
+            slots = slots,
+            onDismiss = { showCommonFree = false }
+        )
+    }
+
+    if (showShareQr) {
+        val activeSemesterId = state.selectedSemester.ifBlank { state.table?.semester?.id.orEmpty() }
+        val activeSemesterName = state.semesters.firstOrNull { it.id == activeSemesterId }?.name
+            ?: state.table?.semester?.name
+            ?: activeSemesterId
+        TimetableShareDialog(
+            memberId = model.selfShareMemberId(),
+            initialNickname = model.selfShareNickname(),
+            semesterId = activeSemesterId,
+            semesterName = activeSemesterName,
+            courses = model.shareableSelfCourses(),
+            onNicknameChange = model::saveSelfShareNickname,
+            onDismiss = { showShareQr = false }
+        )
+    }
+
+    if (showScanner) {
+        val targetPeer = scannerUpdatingPeer
+        TimetableQRScannerDialog(
+            updatingPeerName = targetPeer?.nickname,
+            onDismiss = {
+                showScanner = false
+                scannerUpdatingPeer = null
+            },
+            onDecoded = { payload ->
+                showScanner = false
+                scannerUpdatingPeer = null
+                pendingImport = DecodedPeerImport(payload, replacingPeer = targetPeer)
+            }
+        )
+    }
+
+    pendingImport?.let { decoded ->
+        val activeSemesterId = state.selectedSemester.ifBlank { state.table?.semester?.id.orEmpty() }
+        PeerImportConfirmDialog(
+            payload = decoded.payload,
+            activeSemesterId = activeSemesterId,
+            existingPeer = model.existingPeer(decoded.payload.memberId, decoded.payload.semesterId),
+            replacingPeer = decoded.replacingPeer,
+            suggestedColorIndex = model.suggestedPeerColorIndex(decoded.payload.semesterId),
+            onDismiss = { pendingImport = null },
+            onSave = { peer, replacingId, isDifferentSemester ->
+                model.savePeerTimetable(peer, replacingPeerId = replacingId)
+                if (isDifferentSemester && state.semesters.any { it.id == peer.semesterId }) {
+                    crossSemesterSavedPeer = peer
+                }
+            }
+        )
+    }
+
+    editingPeerMeta?.let { target ->
+        PeerEditDialog(
+            peer = target,
+            onDismiss = { editingPeerMeta = null },
+            onSave = { nick, colorIdx, school, offset ->
+                model.updatePeerMetadata(target.id, nick, colorIdx, school, offset)
+            }
+        )
+    }
+
+    if (showManualPeerCreate) {
+        val activeSemesterId = state.selectedSemester.ifBlank { state.table?.semester?.id.orEmpty() }
+        ManualPeerCreateDialog(
+            suggestedColorIndex = model.suggestedPeerColorIndex(activeSemesterId),
+            onDismiss = { showManualPeerCreate = false },
+            onCreate = { nick, school, colorIdx, offset ->
+                val created = model.createManualPeer(nick, school, colorIdx, offset)
+                managingManualPeerId = created.id
+            }
+        )
+    }
+
+    managingManualPeerId?.let { peerId ->
+        val peer = state.peerTimetables.firstOrNull { it.id == peerId }
+        ManualPeerCourseManagerDialog(
+            peer = peer,
+            defaultWeek = state.week,
+            onDismiss = { managingManualPeerId = null },
+            onEditMeta = { editingPeerMeta = it },
+            onRequestQRUpdate = { target ->
+                scannerUpdatingPeer = target
+                showScanner = true
+            },
+            onAddCourse = { name, teacher, room, day, start, end, weeks ->
+                model.addManualPeerCourse(peerId, name, teacher, room, day, start, end, weeks)
+            },
+            onUpdateCourse = { oldIds, name, teacher, room, day, start, end, weeks ->
+                model.updateManualPeerCourse(peerId, oldIds, name, teacher, room, day, start, end, weeks)
+            },
+            onRemoveCourse = { ids ->
+                model.removeManualPeerCourse(peerId, ids)
+            }
+        )
+    }
+
+    addingManualCoursePeerId?.let { peerId ->
+        val peer = state.peerTimetables.firstOrNull { it.id == peerId }
+        if (peer != null) {
+            ManualPeerCourseEditorDialog(
+                peer = peer,
+                editingBlock = null,
+                defaultWeek = state.week,
+                onDismiss = { addingManualCoursePeerId = null },
+                onSave = { name, teacher, room, day, start, end, weeks ->
+                    model.addManualPeerCourse(peerId, name, teacher, room, day, start, end, weeks)
+                },
+                onDelete = null
+            )
+        } else {
+            addingManualCoursePeerId = null
+        }
+    }
+
+    editingManualCourse?.let { (peerId, block) ->
+        val peer = state.peerTimetables.firstOrNull { it.id == peerId }
+        if (peer != null) {
+            ManualPeerCourseEditorDialog(
+                peer = peer,
+                editingBlock = block,
+                defaultWeek = state.week,
+                onDismiss = { editingManualCourse = null },
+                onSave = { name, teacher, room, day, start, end, weeks ->
+                    model.updateManualPeerCourse(peerId, block.occurrenceIds, name, teacher, room, day, start, end, weeks)
+                },
+                onDelete = {
+                    model.removeManualPeerCourse(peerId, block.occurrenceIds)
+                }
+            )
+        } else {
+            editingManualCourse = null
+        }
+    }
+
+    crossSemesterSavedPeer?.let { savedPeer ->
+        AlertDialog(
+            onDismissRequest = { crossSemesterSavedPeer = null },
+            title = { Text("已归档到对应学期") },
+            text = { Text("「${savedPeer.nickname}」的课表属于 ${savedPeer.semesterName}，已自动归档到该学期。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        crossSemesterSavedPeer = null
+                        model.selectSemesterAndPeer(savedPeer.semesterId, savedPeer.id)
+                    }
+                ) { Text("切换查看") }
+            },
+            dismissButton = {
+                TextButton(onClick = { crossSemesterSavedPeer = null }) { Text("稍后") }
+            }
+        )
     }
 
     editRequest?.let { request -> if (state.table != null) TimetableEditDialog(state, request, { editRequest = null }, model::saveEdits) }
@@ -760,7 +1121,15 @@ import java.time.format.DateTimeFormatter
     }
 }
 
-@Composable private fun TimetableScreen(state: UiState, model: HelperViewModel, onCourse: (CourseBlock) -> Unit) {
+@Composable private fun TimetableScreen(
+    state: UiState,
+    model: HelperViewModel,
+    onCourse: (CourseDetailTarget) -> Unit,
+    onDualSelect: (DualSlotSelection) -> Unit,
+    onGroupSelect: (GroupGridRun) -> Unit,
+    onOpenPeerSelector: () -> Unit,
+    onOpenCommonFree: () -> Unit
+) {
     val showWeekend = state.showWeekend
     var weeksOpen by remember { mutableStateOf(false) }
     val pager = rememberPagerState(initialPage = state.week - 1, pageCount = { 30 })
@@ -768,6 +1137,17 @@ import java.time.format.DateTimeFormatter
     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.distinctUntilChanged().collect { model.changeWeek(it + 1) } }
     val isCurrentSemester = state.selectedSemester == state.currentSemester
     val currentWeekNumber = state.table?.let { weekOf(LocalDate.parse(it.monday), schoolToday()) }
+    val currentParticipants = remember(state.selectedParticipantIds, state.peerTimetables, state.table, state.week, state.hideRemoteCourses) {
+        participantsForWeek(state, state.week)
+    }
+    val peerButtonTitle = when (currentParticipants.size) {
+        0, 1 -> currentParticipants.firstOrNull()?.name ?: "我"
+        2 -> "${currentParticipants[0].badge}·${currentParticipants[1].badge}"
+        else -> "${currentParticipants.size}人"
+    }
+    val peerButtonColorIndices = currentParticipants.take(3).map { it.colorIndex }
+    val freeGreen = Color(0xFF1F8F57)
+
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 6.dp),
@@ -813,40 +1193,183 @@ import java.time.format.DateTimeFormatter
             if (isCurrentSemester && currentWeekNumber != null && state.week != currentWeekNumber) {
                 TextButton(
                     onClick = { model.changeWeek(currentWeekNumber) },
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                     modifier = Modifier.height(32.dp)
                 ) {
-                    Text("回到本周", style = MaterialTheme.typography.labelLarge)
+                    Text(if (state.peerTimetables.isEmpty()) "回到本周" else "本周", style = MaterialTheme.typography.labelLarge)
                 }
             } else if (!isCurrentSemester && state.currentSemester.isNotBlank()) {
                 TextButton(
                     onClick = { model.select(state.currentSemester, TableKind.STUDENT) },
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                     modifier = Modifier.height(32.dp)
                 ) {
-                    Text("回到现在", style = MaterialTheme.typography.labelLarge)
+                    Text(if (state.peerTimetables.isEmpty()) "回到现在" else "现在", style = MaterialTheme.typography.labelLarge)
+                }
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(end = 6.dp)
+            ) {
+                if (state.selectedParticipantIds.size >= 3) {
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(freeGreen.copy(alpha = 0.14f))
+                            .clickable(onClick = onOpenCommonFree)
+                            .padding(horizontal = 8.dp, vertical = 5.dp)
+                            .semantics { contentDescription = "查看本周共同空课" },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Default.EventAvailable, null, tint = freeGreen, modifier = Modifier.size(18.dp))
+                    }
+                }
+
+                if (state.peerTimetables.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 34.dp, height = 30.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                            .clickable(onClick = onOpenPeerSelector)
+                            .testTag("peerSelector")
+                            .semantics { contentDescription = "多人课表" },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Default.Groups,
+                            null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                            .clickable(onClick = onOpenPeerSelector)
+                            .padding(horizontal = 9.dp, vertical = 5.dp)
+                            .testTag("peerSelector")
+                            .semantics { contentDescription = "多人课表" },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy((-3).dp)) {
+                            peerButtonColorIndices.forEach { colorIdx ->
+                                Box(
+                                    modifier = Modifier
+                                        .size(9.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.surface)
+                                        .padding(1.dp)
+                                        .clip(CircleShape)
+                                        .background(PeerPalette.color(colorIdx))
+                                )
+                            }
+                        }
+                        Text(
+                            text = peerButtonTitle,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Icon(
+                            Icons.Default.ArrowDropDown,
+                            null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
                 }
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-        if (state.table == null) {
+        if (state.table == null && state.peerTimetables.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Text(if (state.busy) "正在获取课表…" else "此学期尚无离线课表，请刷新或校准周次。", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
-            val table = state.table
-            val courseColors = remember(table.courses) { CoursePalette.regularIndices(table.courses) }
+            val baseMonday = state.table?.let { LocalDate.parse(it.monday) } ?: mondayOf(schoolToday())
+            val unitCount = state.table?.unitCount ?: 12
+            val selfCourseColors = remember(state.table?.courses) {
+                CoursePalette.regularIndices(state.table?.courses.orEmpty())
+            }
+            val peerColorMaps = remember(state.peerTimetables) {
+                state.peerTimetables.associate { peer ->
+                    peer.id to CoursePalette.indices(peer.courses.map { it.key })
+                }
+            }
             HorizontalPager(state = pager, modifier = Modifier.weight(1f).testTag("weekPager"), key = { it }) { page ->
-                val blocks = remember(table.courses, page, state.hideRemoteCourses) { blocksFor(table.courses, page + 1, state.hideRemoteCourses) }
+                val targetWeek = page + 1
+                val monday = baseMonday.plusWeeks(page.toLong())
+                val active = remember(state.selectedParticipantIds, state.peerTimetables, state.table, targetWeek, state.hideRemoteCourses) {
+                    participantsForWeek(state, targetWeek)
+                }
                 Box(Modifier.fillMaxSize().then(if (page == pager.currentPage) Modifier else Modifier.clearAndSetSemantics { })) {
-                    WeekGrid(blocks, courseColors, table.unitCount, LocalDate.parse(table.monday).plusWeeks(page.toLong()), showWeekend, onCourse)
+                    when {
+                        active.size >= 3 -> GroupWeekGrid(
+                            participants = active,
+                            units = unitCount,
+                            monday = monday,
+                            weekend = showWeekend,
+                            onSelect = onGroupSelect
+                        )
+                        active.size == 2 -> DualWeekGrid(
+                            first = active[0],
+                            second = active[1],
+                            units = unitCount,
+                            monday = monday,
+                            weekend = showWeekend,
+                            onSelect = onDualSelect
+                        )
+                        else -> {
+                            val single = active[0]
+                            val manualPeer = if (single.isSelf) null else state.peerTimetables.firstOrNull { it.id == single.id && it.isManualPeer }
+                            val colors = if (single.isSelf) selfCourseColors else peerColorMaps[single.id].orEmpty()
+                            val emptyMessage = when {
+                                single.isSelf -> "本周没有课程安排"
+                                manualPeer != null -> "${single.name}这一周没有课，点右上角 + 可添加课程"
+                                else -> "${single.name}这一周没有课"
+                            }
+                            WeekGrid(
+                                blocks = single.blocks,
+                                courseColors = colors,
+                                units = unitCount,
+                                monday = monday,
+                                weekend = showWeekend,
+                                emptyMessage = emptyMessage,
+                                onCourse = { block ->
+                                    onCourse(
+                                        CourseDetailTarget(
+                                            block = block,
+                                            readOnly = !single.isSelf,
+                                            ownerName = if (single.isSelf) null else single.name,
+                                            manualPeerId = manualPeer?.id
+                                        )
+                                    )
+                                }
+                            )
+                        }
+                    }
                 }
             }
         }
     }
 }
 
-@Composable private fun WeekGrid(blocks: List<CourseBlock>, courseColors: Map<String, Int>, units: Int, monday: LocalDate, weekend: Boolean, onCourse: (CourseBlock) -> Unit) {
+@Composable private fun WeekGrid(
+    blocks: List<CourseBlock>,
+    courseColors: Map<String, Int>,
+    units: Int,
+    monday: LocalDate,
+    weekend: Boolean,
+    emptyMessage: String = "本周没有课程安排",
+    onCourse: (CourseBlock) -> Unit
+) {
     val days = if (weekend) 7 else 5
     val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     val header = (40 * fontScale).dp
@@ -998,7 +1521,7 @@ import java.time.format.DateTimeFormatter
                     }
                     if (visibleBlocks.isEmpty()) {
                         Text(
-                            "本周没有课程安排",
+                            emptyMessage,
                             Modifier
                                 .align(Alignment.TopCenter)
                                 .padding(top = 64.dp)

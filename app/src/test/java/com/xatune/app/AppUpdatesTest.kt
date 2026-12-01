@@ -196,4 +196,99 @@ class AppUpdatesTest {
     @Test fun attachmentSectionIsExcludedFromDisplayedReleaseNotes() {
         assertEquals("更新内容", updateNotesForDisplay("更新内容\n\n附件：\n- app.apk"))
     }
+
+    @Test fun releaseBoilerplateIsStrippedFromChangelogNotes() {
+        val stableBody = """
+            **国内服务器下载：[arm64-v8a（大多数设备推荐）](https://api.xatune.cn/download/release/arm64)**
+
+            **对于大多数用户，如果你不知道该下哪个，请下载 XATune-v1.1.14-release-arm64-v8a.apk**
+
+            XATune 1.1.14（构建 77），基于提交 `0123456789abcdef`。
+
+            更新内容：（自 1.1.13）
+
+            - 新增：支持多人课表功能。
+            - 优化：更新弹窗显示更新日志。
+
+            附件：
+
+            - `arm64-v8a`：`XATune-v1.1.14-release-arm64-v8a.apk`
+        """.trimIndent()
+        assertTrue(hasDetailedUpdateNotes(stableBody))
+        assertEquals(
+            "更新内容：（自 1.1.13）\n\n- 新增：支持多人课表功能。\n- 优化：更新弹窗显示更新日志。",
+            updateNotesForDisplay(stableBody)
+        )
+
+        val prereleaseBody = """
+            **⚠️ 此处提供的是开发版的自动构建，可能出现不稳定、功能未完成等情况。**
+
+            **对于大多数用户，如果你不知道该下哪个，请下载XATune-v1.1.14.r77.abcdef0-arm64-v8a.apk**
+
+            XATune 1.1.14（构建 77）
+
+            Commit: `abcdef0123456789`
+
+            ### 提交记录
+
+            - abcdef0 修复问题
+
+            ### 附件
+
+            - `arm64-v8a`：`XATune-v1.1.14.r77.abcdef0-arm64-v8a.apk`
+        """.trimIndent()
+        assertTrue(hasDetailedUpdateNotes(prereleaseBody))
+        assertEquals("提交记录\n\n- abcdef0 修复问题", updateNotesForDisplay(prereleaseBody))
+
+        assertFalse(hasDetailedUpdateNotes("XATune 1.1.14（构建 77）"))
+        assertEquals("XATune 1.1.14（构建 77）", updateNotesForDisplay("XATune 1.1.14（构建 77）"))
+    }
+
+    @Test fun versionOnlyManifestNotesFetchesGithubReleaseBodyAndFallsBackGracefully() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val versionOnlyManifest = MockResponse().setBody(
+                """{"schemaVersion":1,"applicationId":"com.xatune.app","channel":"stable","versionCode":77,"versionName":"1.1.14","notes":"XATune 1.1.14（构建 77）"}"""
+            )
+            val releaseApiBody = MockResponse().setBody(
+                """{"tag_name":"v1.1.14","body":"XATune 1.1.14（构建 77）\n\n更新内容：（自 1.1.13）\n\n- 新增：多人课表。\n\n附件：\n- app.apk"}"""
+            )
+            var notesRequests = 0
+            val repo = AppUpdateRepository(
+                MemoryStorage(),
+                endpoint = { _, _ -> server.url("/release.update.json").toString() },
+                currentVersionCode = 76,
+                releaseNotesUrl = { channel, version ->
+                    notesRequests++
+                    assertEquals(UpdateChannel.RELEASE, channel)
+                    assertEquals("1.1.14", version)
+                    server.url("/releases/tags/v$version").toString()
+                }
+            )
+            server.enqueue(versionOnlyManifest)
+            server.enqueue(releaseApiBody)
+            repo.check(manual = true)
+            assertEquals(1, notesRequests)
+            val offer = requireNotNull(repo.state.value.offer)
+            assertEquals("更新内容：（自 1.1.13）\n\n- 新增：多人课表。", updateNotesForDisplay(offer.notes))
+
+            // Failure to fetch GitHub release body falls back silently to manifest notes.
+            server.enqueue(versionOnlyManifest)
+            server.enqueue(MockResponse().setResponseCode(404))
+            repo.check(manual = true)
+            assertEquals(2, notesRequests)
+            val fallbackOffer = requireNotNull(repo.state.value.offer)
+            assertEquals("XATune 1.1.14（构建 77）", updateNotesForDisplay(fallbackOffer.notes))
+            assertTrue(repo.state.value.logs.first().success)
+
+            // No extra request when already up to date.
+            val upToDateManifest = MockResponse().setBody(
+                """{"schemaVersion":1,"applicationId":"com.xatune.app","channel":"stable","versionCode":76,"versionName":"1.1.13","notes":"XATune 1.1.13（构建 76）"}"""
+            )
+            server.enqueue(upToDateManifest)
+            repo.check(manual = true)
+            assertEquals(2, notesRequests)
+            assertNull(repo.state.value.offer)
+        }
+    }
 }

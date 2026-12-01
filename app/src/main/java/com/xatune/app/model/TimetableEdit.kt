@@ -10,13 +10,26 @@ fun teachingWeek(date: LocalDate, monday: LocalDate): Int = Math.floorDiv(Chrono
 data class WeekAnchor(val week: Int? = null, val date: String? = null) {
     fun resolve(monday: LocalDate): Int = date?.let { teachingWeek(LocalDate.parse(it), monday) } ?: requireNotNull(week)
 }
-data class ManualCourse(val name: String, val teacher: String, val room: String, val days: List<Int>, val start: Int, val end: Int,
-    val firstWeek: Int = 1, val lastWeek: Int = 1, val firstDate: String? = null, val lastDate: String? = null) {
-    fun weeks(day: Int, monday: LocalDate): List<Int> = (1..30).filter { week ->
-        if (firstDate != null && lastDate != null) {
+data class ManualCourse(
+    val name: String,
+    val teacher: String,
+    val room: String,
+    val days: List<Int>,
+    val start: Int,
+    val end: Int,
+    val firstWeek: Int = 1,
+    val lastWeek: Int = 1,
+    val firstDate: String? = null,
+    val lastDate: String? = null,
+    val weekList: List<Int>? = null
+) {
+    fun weeks(day: Int, monday: LocalDate): List<Int> = when {
+        firstDate != null && lastDate != null -> (1..30).filter { week ->
             val date = monday.plusDays(((week - 1) * 7 + day - 1).toLong())
             date >= LocalDate.parse(firstDate) && date <= LocalDate.parse(lastDate)
-        } else week in firstWeek..lastWeek
+        }
+        weekList != null -> weekList.filter { it in 1..30 }.distinct().sorted()
+        else -> (1..30).filter { it in firstWeek..lastWeek }
     }
 }
 data class EditSource(val ids: List<String>, val name: String, val key: String, val anchors: List<WeekAnchor>, val replacements: Map<Int, List<String>> = emptyMap())

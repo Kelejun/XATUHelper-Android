@@ -71,7 +71,15 @@ def prepare(apk_dir, output_dir, channel, repository, commit, changelog=""):
             "sha256": hashlib.sha256(destination.read_bytes()).hexdigest(),
         }
 
+    cleaned_changelog = changelog.strip()
     notes = f"XATune {version_name}（构建 {version_code}）"
+    if cleaned_changelog:
+        manifest_notes = (
+            f"{notes}\n\n{cleaned_changelog}" if stable
+            else f"{notes}\n\n提交记录：\n{cleaned_changelog}"
+        )
+    else:
+        manifest_notes = notes
     manifest = {
         "schemaVersion": 1,
         "channel": "stable" if stable else "prerelease",
@@ -80,7 +88,7 @@ def prepare(apk_dir, output_dir, channel, repository, commit, changelog=""):
         "versionName": version_name,
         "commit": commit,
         "releaseUrl": release_url,
-        "notes": notes,
+        "notes": manifest_notes,
         "assets": assets,
     }
     manifest_name = f"{channel}.update.json"
@@ -94,7 +102,8 @@ def prepare(apk_dir, output_dir, channel, repository, commit, changelog=""):
          if not stable else "") +
         f"**对于大多数用户，如果你不知道该下哪个，请下载{assets['arm64-v8a']['name']}**\n\n"
         f"{notes}\n\nCommit: `{commit}`\n\n"
-        + (f"### 提交记录\n\n{changelog.strip() or '本次构建无新增提交。'}\n\n" if not stable else "")
+        + (f"### 提交记录\n\n{cleaned_changelog or '本次构建无新增提交。'}\n\n" if not stable
+           else (f"{cleaned_changelog}\n\n" if cleaned_changelog else ""))
         + ("### 附件\n\n" if not stable else "")
         + "\n".join(f"- `{abi}`：`{asset['name']}`" for abi, asset in assets.items()) + "\n",
         encoding="utf-8")

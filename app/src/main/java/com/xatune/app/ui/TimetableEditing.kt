@@ -61,7 +61,7 @@ private fun weekOffsetLabel(offset: Int): String = when {
     var end by remember { mutableIntStateOf(block?.end ?: 2.coerceAtMost(table.unitCount)) }
     var mode by remember { mutableIntStateOf(0) }
     var first by remember { mutableIntStateOf(state.week) }
-    var last by remember { mutableIntStateOf(state.week) }
+    var addSelectedWeeks by remember { mutableStateOf(setOf(state.week.coerceIn(1, 30))) }
     val monday = LocalDate.parse(table.monday)
     var firstDate by remember { mutableStateOf(monday.plusWeeks((state.week - 1).toLong()).toString()) }
     var lastDate by remember { mutableStateOf(firstDate) }
@@ -86,8 +86,26 @@ private fun weekOffsetLabel(offset: Int): String = when {
                     val from = LocalDate.parse(firstDate); val to = LocalDate.parse(lastDate)
                     require(from <= to && from >= monday && to <= monday.plusDays(209)) { "日期应在本学期 30 周内，且结束日期不早于开始日期。" }
                 }
-                val added = ManualCourse(name.trim(), teacher.trim(), room.trim(), days.sorted(), start, end, first, if (mode == 0) first else last,
-                    if (mode == 2) firstDate else null, if (mode == 2) lastDate else null)
+                val added = when (mode) {
+                    0 -> ManualCourse(name.trim(), teacher.trim(), room.trim(), days.sorted(), start, end, firstWeek = first, lastWeek = first)
+                    1 -> {
+                        val sortedWeeks = addSelectedWeeks.filter { it in 1..30 }.sorted()
+                        require(sortedWeeks.isNotEmpty()) { "请选择上课周次。" }
+                        val isContiguous = sortedWeeks.size == sortedWeeks.last() - sortedWeeks.first() + 1
+                        ManualCourse(
+                            name = name.trim(),
+                            teacher = teacher.trim(),
+                            room = room.trim(),
+                            days = days.sorted(),
+                            start = start,
+                            end = end,
+                            firstWeek = sortedWeeks.first(),
+                            lastWeek = sortedWeeks.last(),
+                            weekList = if (isContiguous) null else sortedWeeks
+                        )
+                    }
+                    else -> ManualCourse(name.trim(), teacher.trim(), room.trim(), days.sorted(), start, end, firstDate = firstDate, lastDate = lastDate)
+                }
                 require(days.any { added.weeks(it, monday).isNotEmpty() }) { "所选范围内没有上课日期。" }
                 TimetableEdit(id, kind, added = added)
             } else {
@@ -137,19 +155,39 @@ private fun weekOffsetLabel(offset: Int): String = when {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("只上一次", "按教学周", "按日期").forEachIndexed { index, label ->
                         FilterChip(mode == index, { mode = index; if (index == 0) days = setOf(days.firstOrNull() ?: 1) }, label = { Text(label) })
                     } }
-                    if (mode == 2) {
-                        OutlinedTextField(firstDate, { firstDate = it }, label = { Text("开始日期 yyyy-MM-dd") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                        OutlinedTextField(lastDate, { lastDate = it }, label = { Text("结束日期 yyyy-MM-dd") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                    } else {
-                        NumberChoice(if (mode == 0) "上课周次" else "开始周", first, 1..30) { first = it; last = maxOf(last, it) }
-                        if (mode == 1) NumberChoice("结束周", last, first..30) { last = it }
+                    when (mode) {
+                        0 -> NumberChoice("上课周次", first, 1..30) { first = it }
+                        1 -> {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("上课周次", style = MaterialTheme.typography.titleSmall)
+                                if (addSelectedWeeks.isNotEmpty()) {
+                                    Text("已选 ${addSelectedWeeks.size} 周", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                            WeekGridSelector(
+                                selectedWeeks = addSelectedWeeks,
+                                onSelectionChange = { addSelectedWeeks = it },
+                                referenceWeek = first
+                            )
+                        }
+                        else -> {
+                            OutlinedTextField(firstDate, { firstDate = it }, label = { Text("开始日期 yyyy-MM-dd") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                            OutlinedTextField(lastDate, { lastDate = it }, label = { Text("结束日期 yyyy-MM-dd") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        }
                     }
                 } else {
-                    Text("影响周次", style = MaterialTheme.typography.titleSmall)
-                    TextButton(onClick = { selected = if (selected.size == available.size) emptySet() else available.toSet() }) { Text(if (selected.size == available.size) "取消全选" else "选择全部周次") }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { available.forEach { week ->
-                        FilterChip(week in selected, { selected = if (week in selected) selected - week else selected + week }, label = { Text("第 $week 周") })
-                    } }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("影响周次", style = MaterialTheme.typography.titleSmall)
+                        if (selected.isNotEmpty()) {
+                            Text("已选 ${selected.size} 周", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    WeekGridSelector(
+                        selectedWeeks = selected,
+                        onSelectionChange = { selected = it },
+                        availableWeeks = available,
+                        referenceWeek = state.week
+                    )
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
@@ -175,7 +213,14 @@ private fun weekOffsetLabel(offset: Int): String = when {
                             Text(edit.title, style = MaterialTheme.typography.titleMedium)
                             edit.added?.let { added ->
                                 Text("周${added.days.sorted().joinToString("、") { "一二三四五六日"[it - 1].toString() }} · 第 ${added.start}–${added.end} 节")
-                                Text(if (added.firstDate != null) "${added.firstDate} – ${added.lastDate}" else "第 ${added.firstWeek}–${added.lastWeek} 周")
+                                Text(
+                                    when {
+                                        added.firstDate != null -> "${added.firstDate} – ${added.lastDate}"
+                                        !added.weekList.isNullOrEmpty() -> formatWeeksText(added.weekList)
+                                        added.firstWeek == added.lastWeek -> "第 ${added.firstWeek} 周"
+                                        else -> "第 ${added.firstWeek}–${added.lastWeek} 周"
+                                    }
+                                )
                                 if (added.room.isNotBlank()) Text(added.room)
                             }
                             edit.source?.let { source ->

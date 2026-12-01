@@ -19,12 +19,21 @@ data class UiState(
     val currentTable: Timetable? = null, val starting: Boolean = true, val account: String = "", val table: Timetable? = null,
     val semesters: List<Semester> = emptyList(), val selectedSemester: String = "", val kind: TableKind = TableKind.STUDENT,
     val week: Int = 1, val busy: Boolean = false, val error: String? = null,
-    val webAccount: String = "", val needsLogin: Boolean = false, val showWebLogin: Boolean = false, val demo: Boolean = false
+    val webAccount: String = "", val needsLogin: Boolean = false, val showWebLogin: Boolean = false, val demo: Boolean = false,
+    val peerTimetables: List<PeerTimetable> = emptyList(),
+    val selectedParticipantIds: List<String> = listOf(TimetableMemberID.SELF_ID)
 )
 
 typealias UpdateUi = AppUpdateState
 
-class HelperViewModel(private val repository: TimetableRepository, private val campusRepository: CampusRepository? = null, private val updates: AppUpdateRepository? = null, private val updateSchedule: suspend () -> Unit = {}, private val syncSystems: suspend () -> Unit = {}) : ViewModel() {
+class HelperViewModel(
+    private val repository: TimetableRepository,
+    private val campusRepository: CampusRepository? = null,
+    private val updates: AppUpdateRepository? = null,
+    private val peerStore: PeerTimetableStorage = InMemoryPeerTimetableStore(),
+    private val updateSchedule: suspend () -> Unit = {},
+    private val syncSystems: suspend () -> Unit = {}
+) : ViewModel() {
     val updateState = updates?.state ?: MutableStateFlow(UpdateUi()).asStateFlow()
     private var updateJob: Job? = null
     init { viewModelScope.launch { updates?.initialize() } }
@@ -156,13 +165,16 @@ class HelperViewModel(private val repository: TimetableRepository, private val c
                 val edited = base?.let { editTimetable(it, edits) }
                 val table = edited?.table
                 val demo = account == "__demo__" && BuildConfig.DEMO_ENABLED
+                val peers = if (demo || account.isBlank() || semester.isBlank()) emptyList() else withContext(Dispatchers.IO) { peerStore.peers(account, semester) }
                 mutable.value = UiState(starting = false, account = account, table = table, baseTable = base, edits = edits, pendingEdits = edited?.pending.orEmpty(), semesters = repository.store.semesters(), selectedSemester = semester, kind = kind,
                     week = table?.let { weekOf(LocalDate.parse(it.monday), schoolToday()) } ?: 1, demo = demo,
                     currentSemester = repository.store.currentSemester(account),
                     reducedInformationUpdates = repository.store.extra("reduceAcademicRefreshFrequency", Boolean::class.javaObjectType) ?: false,
                     showWeekend = repository.store.extra("showWeekend", Boolean::class.javaObjectType) ?: true,
                     hideRemoteCourses = repository.store.extra("hideRemoteCourses", Boolean::class.javaObjectType) ?: true,
-                    showDiagnostics = repository.store.extra("showDiagnostics", Boolean::class.javaObjectType) ?: false)
+                    showDiagnostics = repository.store.extra("showDiagnostics", Boolean::class.javaObjectType) ?: false,
+                    peerTimetables = peers,
+                    selectedParticipantIds = listOf(TimetableMemberID.SELF_ID))
                 warmCurrentTable()
                 warmExams()
                 warmPlan()
@@ -227,8 +239,37 @@ class HelperViewModel(private val repository: TimetableRepository, private val c
         val table = edited.table
         val semesters = repository.store.semesters()
         val currentSemester = repository.store.currentSemester(table.account)
+        val isDemo = BuildConfig.DEMO_ENABLED && table.account == "__demo__"
+        val loadedPeers = if (isDemo) null else withContext(Dispatchers.IO) { peerStore.peers(table.account, table.semester.id) }
         currentCoroutineContext().ensureActive()
-        mutable.update { it.copy(currentTable = if (it.account == table.account && it.currentSemester == currentSemester) it.currentTable else null, allGrades = if (it.account == table.account) it.allGrades else false, academic = if (it.account == table.account) it.academic else emptyMap(), account = table.account, currentSemester = currentSemester, webAccount = table.account, table = table, baseTable = base, edits = edits, pendingEdits = edited.pending, semesters = semesters, selectedSemester = table.semester.id, kind = table.kind, needsLogin = false, demo = BuildConfig.DEMO_ENABLED && table.account == "__demo__", week = weekOf(LocalDate.parse(table.monday), schoolToday())) }
+        mutable.update {
+            val sameScope = it.account == table.account && it.selectedSemester == table.semester.id
+            val nextPeers = loadedPeers ?: if (sameScope) it.peerTimetables else emptyList()
+            val nextSelected = normalizeParticipants(
+                nextPeers,
+                if (sameScope) it.selectedParticipantIds else listOf(TimetableMemberID.SELF_ID)
+            )
+            it.copy(
+                currentTable = if (it.account == table.account && it.currentSemester == currentSemester) it.currentTable else null,
+                allGrades = if (it.account == table.account) it.allGrades else false,
+                academic = if (it.account == table.account) it.academic else emptyMap(),
+                account = table.account,
+                currentSemester = currentSemester,
+                webAccount = table.account,
+                table = table,
+                baseTable = base,
+                edits = edits,
+                pendingEdits = edited.pending,
+                semesters = semesters,
+                selectedSemester = table.semester.id,
+                kind = table.kind,
+                needsLogin = false,
+                demo = isDemo,
+                week = weekOf(LocalDate.parse(table.monday), schoolToday()),
+                peerTimetables = nextPeers,
+                selectedParticipantIds = nextSelected
+            )
+        }
         warmCurrentTable()
         warmExams()
         warmPlan()
@@ -240,10 +281,240 @@ class HelperViewModel(private val repository: TimetableRepository, private val c
         if (state.value.busy || (semester == state.value.selectedSemester && kind == state.value.kind)) return
         action {
             val cached = repository.store.table(state.value.account, semester, kind)
-            mutable.update { it.copy(selectedSemester = semester, kind = kind, table = cached) }
+            val peers = if (state.value.demo) emptyList() else withContext(Dispatchers.IO) { peerStore.peers(state.value.account, semester) }
+            val sameSemester = semester == state.value.selectedSemester
+            mutable.update {
+                it.copy(
+                    selectedSemester = semester,
+                    kind = kind,
+                    table = cached,
+                    peerTimetables = peers,
+                    selectedParticipantIds = if (sameSemester) normalizeParticipants(peers, it.selectedParticipantIds) else listOf(TimetableMemberID.SELF_ID)
+                )
+            }
             if (cached != null) { accept(cached); repository.store.select(cached.account, semester, kind) }
             if (!state.value.demo) accept(repository.refresh(state.value.account, semester, kind))
         }
+    }
+    fun selectSemesterAndPeer(semester: String, peerId: String) {
+        if (state.value.busy) return
+        if (semester == state.value.selectedSemester) {
+            selectPeerInCurrentSemester(peerId, includeSelf = true)
+            return
+        }
+        action {
+            val cached = repository.store.table(state.value.account, semester, state.value.kind)
+            val peers = if (state.value.demo) emptyList() else withContext(Dispatchers.IO) { peerStore.peers(state.value.account, semester) }
+            val desired = normalizeParticipants(peers, listOf(TimetableMemberID.SELF_ID, peerId))
+            mutable.update {
+                it.copy(
+                    selectedSemester = semester,
+                    table = cached,
+                    peerTimetables = peers,
+                    selectedParticipantIds = desired
+                )
+            }
+            if (cached != null) { accept(cached); repository.store.select(cached.account, semester, state.value.kind) }
+            if (!state.value.demo) accept(repository.refresh(state.value.account, semester, state.value.kind))
+            selectPeerInCurrentSemester(peerId, includeSelf = true)
+        }
+    }
+
+    // MARK: - 多人课表管理
+
+    private fun activeSemesterId(s: UiState = state.value): String =
+        s.selectedSemester.ifBlank { s.table?.semester?.id.orEmpty() }
+
+    private fun activeSemesterName(s: UiState = state.value): String =
+        s.semesters.firstOrNull { it.id == activeSemesterId(s) }?.name
+            ?: s.table?.semester?.name
+            ?: activeSemesterId(s)
+
+    private fun normalizeParticipants(peers: List<PeerTimetable>, selected: List<String>): List<String> {
+        val validPeerIds = peers.map { it.id }.toSet()
+        val filtered = selected.filter { it == TimetableMemberID.SELF_ID || it in validPeerIds }
+        if (filtered.isEmpty()) return listOf(TimetableMemberID.SELF_ID)
+        val set = filtered.toSet()
+        val ordered = mutableListOf<String>()
+        if (TimetableMemberID.SELF_ID in set) ordered.add(TimetableMemberID.SELF_ID)
+        peers.forEach { if (it.id in set) ordered.add(it.id) }
+        return ordered.ifEmpty { listOf(TimetableMemberID.SELF_ID) }
+    }
+
+    fun toggleParticipant(id: String) {
+        mutable.update { s ->
+            val current = s.selectedParticipantIds
+            val next = if (id in current) {
+                if (current.size <= 1) return@update s
+                current - id
+            } else {
+                normalizeParticipants(s.peerTimetables, current + id)
+            }
+            s.copy(selectedParticipantIds = next)
+        }
+    }
+
+    fun selectPeerInCurrentSemester(peerId: String, includeSelf: Boolean = true) {
+        mutable.update { s ->
+            if (s.peerTimetables.none { it.id == peerId }) return@update s
+            val desired = buildList {
+                if (includeSelf) add(TimetableMemberID.SELF_ID)
+                add(peerId)
+            }
+            s.copy(selectedParticipantIds = normalizeParticipants(s.peerTimetables, desired))
+        }
+    }
+
+    fun existingPeer(id: String, semesterId: String): PeerTimetable? {
+        val s = state.value
+        if (s.demo) return s.peerTimetables.firstOrNull { it.id == id && it.semesterId == semesterId }
+        return peerStore.peers(s.account, semesterId).firstOrNull { it.id == id }
+    }
+
+    fun suggestedPeerColorIndex(semesterId: String): Int {
+        val s = state.value
+        val existing = if (s.demo) s.peerTimetables.filter { it.semesterId == semesterId }
+        else peerStore.peers(s.account, semesterId)
+        return PeerPalette.suggestedColorIndex(existing.map { it.colorIndex }.toSet())
+    }
+
+    fun savePeerTimetable(peer: PeerTimetable, replacingPeerId: String? = null) {
+        val s = state.value
+        val activeSem = activeSemesterId(s)
+        val shouldReplaceOld = replacingPeerId != null && replacingPeerId != peer.id
+        val updatedForSemester = if (s.demo) {
+            val list = s.peerTimetables.toMutableList()
+            if (shouldReplaceOld) list.removeAll { it.id == replacingPeerId && it.semesterId == peer.semesterId }
+            val idx = list.indexOfFirst { it.id == peer.id && it.semesterId == peer.semesterId }
+            if (idx >= 0) list[idx] = peer else list.add(peer)
+            list.toList()
+        } else {
+            if (shouldReplaceOld) peerStore.delete(replacingPeerId!!, s.account, peer.semesterId)
+            peerStore.upsert(peer, s.account)
+        }
+        if (peer.semesterId == activeSem) {
+            mutable.update { current ->
+                var nextSel = current.selectedParticipantIds
+                if (shouldReplaceOld) nextSel = nextSel.filterNot { it == replacingPeerId }
+                if (peer.id !in nextSel) nextSel = nextSel + peer.id
+                current.copy(
+                    peerTimetables = updatedForSemester,
+                    selectedParticipantIds = normalizeParticipants(updatedForSemester, nextSel)
+                )
+            }
+        }
+    }
+
+    fun updatePeerMetadata(
+        id: String,
+        nickname: String,
+        colorIndex: Int,
+        schoolName: String? = null,
+        weekOffset: Int? = null
+    ) {
+        val target = state.value.peerTimetables.firstOrNull { it.id == id } ?: return
+        val updated = target.copy(
+            nickname = nickname.trim().ifEmpty { target.nickname },
+            colorIndex = colorIndex,
+            schoolName = if (target.isManualPeer && schoolName != null) schoolName.trim().ifEmpty { null } else target.schoolName,
+            weekOffset = if (target.isManualPeer && weekOffset != null) weekOffset.coerceIn(-6, 6).takeIf { it != 0 } else target.weekOffset
+        )
+        persistUpdatedPeer(updated)
+    }
+
+    fun createManualPeer(
+        nickname: String,
+        schoolName: String,
+        colorIndex: Int,
+        weekOffset: Int
+    ): PeerTimetable {
+        val s = state.value
+        val cleanName = nickname.trim().ifEmpty { "外校好友" }
+        val cleanSchool = schoolName.trim().ifEmpty { null }
+        val clampedOffset = weekOffset.coerceIn(-6, 6).takeIf { it != 0 }
+        val peer = PeerTimetable(
+            id = "manual-" + java.util.UUID.randomUUID().toString().replace("-", "").take(8).lowercase(),
+            nickname = cleanName,
+            semesterId = activeSemesterId(s),
+            semesterName = activeSemesterName(s),
+            mode = PeerShareMode.FULL,
+            colorIndex = colorIndex,
+            importedAt = System.currentTimeMillis(),
+            courses = emptyList(),
+            isManual = true,
+            schoolName = cleanSchool,
+            weekOffset = clampedOffset
+        )
+        savePeerTimetable(peer)
+        return peer
+    }
+
+    fun addManualPeerCourse(
+        peerId: String,
+        name: String,
+        teacher: String,
+        room: String,
+        day: Int,
+        startPeriod: Int,
+        endPeriod: Int,
+        weeks: List<Int>
+    ) {
+        val target = state.value.peerTimetables.firstOrNull { it.id == peerId && it.isManualPeer } ?: return
+        persistUpdatedPeer(target.withAddedManualCourse(name, teacher, room, day, startPeriod, endPeriod, weeks))
+    }
+
+    fun updateManualPeerCourse(
+        peerId: String,
+        replacingOccurrenceIds: List<String>,
+        name: String,
+        teacher: String,
+        room: String,
+        day: Int,
+        startPeriod: Int,
+        endPeriod: Int,
+        weeks: List<Int>
+    ) {
+        val target = state.value.peerTimetables.firstOrNull { it.id == peerId && it.isManualPeer } ?: return
+        persistUpdatedPeer(target.withUpdatedManualCourse(replacingOccurrenceIds, name, teacher, room, day, startPeriod, endPeriod, weeks))
+    }
+
+    fun removeManualPeerCourse(peerId: String, occurrenceIds: List<String>) {
+        val target = state.value.peerTimetables.firstOrNull { it.id == peerId && it.isManualPeer } ?: return
+        persistUpdatedPeer(target.withRemovedManualCourse(occurrenceIds))
+    }
+
+    private fun persistUpdatedPeer(peer: PeerTimetable) {
+        val s = state.value
+        val updatedList = if (s.demo) {
+            s.peerTimetables.map { if (it.id == peer.id) peer else it }
+        } else {
+            peerStore.upsert(peer, s.account)
+        }
+        mutable.update { it.copy(peerTimetables = updatedList) }
+    }
+
+    fun deletePeerTimetable(id: String) {
+        val s = state.value
+        val updatedList = if (s.demo) {
+            s.peerTimetables.filterNot { it.id == id }
+        } else {
+            peerStore.delete(id, s.account, activeSemesterId(s))
+        }
+        mutable.update { current ->
+            val nextSel = normalizeParticipants(updatedList, current.selectedParticipantIds.filterNot { it == id })
+            current.copy(peerTimetables = updatedList, selectedParticipantIds = nextSel)
+        }
+    }
+
+    fun selfShareMemberId(): String = peerStore.memberId(state.value.account)
+    fun selfShareNickname(): String = peerStore.nickname(state.value.account)
+    fun saveSelfShareNickname(nickname: String) = peerStore.saveNickname(state.value.account, nickname)
+
+    fun shareableSelfCourses(): List<Course> {
+        val s = state.value
+        if (s.kind == TableKind.STUDENT) return s.table?.courses.orEmpty()
+        if (s.selectedSemester == s.currentSemester && s.currentTable != null) return s.currentTable.courses
+        return s.table?.courses.orEmpty()
     }
     fun refresh() {
         if (state.value.demo) return
