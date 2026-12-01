@@ -15,15 +15,21 @@ internal fun campusGreeting(time: LocalTime): String = when (time.hour * 60 + ti
 
 internal data class HomeSchedule(val title: String, val date: LocalDate, val courses: List<CourseBlock>, val remaining: Int, val active: String?, val next: String?, val tomorrow: Boolean)
 
-internal fun homeSchedule(table: Timetable?, currentSemester: Boolean, date: LocalDate, time: LocalTime): HomeSchedule {
-    val today = if (currentSemester) coursesOn(table, date) else emptyList()
+internal fun homeSchedule(
+    table: Timetable?,
+    currentSemester: Boolean,
+    date: LocalDate,
+    time: LocalTime,
+    hideRemoteCourses: Boolean = true
+): HomeSchedule {
+    val today = if (currentSemester) coursesOn(table, date, hideRemoteCourses) else emptyList()
     fun start(block: CourseBlock) = LocalTime.parse(Periods.range(block).substringBefore('–'))
     fun end(block: CourseBlock) = LocalTime.parse(Periods.range(block).substringAfter('–'))
     val active = today.firstOrNull { start(it) <= time && time < end(it) }
     val remaining = today.filter { start(it) > time }
     val tomorrow = active == null && remaining.isEmpty()
     val shownDate = if (tomorrow) date.plusDays(1) else date
-    val displayed = if (tomorrow) { if (currentSemester) coursesOn(table, shownDate) else emptyList() } else today.filter { end(it) > time }
+    val displayed = if (tomorrow) { if (currentSemester) coursesOn(table, shownDate, hideRemoteCourses) else emptyList() } else today.filter { end(it) > time }
     val title = when {
         tomorrow -> if (displayed.isEmpty()) "明天没有课，好好休息下吧" else "明天要上这些课："
         active != null || remaining.size != today.size -> "今天还有这些课："

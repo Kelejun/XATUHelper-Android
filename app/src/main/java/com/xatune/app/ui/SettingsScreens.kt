@@ -276,7 +276,7 @@ fun SettingsScreen(
                                 onClick = {
                                     versionTaps++
                                     if (versionTaps >= 5) {
-                                        locationPreferences.reveal()
+                                        locationPreferences.toggleRevealed()
                                         versionTaps = 0
                                     }
                                 }
@@ -507,6 +507,7 @@ fun TimetableSettingsScreen(
     state: UiState,
     onBack: () -> Unit,
     onWeekend: (Boolean) -> Unit,
+    onHideRemoteCourses: (Boolean) -> Unit = {},
     onCalibrate: () -> Unit,
     onReminders: (() -> Unit)? = null
 ) {
@@ -540,6 +541,17 @@ fun TimetableSettingsScreen(
                                 onCheckedChange = onWeekend,
                                 icon = Icons.Default.ViewWeek,
                                 switchModifier = Modifier.testTag("weekendSetting")
+                            )
+                        }
+                        item { shape ->
+                            GroupedToggleRow(
+                                shape = shape,
+                                title = "隐藏线上等课程",
+                                subtitle = "隐藏线上教室、平台修读及实践占位课",
+                                checked = state.hideRemoteCourses,
+                                onCheckedChange = onHideRemoteCourses,
+                                icon = Icons.Default.VisibilityOff,
+                                switchModifier = Modifier.testTag("hideRemoteCoursesSetting")
                             )
                         }
                         state.table?.let { table ->

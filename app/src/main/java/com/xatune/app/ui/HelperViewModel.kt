@@ -14,7 +14,7 @@ fun academicKey(kind: AcademicKind, scope: String) = "${kind.name}:$scope"
 
 data class UiState(
     val academic: Map<String, AcademicUi> = emptyMap(), val notice: AcademicNotice? = null, val allGrades: Boolean = false,
-    val reducedInformationUpdates: Boolean = false, val gradeRevision: Int = 0, val showWeekend: Boolean = true, val showDiagnostics: Boolean = false, val currentSemester: String = "",
+    val reducedInformationUpdates: Boolean = false, val gradeRevision: Int = 0, val showWeekend: Boolean = true, val hideRemoteCourses: Boolean = true, val showDiagnostics: Boolean = false, val currentSemester: String = "",
     val edits: List<TimetableEdit> = emptyList(), val pendingEdits: Map<String, List<Int>> = emptyMap(), val baseTable: Timetable? = null,
     val currentTable: Timetable? = null, val starting: Boolean = true, val account: String = "", val table: Timetable? = null,
     val semesters: List<Semester> = emptyList(), val selectedSemester: String = "", val kind: TableKind = TableKind.STUDENT,
@@ -161,6 +161,7 @@ class HelperViewModel(private val repository: TimetableRepository, private val c
                     currentSemester = repository.store.currentSemester(account),
                     reducedInformationUpdates = repository.store.extra("reduceAcademicRefreshFrequency", Boolean::class.javaObjectType) ?: false,
                     showWeekend = repository.store.extra("showWeekend", Boolean::class.javaObjectType) ?: true,
+                    hideRemoteCourses = repository.store.extra("hideRemoteCourses", Boolean::class.javaObjectType) ?: true,
                     showDiagnostics = repository.store.extra("showDiagnostics", Boolean::class.javaObjectType) ?: false)
                 warmCurrentTable()
                 warmExams()
@@ -251,6 +252,17 @@ class HelperViewModel(private val repository: TimetableRepository, private val c
     fun showWeekend(value: Boolean) {
         mutable.update { it.copy(showWeekend = value) }
         viewModelScope.launch { repository.store.extra("showWeekend", value) }
+    }
+    fun hideRemoteCourses(value: Boolean) {
+        mutable.update { it.copy(hideRemoteCourses = value) }
+        viewModelScope.launch {
+            repository.store.extra("hideRemoteCourses", value)
+            runCatching { syncSystems() }
+            val current = state.value
+            val needsBackfill = !value && !current.demo && current.account.isNotBlank() &&
+                current.selectedSemester.isNotBlank() && current.baseTable?.includesHiddenCourses != true
+            if (needsBackfill) refresh()
+        }
     }
     fun showDiagnostics(value: Boolean) {
         mutable.update { it.copy(showDiagnostics = value) }

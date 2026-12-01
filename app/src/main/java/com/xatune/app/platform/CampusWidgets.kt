@@ -12,6 +12,7 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import android.util.SizeF
 import android.util.TypedValue
 import android.view.View
@@ -22,6 +23,7 @@ import com.xatune.app.HelperApplication
 import com.xatune.app.R
 import com.xatune.app.model.*
 import com.xatune.app.ui.CoursePalette
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -29,7 +31,9 @@ import java.time.LocalDate
 import java.time.ZonedDateTime
 
 object CampusWidgets {
+    private const val TAG = "CampusWidgets"
     private const val WIDE_THRESHOLD_DP = 240
+    private const val LARGE_HEIGHT_THRESHOLD_DP = 220
 
     suspend fun publish(
         context: Context,
@@ -43,11 +47,13 @@ object CampusWidgets {
         val app = context.applicationContext as HelperApplication
         val manager = AppWidgetManager.getInstance(context)
         val options = context.getSharedPreferences("widget_options", Context.MODE_PRIVATE)
+        val hideRemoteCourses = app.store.extra("hideRemoteCourses", Boolean::class.javaObjectType) ?: true
         val previous = app.store.extra("widget.courseSnapshot", WidgetCourseSnapshot::class.java)
-        val snapshot = if (previous?.account == account && previous.source == widgetSource(table)) {
+        val expectedSource = widgetSource(table, hideRemoteCourses)
+        val snapshot = if (previous?.account == account && previous.source == expectedSource && previous.hasCompleteCache()) {
             previous
         } else {
-            widgetSnapshot(account, table, now.toLocalDate()).also { app.store.extra("widget.courseSnapshot", it) }
+            widgetSnapshot(account, table, now.toLocalDate(), hideRemoteCourses).also { app.store.extra("widget.courseSnapshot", it) }
         }
         val anchor = table?.monday?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: now.toLocalDate()
         val previousExams = app.store.extra("widget.examSnapshot", WidgetExamSnapshot::class.java)
@@ -60,7 +66,6 @@ object CampusWidgets {
         } else {
             widgetExamSnapshot(account, semesterId, 0L, emptyList(), anchor).also { app.store.extra("widget.examSnapshot", it) }
         }
-        if (scheduleRefresh) schedule(context, snapshot, examSnapshot, now)
 
         val dark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         val providers = listOf(
@@ -82,66 +87,87 @@ object CampusWidgets {
                 "exam" -> R.drawable.widget_bg_exam
                 else -> R.drawable.widget_bg_holiday
             }
-            for (id in manager.getAppWidgetIds(ComponentName(context, provider))) {
-                val open = PendingIntent.getActivity(
-                    context,
-                    id,
-                    SystemCoordinator.launchIntent(context, page).setData(Uri.parse("xatu://widget/$id")),
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-                if (account.isBlank()) {
-                    val loggedOut = RemoteViews(context.packageName, R.layout.widget_logged_out).apply {
-                        setInt(R.id.widget_root, "setBackgroundResource", backgroundRes)
-                        setOnClickPendingIntent(R.id.widget_root, open)
-                    }
-                    manager.updateAppWidget(id, loggedOut)
-                    continue
-                }
-                val minWidth = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
-                val views = when (type) {
-                    "course" -> {
-                        val auto = options.getBoolean("tomorrow:$id", false)
-                        val card = formatCourseWidget(snapshot, now, auto)
-                        val toggle = PendingIntent.getBroadcast(
-                            context,
-                            id,
-                            Intent(context, provider).setAction("com.xatune.app.TOGGLE_TOMORROW")
-                                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id),
-                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                        )
-                        val small = buildCourseSmall(context, card, dark, open, toggle)
-                        val wide = buildCourseWide(context, card, dark, open, toggle)
-                        responsiveViews(small, wide, minWidth)
-                    }
-                    "electricity" -> {
-                        val card = formatElectricityWidget(
-                            electric = app.campusRepository.electricity(account),
-                            dorm = app.campusRepository.selectedDorm(account),
-                            now = now,
-                            error = options.getString("electricError", null)
-                        )
-                        val refresh = PendingIntent.getBroadcast(
-                            context,
-                            id,
-                            Intent(context, provider).setAction("com.xatune.app.REFRESH_ELECTRICITY")
-                                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id),
-                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                        )
-                        buildElectricity(context, card, open, refresh)
-                    }
-                    "holiday" -> {
-                        val card = formatHolidayWidget(app.campusRepository.calendar(), now.toLocalDate())
-                        buildHoliday(context, card, open)
-                    }
-                    else -> {
-                        val card = formatExamWidgetCard(examSnapshot, now)
-                        val small = buildExamSmall(context, card, open)
-                        val wide = buildExamWide(context, card, open)
-                        responsiveViews(small, wide, minWidth)
-                    }
-                }
-                manager.updateAppWidget(id, views)
+            val widgetIds = try {
+                manager.getAppWidgetIds(ComponentName(context, provider))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Log.w(TAG, "Failed to query widget ids for $type", e)
+                continue
             }
+            for (id in widgetIds) {
+                try {
+                    val open = PendingIntent.getActivity(
+                        context,
+                        id,
+                        SystemCoordinator.launchIntent(context, page).setData(Uri.parse("xatu://widget/$id")),
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                    if (account.isBlank()) {
+                        val loggedOut = RemoteViews(context.packageName, R.layout.widget_logged_out).apply {
+                            setInt(R.id.widget_root, "setBackgroundResource", backgroundRes)
+                            setOnClickPendingIntent(R.id.widget_root, open)
+                        }
+                        manager.updateAppWidget(id, loggedOut)
+                        continue
+                    }
+                    val widgetOptions = manager.getAppWidgetOptions(id)
+                    val minWidth = widgetOptions.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+                    val minHeight = widgetOptions.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
+                    val views = when (type) {
+                        "course" -> {
+                            val auto = options.getBoolean("tomorrow:$id", false)
+                            val card = formatCourseWidget(snapshot, now, auto)
+                            val toggle = PendingIntent.getBroadcast(
+                                context,
+                                id,
+                                Intent(context, provider).setAction("com.xatune.app.TOGGLE_TOMORROW")
+                                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id),
+                                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                            )
+                            val small = buildCourseSmall(context, card, dark, open, toggle)
+                            val wide = buildCourseWide(context, card, dark, open, toggle)
+                            val large = buildCourseLarge(context, card, dark, open, toggle)
+                            responsiveCourseViews(small, wide, large, minWidth, minHeight)
+                        }
+                        "electricity" -> {
+                            val card = formatElectricityWidget(
+                                electric = app.campusRepository.electricity(account),
+                                dorm = app.campusRepository.selectedDorm(account),
+                                now = now,
+                                error = options.getString("electricError", null)
+                            )
+                            val refresh = PendingIntent.getBroadcast(
+                                context,
+                                id,
+                                Intent(context, provider).setAction("com.xatune.app.REFRESH_ELECTRICITY")
+                                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id),
+                                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                            )
+                            buildElectricity(context, card, open, refresh)
+                        }
+                        "holiday" -> {
+                            val card = formatHolidayWidget(app.campusRepository.calendar(), now.toLocalDate())
+                            buildHoliday(context, card, open)
+                        }
+                        else -> {
+                            val card = formatExamWidgetCard(examSnapshot, now)
+                            val small = buildExamSmall(context, card, open)
+                            val wide = buildExamWide(context, card, open)
+                            responsiveViews(small, wide, minWidth)
+                        }
+                    }
+                    manager.updateAppWidget(id, views)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    Log.w(TAG, "Failed to update $type widget $id", e)
+                }
+            }
+        }
+        if (scheduleRefresh) {
+            runCatching { schedule(context, snapshot, examSnapshot, now) }
+                .onFailure { Log.w(TAG, "Failed to schedule widget refresh alarm", it) }
         }
     }
 
@@ -149,8 +175,8 @@ object CampusWidgets {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             RemoteViews(
                 mapOf(
-                    SizeF(140f, 140f) to small,
-                    SizeF(WIDE_THRESHOLD_DP.toFloat(), 140f) to wide
+                    SizeF(100f, 100f) to small,
+                    SizeF(WIDE_THRESHOLD_DP.toFloat(), 100f) to wide
                 )
             )
         } else {
@@ -158,9 +184,35 @@ object CampusWidgets {
         }
     }
 
-    private fun courseAccentColor(index: Int, dark: Boolean): Int {
+    private fun responsiveCourseViews(
+        small: RemoteViews,
+        wide: RemoteViews,
+        large: RemoteViews,
+        minWidthDp: Int,
+        minHeightDp: Int
+    ): RemoteViews {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            RemoteViews(
+                mapOf(
+                    SizeF(100f, 100f) to small,
+                    SizeF(WIDE_THRESHOLD_DP.toFloat(), 100f) to wide,
+                    SizeF(WIDE_THRESHOLD_DP.toFloat(), LARGE_HEIGHT_THRESHOLD_DP.toFloat()) to large
+                )
+            )
+        } else {
+            when {
+                minWidthDp >= WIDE_THRESHOLD_DP && minHeightDp >= LARGE_HEIGHT_THRESHOLD_DP -> large
+                minWidthDp >= WIDE_THRESHOLD_DP -> wide
+                else -> small
+            }
+        }
+    }
+
+    private fun courseAccentColor(item: WidgetCourseItem, dark: Boolean): Int {
+        if (item.isRemote) return (if (dark) CoursePalette.remoteDark else CoursePalette.remoteLight).accent.toArgb()
+        if (item.isPlaceholder) return (if (dark) CoursePalette.placeholderDark else CoursePalette.placeholderLight).accent.toArgb()
         val palette = if (dark) CoursePalette.dark else CoursePalette.light
-        return palette[Math.floorMod(index, palette.size)].accent.toArgb()
+        return palette[Math.floorMod(item.colorIndex, palette.size)].accent.toArgb()
     }
 
     private fun bindCourseToggle(context: Context, views: RemoteViews, autoTomorrow: Boolean, toggle: PendingIntent) {
@@ -192,7 +244,7 @@ object CampusWidgets {
         bindCourseToggle(context, this, card.autoTomorrow, toggle)
         val featured = card.featured
         if (featured != null) {
-            val accent = courseAccentColor(featured.colorIndex, dark)
+            val accent = courseAccentColor(featured, dark)
             setViewVisibility(R.id.widget_content_group, View.VISIBLE)
             setViewVisibility(R.id.widget_empty_group, View.GONE)
             setViewVisibility(R.id.widget_footer_row, View.VISIBLE)
@@ -237,7 +289,7 @@ object CampusWidgets {
         bindCourseToggle(context, this, card.autoTomorrow, toggle)
         val featured = card.featured
         if (featured != null) {
-            val accent = courseAccentColor(featured.colorIndex, dark)
+            val accent = courseAccentColor(featured, dark)
             setViewVisibility(R.id.widget_content_group, View.VISIBLE)
             setViewVisibility(R.id.widget_empty_group, View.GONE)
 
@@ -258,7 +310,7 @@ object CampusWidgets {
             if (firstNext != null) {
                 setViewVisibility(R.id.widget_no_more, View.GONE)
                 setViewVisibility(R.id.widget_next_1, View.VISIBLE)
-                val c1 = courseAccentColor(firstNext.colorIndex, dark)
+                val c1 = courseAccentColor(firstNext, dark)
                 setInt(R.id.widget_next_1_bar, "setColorFilter", c1)
                 setTextViewText(R.id.widget_next_1_time, firstNext.startTime)
                 setTextColor(R.id.widget_next_1_time, c1)
@@ -270,7 +322,7 @@ object CampusWidgets {
             }
             if (secondNext != null) {
                 setViewVisibility(R.id.widget_next_2, View.VISIBLE)
-                val c2 = courseAccentColor(secondNext.colorIndex, dark)
+                val c2 = courseAccentColor(secondNext, dark)
                 setInt(R.id.widget_next_2_bar, "setColorFilter", c2)
                 setTextViewText(R.id.widget_next_2_time, secondNext.startTime)
                 setTextColor(R.id.widget_next_2_time, c2)
@@ -291,6 +343,103 @@ object CampusWidgets {
             setTextViewText(R.id.widget_body, card.emptyTitle)
             setTextViewText(R.id.widget_empty_title, card.emptyTitle)
             setTextViewText(R.id.widget_empty_subtitle, card.emptySubtitle)
+        }
+    }
+
+    private fun buildCourseLarge(
+        context: Context,
+        card: WidgetCourseCard,
+        dark: Boolean,
+        open: PendingIntent,
+        toggle: PendingIntent
+    ): RemoteViews = RemoteViews(context.packageName, R.layout.widget_course_large).apply {
+        setOnClickPendingIntent(R.id.widget_root, open)
+        setTextViewText(R.id.widget_header, card.header)
+        setTextViewText(R.id.widget_header_trailing, card.modeLabel)
+        bindCourseToggle(context, this, card.autoTomorrow, toggle)
+
+        val featured = card.featured
+        if (featured != null) {
+            val accent = courseAccentColor(featured, dark)
+            setViewVisibility(R.id.widget_content_group, View.VISIBLE)
+            setViewVisibility(R.id.widget_empty_group, View.GONE)
+
+            setTextViewText(R.id.widget_course_time, featured.startTime)
+            setTextColor(R.id.widget_course_time, accent)
+            setTextViewText(R.id.widget_course_end_time, "–${featured.endTime}")
+            setTextViewText(R.id.widget_status_text, card.largeHeroStatus)
+            setTextColor(R.id.widget_status_text, accent)
+            setTextViewText(R.id.widget_body, featured.name)
+            if (featured.room.isNotEmpty()) {
+                setViewVisibility(R.id.widget_room_row, View.VISIBLE)
+                setTextViewText(R.id.widget_course_room, featured.room)
+            } else {
+                setViewVisibility(R.id.widget_room_row, View.GONE)
+            }
+        } else {
+            setViewVisibility(R.id.widget_content_group, View.GONE)
+            setViewVisibility(R.id.widget_empty_group, View.VISIBLE)
+            setTextViewText(R.id.widget_body, card.emptyTitle)
+            setTextViewText(R.id.widget_empty_title, card.emptyTitle)
+            setTextViewText(R.id.widget_empty_subtitle, card.emptySubtitle)
+        }
+
+        val layout = buildLargeCourseLayout(card)
+        val primaryRows = listOf(
+            intArrayOf(R.id.widget_large_row_1, R.id.widget_large_row_1_bar, R.id.widget_large_row_1_name, R.id.widget_large_row_1_time, R.id.widget_large_row_1_room),
+            intArrayOf(R.id.widget_large_row_2, R.id.widget_large_row_2_bar, R.id.widget_large_row_2_name, R.id.widget_large_row_2_time, R.id.widget_large_row_2_room),
+            intArrayOf(R.id.widget_large_row_3, R.id.widget_large_row_3_bar, R.id.widget_large_row_3_name, R.id.widget_large_row_3_time, R.id.widget_large_row_3_room),
+            intArrayOf(R.id.widget_large_row_4, R.id.widget_large_row_4_bar, R.id.widget_large_row_4_name, R.id.widget_large_row_4_time, R.id.widget_large_row_4_room)
+        )
+        val previewRows = listOf(
+            intArrayOf(R.id.widget_preview_row_1, R.id.widget_preview_row_1_bar, R.id.widget_preview_row_1_name, R.id.widget_preview_row_1_time, R.id.widget_preview_row_1_room),
+            intArrayOf(R.id.widget_preview_row_2, R.id.widget_preview_row_2_bar, R.id.widget_preview_row_2_name, R.id.widget_preview_row_2_time, R.id.widget_preview_row_2_room)
+        )
+
+        fun bindRow(ids: IntArray, item: WidgetCourseItem?) {
+            if (item == null) {
+                setViewVisibility(ids[0], View.GONE)
+                return
+            }
+            val color = courseAccentColor(item, dark)
+            setViewVisibility(ids[0], View.VISIBLE)
+            setInt(ids[1], "setColorFilter", color)
+            setTextViewText(ids[2], item.name)
+            setTextViewText(ids[3], "${item.startTime}–${item.endTime}")
+            setTextColor(ids[3], color)
+            setTextViewText(ids[4], item.room)
+        }
+
+        val primary = layout.primarySection
+        if (primary != null) {
+            setViewVisibility(R.id.widget_large_primary_section, View.VISIBLE)
+            setViewVisibility(R.id.widget_no_more, View.GONE)
+            setTextViewText(R.id.widget_section_title, primary.title)
+            primaryRows.forEachIndexed { index, ids -> bindRow(ids, primary.items.getOrNull(index)) }
+            if (primary.overflowCount > 0) {
+                setViewVisibility(R.id.widget_more_count, View.VISIBLE)
+                setTextViewText(R.id.widget_more_count, "还有 ${primary.overflowCount} 节")
+            } else {
+                setViewVisibility(R.id.widget_more_count, View.GONE)
+            }
+            val secondary = layout.secondarySection
+            if (secondary != null) {
+                setViewVisibility(R.id.widget_secondary_section, View.VISIBLE)
+                setTextViewText(R.id.widget_secondary_title, secondary.title)
+                previewRows.forEachIndexed { index, ids -> bindRow(ids, secondary.items.getOrNull(index)) }
+                if (secondary.overflowCount > 0) {
+                    setViewVisibility(R.id.widget_secondary_more, View.VISIBLE)
+                    setTextViewText(R.id.widget_secondary_more, "还有 ${secondary.overflowCount} 节")
+                } else {
+                    setViewVisibility(R.id.widget_secondary_more, View.GONE)
+                }
+            } else {
+                setViewVisibility(R.id.widget_secondary_section, View.GONE)
+            }
+        } else {
+            setViewVisibility(R.id.widget_large_primary_section, View.GONE)
+            setViewVisibility(R.id.widget_secondary_section, View.GONE)
+            setViewVisibility(R.id.widget_no_more, if (layout.showNoMore) View.VISIBLE else View.GONE)
         }
     }
 
@@ -471,7 +620,17 @@ object CampusWidgets {
 class WidgetRefreshReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val result = goAsync()
-        CoroutineScope(Dispatchers.IO).launch { try { SystemCoordinator.synchronize(context) } finally { result.finish() } }
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                SystemCoordinator.synchronize(context)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Log.w("WidgetRefreshReceiver", "Failed to synchronize widgets", e)
+            } finally {
+                result.finish()
+            }
+        }
     }
 }
 
@@ -500,11 +659,22 @@ open class CampusWidgetProvider : AppWidgetProvider() {
 
     private fun update(context: Context) {
         val result = goAsync()
-        CoroutineScope(Dispatchers.IO).launch { try { SystemCoordinator.synchronize(context) } finally { result.finish() } }
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                SystemCoordinator.synchronize(context)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Log.w("CampusWidgetProvider", "Failed to update widgets", e)
+            } finally {
+                result.finish()
+            }
+        }
     }
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) { update(context) }
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) { update(context) }
+    override fun onRestored(context: Context, oldWidgetIds: IntArray?, newWidgetIds: IntArray?) { update(context) }
     override fun onDeleted(context: Context, ids: IntArray) {
         context.getSharedPreferences("widget_options", Context.MODE_PRIVATE).edit().apply {
             ids.forEach { remove("tomorrow:$it") }

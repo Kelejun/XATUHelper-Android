@@ -14,30 +14,43 @@ data class WidgetCourseSnapshot(
     val account: String,
     val source: String,
     val days: List<WidgetDay>,
-    val colorIndices: Map<String, Int> = emptyMap()
+    val colorIndices: Map<String, Int>? = emptyMap()
 ) {
-    fun day(date: LocalDate): WidgetDay? = days.firstOrNull { it.date == date.toString() }
+    // Gson bypasses Kotlin default parameters when reading pre-redesign snapshots.
+    @Suppress("USELESS_ELVIS")
+    fun hasCompleteCache(): Boolean = (days as List<WidgetDay>?) != null && colorIndices != null
+    @Suppress("USELESS_ELVIS")
+    fun day(date: LocalDate): WidgetDay? = (days ?: emptyList()).firstOrNull { it.date == date.toString() }
     fun colorIndexFor(course: CourseBlock, paletteSize: Int = 12): Int {
-        colorIndices[course.key]?.let { return Math.floorMod(it, paletteSize) }
+        colorIndices?.get(course.key)?.let { return Math.floorMod(it, paletteSize) }
         var hash = 5381
         for (ch in course.name) hash = hash * 33 + ch.code
         return Math.floorMod(hash, paletteSize)
     }
 }
 
-fun widgetSource(table: Timetable?): String = table?.let { "${it.account}|${it.semester.id}|${it.fetchedAt}|${it.monday}|${it.courses.hashCode()}" }.orEmpty()
+fun widgetSource(table: Timetable?, hideRemoteCourses: Boolean = true): String =
+    table?.let { "${it.account}|${it.semester.id}|${it.fetchedAt}|${it.monday}|${it.courses.hashCode()}|hideRemote=$hideRemoteCourses" }.orEmpty()
 
-fun widgetSnapshot(account: String, table: Timetable?, today: LocalDate): WidgetCourseSnapshot {
+fun widgetSnapshot(
+    account: String,
+    table: Timetable?,
+    today: LocalDate,
+    hideRemoteCourses: Boolean = true
+): WidgetCourseSnapshot {
     if (account.isBlank() || table == null || table.account != account || table.kind != TableKind.STUDENT) {
-        return WidgetCourseSnapshot(account, widgetSource(table), emptyList())
+        return WidgetCourseSnapshot(account, widgetSource(table, hideRemoteCourses), emptyList())
     }
-    val paletteIndices = table.courses.map { it.key }.distinct().sorted()
+    val monday = runCatching { LocalDate.parse(table.monday) }.getOrNull()
+        ?: return WidgetCourseSnapshot(account, widgetSource(table, hideRemoteCourses), emptyList())
+    val paletteIndices = table.courses.filter { !it.isRemote && !it.isPlaceholder }
+        .map { it.key }.distinct().sorted()
         .mapIndexed { index, key -> key to index % 12 }.toMap()
     val days = (0L..13L).map { offset ->
         val day = today.plusDays(offset)
-        WidgetDay(day.toString(), weekOf(LocalDate.parse(table.monday), day), coursesOn(table, day))
+        WidgetDay(day.toString(), weekOf(monday, day), coursesOn(table, day, hideRemoteCourses))
     }
-    return WidgetCourseSnapshot(account, widgetSource(table), days, paletteIndices)
+    return WidgetCourseSnapshot(account, widgetSource(table, hideRemoteCourses), days, paletteIndices)
 }
 
 fun weekdayLabel(dayOfWeek: DayOfWeek): String = when (dayOfWeek) {
@@ -56,7 +69,9 @@ data class WidgetCourseItem(
     val name: String,
     val room: String,
     val colorIndex: Int,
-    val ongoing: Boolean
+    val ongoing: Boolean,
+    val isRemote: Boolean = false,
+    val isPlaceholder: Boolean = false
 )
 
 data class WidgetCourseCard(
@@ -70,8 +85,76 @@ data class WidgetCourseCard(
     val upcoming: List<WidgetCourseItem>,
     val remainingCount: Int,
     val emptyTitle: String,
-    val emptySubtitle: String
+    val emptySubtitle: String,
+    val upcomingAll: List<WidgetCourseItem> = emptyList(),
+    val tomorrowPreview: List<WidgetCourseItem> = emptyList(),
+    val tomorrowSectionTitle: String = "明日预告",
+    val largeHeroStatus: String = ""
 )
+
+data class LargeCourseSection(
+    val title: String,
+    val items: List<WidgetCourseItem>,
+    val overflowCount: Int
+)
+
+data class LargeCourseLayoutData(
+    val primarySection: LargeCourseSection?,
+    val secondarySection: LargeCourseSection?,
+    val showNoMore: Boolean
+)
+
+fun buildLargeCourseLayout(card: WidgetCourseCard): LargeCourseLayoutData {
+    if (card.featured != null) {
+        val remaining = card.upcomingAll
+        return when {
+            remaining.isNotEmpty() -> {
+                val showInlineTomorrow = !card.showingTomorrow && remaining.size == 1 && card.tomorrowPreview.isNotEmpty()
+                val primaryItems = remaining.take(4)
+                val primaryOverflow = (remaining.size - primaryItems.size).coerceAtLeast(0)
+                val secondary = if (showInlineTomorrow) {
+                    val preview = card.tomorrowPreview.take(2)
+                    LargeCourseSection(
+                        title = card.tomorrowSectionTitle,
+                        items = preview,
+                        overflowCount = (card.tomorrowPreview.size - preview.size).coerceAtLeast(0)
+                    )
+                } else null
+                LargeCourseLayoutData(
+                    primarySection = LargeCourseSection("接下来", primaryItems, primaryOverflow),
+                    secondarySection = secondary,
+                    showNoMore = false
+                )
+            }
+            !card.showingTomorrow && card.tomorrowPreview.isNotEmpty() -> {
+                val preview = card.tomorrowPreview.take(4)
+                LargeCourseLayoutData(
+                    primarySection = LargeCourseSection(
+                        title = card.tomorrowSectionTitle,
+                        items = preview,
+                        overflowCount = (card.tomorrowPreview.size - preview.size).coerceAtLeast(0)
+                    ),
+                    secondarySection = null,
+                    showNoMore = false
+                )
+            }
+            else -> LargeCourseLayoutData(primarySection = null, secondarySection = null, showNoMore = true)
+        }
+    }
+    if (!card.showingTomorrow && card.tomorrowPreview.isNotEmpty()) {
+        val preview = card.tomorrowPreview.take(4)
+        return LargeCourseLayoutData(
+            primarySection = LargeCourseSection(
+                title = card.tomorrowSectionTitle,
+                items = preview,
+                overflowCount = (card.tomorrowPreview.size - preview.size).coerceAtLeast(0)
+            ),
+            secondarySection = null,
+            showNoMore = false
+        )
+    }
+    return LargeCourseLayoutData(primarySection = null, secondarySection = null, showNoMore = false)
+}
 
 fun formatCourseWidget(snapshot: WidgetCourseSnapshot, now: ZonedDateTime, autoTomorrow: Boolean): WidgetCourseCard {
     val todayDate = now.toLocalDate()
@@ -98,7 +181,8 @@ fun formatCourseWidget(snapshot: WidgetCourseSnapshot, now: ZonedDateTime, autoT
     }
     val showingTomorrow = autoTomorrow && todayRemaining.isEmpty()
     val tomorrowDate = todayDate.plusDays(1)
-    val displayed = if (showingTomorrow) snapshot.day(tomorrowDate)?.courses.orEmpty() else todayRemaining
+    val tomorrowCourses = snapshot.day(tomorrowDate)?.courses.orEmpty()
+    val displayed = if (showingTomorrow) tomorrowCourses else todayRemaining
     val header = if (showingTomorrow) {
         "${weekdayLabel(tomorrowDate.dayOfWeek)} · 明天"
     } else if (todayDay.week > 0) {
@@ -106,25 +190,36 @@ fun formatCourseWidget(snapshot: WidgetCourseSnapshot, now: ZonedDateTime, autoT
     } else {
         weekdayLabel(todayDate.dayOfWeek)
     }
-    val items = displayed.map { block ->
+    fun toItem(block: CourseBlock, checkOngoing: Boolean): WidgetCourseItem {
         val range = Periods.range(block)
         val start = range.substringBefore('–')
         val end = range.substringAfter('–', start)
         val startTime = runCatching { LocalTime.parse(start) }.getOrNull()
-        val ongoing = !showingTomorrow && startTime != null && !nowTime.isBefore(startTime)
-        WidgetCourseItem(
+        val ongoing = checkOngoing && startTime != null && !nowTime.isBefore(startTime)
+        return WidgetCourseItem(
             startTime = start,
             endTime = end,
             name = block.name,
             room = block.room.trim(),
             colorIndex = snapshot.colorIndexFor(block),
-            ongoing = ongoing
+            ongoing = ongoing,
+            isRemote = block.isRemote,
+            isPlaceholder = block.isPlaceholder
         )
     }
+    val items = displayed.map { toItem(it, checkOngoing = !showingTomorrow) }
+    val tomorrowPreview = if (showingTomorrow) emptyList() else tomorrowCourses.map { toItem(it, checkOngoing = false) }
     val featured = items.firstOrNull()
     val statusCompact = featured?.let { if (it.ongoing) "正在上课" else "${it.endTime} 下课" }.orEmpty()
     val statusWide = featured?.let {
         if (it.ongoing) "正在上课 · ${it.endTime} 下课" else "下一节 · ${it.endTime} 下课"
+    }.orEmpty()
+    val largeHeroStatus = featured?.let {
+        when {
+            it.ongoing -> "正在上课"
+            showingTomorrow -> "明日首节"
+            else -> "下一节"
+        }
     }.orEmpty()
     val emptyTitle = when {
         showingTomorrow -> "明天没课"
@@ -142,7 +237,11 @@ fun formatCourseWidget(snapshot: WidgetCourseSnapshot, now: ZonedDateTime, autoT
         upcoming = items.drop(1).take(2),
         remainingCount = items.size,
         emptyTitle = emptyTitle,
-        emptySubtitle = "留点时间给自己"
+        emptySubtitle = "留点时间给自己",
+        upcomingAll = items.drop(1),
+        tomorrowPreview = tomorrowPreview,
+        tomorrowSectionTitle = "明日预告 · ${weekdayLabel(tomorrowDate.dayOfWeek)}",
+        largeHeroStatus = largeHeroStatus
     )
 }
 
@@ -282,9 +381,11 @@ data class WidgetExamSnapshot(
     val fetchedAt: Long,
     val exams: List<WidgetExamEntry>
 ) {
+    @Suppress("USELESS_ELVIS")
+    fun safeExams(): List<WidgetExamEntry> = exams ?: emptyList()
     fun upcoming(now: ZonedDateTime): List<WidgetExamEntry> {
         val nowMillis = now.toInstant().toEpochMilli()
-        return exams.filter { entry ->
+        return safeExams().filter { entry ->
             val end = entry.endAtMillis ?: return@filter false
             end > nowMillis
         }.sortedWith(compareBy<WidgetExamEntry>({ it.date }, { it.startTime ?: "99:99" }, { it.course }))
@@ -388,6 +489,6 @@ fun nextWidgetRefresh(snapshot: WidgetCourseSnapshot, now: ZonedDateTime, examSn
     }
     val nowMillis = now.toInstant().toEpochMilli()
     val courseAndMidnight = (times + midnight).map { it.toInstant().toEpochMilli() }
-    val examEnds = examSnapshot?.exams.orEmpty().mapNotNull { it.endAtMillis }
+    val examEnds = examSnapshot?.safeExams().orEmpty().mapNotNull { it.endAtMillis }
     return (courseAndMidnight + examEnds).filter { it > nowMillis }.minOrNull()!!
 }

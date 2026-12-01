@@ -55,21 +55,27 @@ object SystemCoordinator {
         val table = if (account.isNotBlank()) store.table(account, semester, TableKind.STUDENT) else null
         val examSnapshot = if (account.isNotBlank()) store.academic(account, AcademicKind.EXAMS, semester) else null
         val exams = examSnapshot?.exams.orEmpty()
-        val prefs = context.getSharedPreferences("system_schedule", Context.MODE_PRIVATE)
-        val manager = context.getSystemService(AlarmManager::class.java)
-        prefs.getStringSet("ids", emptySet()).orEmpty().forEach { manager.cancel(alarmIntent(context, it)) }
-        val settings = if (account.isNotBlank()) app.campusRepository.reminders(account) else ReminderSettings()
-        val planned = if (account.isNotBlank() && notificationsAllowed(context)) ReminderPlanner.plan(table, exams, settings) else emptyList()
-        // Ledger is committed before arming alarms so immediate receivers can validate their identity.
-        prefs.edit().putStringSet("ids", planned.map { it.id }.toSet()).putInt("count", planned.size).commit()
-        planned.forEach { reminder ->
-            val pending = alarmIntent(context, reminder.id, reminder, account)
-            try {
-                if (exactAllowed(context)) manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, reminder.at, pending)
-                else manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, reminder.at, pending)
-            } catch (_: SecurityException) { manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, reminder.at, pending) }
+        try {
+            val prefs = context.getSharedPreferences("system_schedule", Context.MODE_PRIVATE)
+            val manager = context.getSystemService(AlarmManager::class.java)
+            prefs.getStringSet("ids", emptySet()).orEmpty().forEach { manager.cancel(alarmIntent(context, it)) }
+            val settings = if (account.isNotBlank()) app.campusRepository.reminders(account) else ReminderSettings()
+            val planned = if (account.isNotBlank() && notificationsAllowed(context)) ReminderPlanner.plan(table, exams, settings) else emptyList()
+            // Ledger is committed before arming alarms so immediate receivers can validate their identity.
+            prefs.edit().putStringSet("ids", planned.map { it.id }.toSet()).putInt("count", planned.size).commit()
+            planned.forEach { reminder ->
+                val pending = alarmIntent(context, reminder.id, reminder, account)
+                try {
+                    if (exactAllowed(context)) manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, reminder.at, pending)
+                    else manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, reminder.at, pending)
+                } catch (_: SecurityException) { manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, reminder.at, pending) }
+            }
+            if (account.isBlank()) NotificationManagerCompat.from(context).cancelAll()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            android.util.Log.w("SystemCoordinator", "Failed to synchronize reminders", e)
         }
-        if (account.isBlank()) NotificationManagerCompat.from(context).cancelAll()
         CampusWidgets.publish(context, account, table, semesterId = semester, exams = examSnapshot)
     } }
     fun maintain(context: Context) {
@@ -108,7 +114,19 @@ class RestoreReceiver : BroadcastReceiver() {
         if (intent.action !in setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED,
                 Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED)) return
         val result = goAsync()
-        CoroutineScope(Dispatchers.IO).launch { try { SystemCoordinator.synchronize(context); SystemCoordinator.maintain(context); UpdateScheduler.synchronize(context) } finally { result.finish() } }
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                SystemCoordinator.synchronize(context)
+                SystemCoordinator.maintain(context)
+                UpdateScheduler.synchronize(context)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                android.util.Log.w("RestoreReceiver", "Failed to restore schedules", e)
+            } finally {
+                result.finish()
+            }
+        }
     }
 }
 class MaintenanceWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {

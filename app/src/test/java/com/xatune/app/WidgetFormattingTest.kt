@@ -1,5 +1,6 @@
 package com.xatune.app
 
+import com.google.gson.Gson
 import com.xatune.app.model.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -153,5 +154,49 @@ class WidgetFormattingTest {
         assertEquals("操作系统", card.following[0].course)
         assertEquals("1月8日 · 13:40", card.following[1].displayDateTime)
         assertEquals("考场待定", card.following[1].displayRoom)
+    }
+
+    @Test fun legacyGsonCourseSnapshotWithoutColorIndicesDoesNotCrashFormatting() {
+        val legacyJson = """
+            {
+              "account": "20230001",
+              "source": "legacy-source",
+              "days": [
+                {
+                  "date": "2026-11-25",
+                  "week": 13,
+                  "courses": [
+                    {
+                      "key": "c1",
+                      "name": "组件技术",
+                      "teacher": "张老师",
+                      "room": "教2-103",
+                      "day": 3,
+                      "start": 10,
+                      "end": 11,
+                      "weeks": [13]
+                    }
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
+        val legacy = Gson().fromJson(legacyJson, WidgetCourseSnapshot::class.java)
+        assertNull(legacy.colorIndices)
+        assertFalse(legacy.hasCompleteCache())
+
+        val now = ZonedDateTime.of(2026, 11, 25, 17, 32, 0, 0, SchoolZone)
+        val card = formatCourseWidget(legacy, now, autoTomorrow = false)
+        assertEquals("组件技术", card.featured!!.name)
+        assertTrue(card.featured!!.colorIndex in 0 until 12)
+        assertEquals("教2-103", card.featured!!.room)
+    }
+
+    @Test fun legacyGsonExamSnapshotWithMissingExamsListDoesNotCrash() {
+        val legacy = Gson().fromJson("""{"account":"20230001","semesterId":"s1","fetchedAt":1000}""", WidgetExamSnapshot::class.java)
+        val now = ZonedDateTime.of(2026, 11, 25, 17, 32, 0, 0, SchoolZone)
+        val card = formatExamWidgetCard(legacy, now)
+        assertNull(card.primary)
+        assertEquals("暂无待考科目", card.emptyTitle)
     }
 }

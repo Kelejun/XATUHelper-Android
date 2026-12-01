@@ -31,14 +31,26 @@ object TimetableParser {
             val positions = Regex("""index\s*=\s*(\d+)\s*\*\s*unitCount\s*\+\s*(\d+)""").findAll(chunk).toList()
             if (positions.isEmpty()) throw ParseFailure()
             raw++
-            if (weeks.isEmpty() || listOf("线上", "平台修读", "虚拟教室", "实践环节", "供选课参考").any { it in room } || "实践环节" in name) return@forEachIndexed
+            if (weeks.isEmpty()) return@forEachIndexed
+            val isRemote = listOf("线上", "平台修读", "虚拟教室").any { it in room }
+            val isPlaceholder = listOf("实践环节", "供选课参考").any { it in room } || "实践环节" in name
             positions.forEach { match ->
                 val day = match.groupValues[1].toInt() + 1
                 val period = match.groupValues[2].toInt() + 1
                 if (day !in 1..7 || period !in 1..units) throw ParseFailure()
                 val key = "$code|$day|$period|$room|$teacher"
                 val old = merged[key]
-                merged[key] = Course(code, name, teacher, room, day, period, (old?.weeks.orEmpty() + weeks).distinct().sorted())
+                merged[key] = Course(
+                    key = code,
+                    name = name,
+                    teacher = teacher,
+                    room = room,
+                    day = day,
+                    period = period,
+                    weeks = (old?.weeks.orEmpty() + weeks).distinct().sorted(),
+                    isRemote = (old?.isRemote == true) || isRemote,
+                    isPlaceholder = (old?.isPlaceholder == true) || isPlaceholder
+                )
             }
         }
         return ParsedTable(merged.values.sortedWith(compareBy({ it.day }, { it.period })), units, raw)

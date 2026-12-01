@@ -144,7 +144,7 @@ class TimetableRepository(val store: LocalStore, private val vault: SecretVault,
             ?: throw ParseFailure("未取得学期开学日期。请先校准第一周周一，再刷新课表。")
         checkSession(version)
         if (firstMonday != null) store.monday(account, target, mondayOf(firstMonday).toString())
-        val table = Timetable(account, semester, kind, parsed.courses, parsed.unitCount, start.toString(), System.currentTimeMillis())
+        val table = Timetable(account, semester, kind, parsed.courses, parsed.unitCount, start.toString(), System.currentTimeMillis(), includesHiddenCourses = true)
         checkSession(version)
         store.save(table)
         checkSession(version)

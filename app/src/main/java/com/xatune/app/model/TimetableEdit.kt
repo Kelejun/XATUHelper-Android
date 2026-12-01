@@ -20,7 +20,7 @@ data class ManualCourse(val name: String, val teacher: String, val room: String,
     }
 }
 data class EditSource(val ids: List<String>, val name: String, val key: String, val anchors: List<WeekAnchor>, val replacements: Map<Int, List<String>> = emptyMap())
-data class EditDestination(val day: Int, val start: Int, val room: String)
+data class EditDestination(val day: Int, val start: Int, val room: String, val weekOffset: Int = 0)
 enum class EditKind { ADD, MOVE, REMOVE }
 data class TimetableEdit(val id: String = UUID.randomUUID().toString(), val kind: EditKind, val added: ManualCourse? = null,
     val source: EditSource? = null, val destination: EditDestination? = null) {
@@ -60,17 +60,18 @@ fun editTimetable(base: Timetable, edits: List<TimetableEdit>): EditedTimetable 
             source.anchors.forEachIndexed { index, anchor ->
                 val week = anchor.resolve(monday)
                 if (week !in 1..30) return@forEachIndexed
+                val targetWeek = if (target != null) week + target.weekOffset else week
                 val ids = source.replacements[index] ?: source.ids
                 val matches = ids.mapNotNull { courses[it]?.takeIf { course -> week in course.weeks } }.sortedBy { it.period }
                 if (matches.size != ids.size || ids.distinct().size != ids.size ||
-                    (target != null && (target.day !in 1..7 || target.start !in 1..base.unitCount || target.start + matches.size - 1 > base.unitCount))) {
+                    (target != null && (targetWeek !in 1..30 || target.day !in 1..7 || target.start !in 1..base.unitCount || target.start + matches.size - 1 > base.unitCount))) {
                     pending.getOrPut(edit.id) { mutableListOf() }.add(week)
                     return@forEachIndexed
                 }
                 matches.forEachIndexed { offset, course ->
                     val remaining = course.weeks - week
                     if (remaining.isEmpty()) courses.remove(course.occurrenceId()) else courses[course.occurrenceId()] = course.copy(weeks = remaining)
-                    if (target != null) insert(course.copy(day = target.day, period = target.start + offset, room = target.room, weeks = listOf(week), localId = "${edit.prefix}$offset"))
+                    if (target != null) insert(course.copy(day = target.day, period = target.start + offset, room = target.room, weeks = listOf(targetWeek), localId = "${edit.prefix}$offset"))
                 }
             }
         }
@@ -92,9 +93,9 @@ fun sourceFor(table: Timetable, block: CourseBlock, weeks: List<Int>): EditSourc
 }
 
 data class TimetableConflict(val name: String, val weeks: List<Int>)
-fun timetableConflicts(after: Timetable, edit: TimetableEdit): List<TimetableConflict> {
+fun timetableConflicts(after: Timetable, edit: TimetableEdit, hideRemoteCourses: Boolean = true): List<TimetableConflict> {
     val added = after.courses.filter { it.localId?.startsWith(edit.prefix) == true }
-    val others = after.courses.filter { it.localId?.startsWith(edit.prefix) != true }
+    val others = after.courses.filter { it.localId?.startsWith(edit.prefix) != true && it.shouldDisplay(hideRemoteCourses) }
     return others.groupBy { it.key to it.name }.values.mapNotNull { entries ->
         val weeks = entries.flatMap { other -> added.filter { it.day == other.day && it.period == other.period }.flatMap { it.weeks.intersect(other.weeks.toSet()) } }.distinct().sorted()
         if (weeks.isEmpty()) null else TimetableConflict(entries.first().name, weeks)

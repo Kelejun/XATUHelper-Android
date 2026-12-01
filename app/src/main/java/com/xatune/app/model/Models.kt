@@ -15,16 +15,52 @@ fun weekOf(start: LocalDate, date: LocalDate): Int = (Math.floorDiv(ChronoUnit.D
 data class Semester(val id: String, val name: String, val startDate: String? = null)
 enum class TableKind(val wire: String, val title: String) { STUDENT("std", "学生课表"), CLASS("class", "班级课表") }
 data class Shell(val studentId: String, val classId: String?, val semesterId: String, val tagId: String, val projectId: String)
-data class Course(val key: String, val name: String, val teacher: String, val room: String, val day: Int, val period: Int, val weeks: List<Int>, val localId: String? = null, val fixedDates: Boolean = false)
-data class CourseBlock(val key: String, val name: String, val teacher: String, val room: String, val day: Int, val start: Int, val end: Int, val weeks: List<Int>) {
+data class Course(
+    val key: String,
+    val name: String,
+    val teacher: String,
+    val room: String,
+    val day: Int,
+    val period: Int,
+    val weeks: List<Int>,
+    val localId: String? = null,
+    val fixedDates: Boolean = false,
+    val isRemote: Boolean = false,
+    val isPlaceholder: Boolean = false
+) {
+    fun shouldDisplay(hideRemoteCourses: Boolean): Boolean = !hideRemoteCourses || (!isRemote && !isPlaceholder)
+}
+data class CourseBlock(
+    val key: String,
+    val name: String,
+    val teacher: String,
+    val room: String,
+    val day: Int,
+    val start: Int,
+    val end: Int,
+    val weeks: List<Int>,
+    val isRemote: Boolean = false,
+    val isPlaceholder: Boolean = false
+) {
     val id: String get() = "$key|$day|$start|$room|$teacher"
     val periodText: String get() = if (start == end) "第 $start 节" else "第 $start–$end 节"
+    fun shouldDisplay(hideRemoteCourses: Boolean): Boolean = !hideRemoteCourses || (!isRemote && !isPlaceholder)
 }
-data class Timetable(val account: String, val semester: Semester, val kind: TableKind, val courses: List<Course>, val unitCount: Int, val monday: String, val fetchedAt: Long)
+data class Timetable(
+    val account: String,
+    val semester: Semester,
+    val kind: TableKind,
+    val courses: List<Course>,
+    val unitCount: Int,
+    val monday: String,
+    val fetchedAt: Long,
+    val includesHiddenCourses: Boolean? = null
+)
 data class ParsedTable(val courses: List<Course>, val unitCount: Int, val rawCount: Int)
 
 // Filter by week BEFORE merging periods; otherwise alternating weeks create phantom lessons.
-fun blocksFor(courses: List<Course>, week: Int): List<CourseBlock> = courses.filter { week in it.weeks }
+fun blocksFor(courses: List<Course>, week: Int, hideRemoteCourses: Boolean = false): List<CourseBlock> = courses
+    .filter { week in it.weeks && it.shouldDisplay(hideRemoteCourses) }
     .groupBy { listOf(it.key, it.day, it.room, it.teacher) }.values.flatMap { entries ->
         val runs = mutableListOf<MutableList<Course>>()
         entries.distinctBy { it.period }.sortedBy { it.period }.forEach { course ->
@@ -33,15 +69,26 @@ fun blocksFor(courses: List<Course>, week: Int): List<CourseBlock> = courses.fil
         }
         runs.map { run ->
             val first = run.first()
-            CourseBlock(first.key, first.name, first.teacher, first.room, first.day, first.period, run.last().period, run.flatMap { it.weeks }.distinct().sorted())
+            CourseBlock(
+                first.key,
+                first.name,
+                first.teacher,
+                first.room,
+                first.day,
+                first.period,
+                run.last().period,
+                run.flatMap { it.weeks }.distinct().sorted(),
+                isRemote = run.any { it.isRemote },
+                isPlaceholder = run.any { it.isPlaceholder }
+            )
         }
     }.sortedWith(compareBy({ it.day }, { it.start }, { it.key }))
 
 /** Keep calendar consumers outside the teaching range empty; weekOf is for the bounded UI selector. */
-fun coursesOn(table: Timetable?, date: LocalDate): List<CourseBlock> {
+fun coursesOn(table: Timetable?, date: LocalDate, hideRemoteCourses: Boolean = false): List<CourseBlock> {
     if (table == null) return emptyList()
     val week = Math.floorDiv(ChronoUnit.DAYS.between(LocalDate.parse(table.monday), date), 7).toInt() + 1
-    return if (week in 1..30) blocksFor(table.courses, week).filter { it.day == date.dayOfWeek.value } else emptyList()
+    return if (week in 1..30) blocksFor(table.courses, week, hideRemoteCourses).filter { it.day == date.dayOfWeek.value } else emptyList()
 }
 
 object Periods {

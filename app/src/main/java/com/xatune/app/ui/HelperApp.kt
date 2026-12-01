@@ -237,6 +237,7 @@ import java.time.format.DateTimeFormatter
             state = state,
             onBack = { page = timetableSettingsReturn },
             onWeekend = model::showWeekend,
+            onHideRemoteCourses = model::hideRemoteCourses,
             onCalibrate = { showCalibration = true },
             onReminders = { remindersReturn = "timetableSettings"; page = "notifications" }
         )
@@ -574,7 +575,7 @@ import java.time.format.DateTimeFormatter
     val table = state.currentTable ?: state.table?.takeIf { it.kind == TableKind.STUDENT && it.semester.id == state.currentSemester }
     val week = table?.let { weekOf(LocalDate.parse(it.monday), now.toLocalDate()) } ?: state.week
     val current = table != null && table.semester.id == state.currentSemester
-    val schedule = homeSchedule(table, current, now.toLocalDate(), now.toLocalTime())
+    val schedule = homeSchedule(table, current, now.toLocalDate(), now.toLocalTime(), state.hideRemoteCourses)
     val anchor = examAnchor(state)
     val nextExam = state.academic[academicKey(AcademicKind.EXAMS, state.currentSemester)]?.data?.exams
         ?.filter { it.isUpcoming(now, anchor) }
@@ -834,9 +835,9 @@ import java.time.format.DateTimeFormatter
             }
         } else {
             val table = state.table
-            val courseColors = remember(table.courses) { CoursePalette.indices(table.courses.map { it.key }) }
+            val courseColors = remember(table.courses) { CoursePalette.regularIndices(table.courses) }
             HorizontalPager(state = pager, modifier = Modifier.weight(1f).testTag("weekPager"), key = { it }) { page ->
-                val blocks = remember(table.courses, page) { blocksFor(table.courses, page + 1) }
+                val blocks = remember(table.courses, page, state.hideRemoteCourses) { blocksFor(table.courses, page + 1, state.hideRemoteCourses) }
                 Box(Modifier.fillMaxSize().then(if (page == pager.currentPage) Modifier else Modifier.clearAndSetSemantics { })) {
                     WeekGrid(blocks, courseColors, table.unitCount, LocalDate.parse(table.monday).plusWeeks(page.toLong()), showWeekend, onCourse)
                 }
@@ -854,7 +855,7 @@ import java.time.format.DateTimeFormatter
     val todayTint = MaterialTheme.colorScheme.primary.copy(alpha = 0.045f)
     val weekendTint = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.45f)
     val axisBg = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.55f)
-    val colors = if (isSystemInDarkTheme()) CoursePalette.dark else CoursePalette.light
+    val dark = isSystemInDarkTheme()
     val visibleBlocks = remember(blocks, days) { blocks.filter { it.day <= days } }
     val placements = remember(visibleBlocks) { placeBlocks(visibleBlocks) }
     val periods = remember(visibleBlocks) { maxOf(visibleBlocks.maxOfOrNull { it.end } ?: 0, 4) }
@@ -954,7 +955,7 @@ import java.time.format.DateTimeFormatter
                     }
                     placements.forEach { placement ->
                         val block = placement.block
-                        val color = colors[courseColors.getValue(block.key)]
+                        val color = CoursePalette.colorFor(block, courseColors, dark)
                         val width = dayWidth / placement.count
                         val shortRoom = block.room.substringBefore('(').substringBefore('（')
                         Surface(

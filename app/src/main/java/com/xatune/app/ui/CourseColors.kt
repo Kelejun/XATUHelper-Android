@@ -39,7 +39,29 @@ object CoursePalette {
         CourseColors(Color(0xFF005140), Color(0xFFA3F2D8), Color(0xFF87D6BC)) // HCT hue 175
     )
 
+    val remoteLight = CourseColors(Color(0xFFEBE4F8), Color(0xFF281845), Color(0xFF8470B8))
+    val remoteDark = CourseColors(Color(0xFF3E3359), Color(0xFFEBE4F8), Color(0xFFCBBBF0))
+    val placeholderLight = CourseColors(Color(0xFFE9E9EE), Color(0xFF2B2B30), Color(0xFF7F7F8A))
+    val placeholderDark = CourseColors(Color(0xFF3A3A40), Color(0xFFE9E9EE), Color(0xFFB8B8C2))
+
     /** Allocate from the whole semester, never just the visible week or hash remainder. */
     fun indices(courseKeys: List<String>): Map<String, Int> = courseKeys.distinct().sorted()
         .mapIndexed { index, key -> key to index % light.size }.toMap()
+
+    fun regularIndices(courses: List<com.xatune.app.model.Course>): Map<String, Int> =
+        indices(courses.filter { !it.isRemote && !it.isPlaceholder }.map { it.key })
+
+    fun colorFor(
+        block: com.xatune.app.model.CourseBlock,
+        indices: Map<String, Int>,
+        dark: Boolean
+    ): CourseColors {
+        if (block.isRemote) return if (dark) remoteDark else remoteLight
+        if (block.isPlaceholder) return if (dark) placeholderDark else placeholderLight
+        val palette = if (dark) darkPalette() else light
+        val idx = indices[block.key] ?: Math.floorMod(block.key.hashCode(), palette.size)
+        return palette[Math.floorMod(idx, palette.size)]
+    }
+
+    private fun darkPalette(): List<CourseColors> = dark
 }

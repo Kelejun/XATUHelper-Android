@@ -71,4 +71,39 @@ class TimetableEditTest {
         val alternating = table(listOf(lesson(3), lesson(4, listOf(3))))
         assertThrows(IllegalArgumentException::class.java) { sourceFor(alternating, blocksFor(alternating.courses,3).single(), listOf(2,3)) }
     }
+    @Test fun crossWeekMoveSupportsSingleMultiWeekConflictsAndLegacyJson() {
+        val base = table(listOf(lesson(3, weeks = listOf(2, 3, 4)), lesson(4, weeks = listOf(2, 3, 4)), Course("MATH", "数学", "", "", 5, 3, listOf(4))))
+        val block = blocksFor(base.courses, 3).first { it.key == "EN" }
+        val move = TimetableEdit(kind = EditKind.MOVE, source = sourceFor(base, block, listOf(3)), destination = EditDestination(5, 3, "教3-201", weekOffset = 1))
+        val encoded = Gson().toJson(listOf(move))
+        val decoded = Gson().fromJson(encoded, Array<TimetableEdit>::class.java).toList()
+        val result = editTimetable(base, decoded)
+        assertTrue(result.pending.isEmpty())
+        assertEquals(listOf(2, 4), result.table.courses.first { it.localId == null && it.key == "EN" && it.period == 3 }.weeks)
+        val moved = blocksFor(result.table.courses, 4).first { it.key == "EN" && it.day == 5 }
+        assertEquals(3, moved.start); assertEquals(4, moved.end); assertEquals("教3-201", moved.room)
+        assertEquals(listOf(4), timetableConflicts(result.table, move).single().weeks)
+
+        val multiBase = table(listOf(lesson(3, weeks = listOf(3, 4)), lesson(4, weeks = listOf(3, 4))))
+        val multiBlock = blocksFor(multiBase.courses, 3).single()
+        val shiftForward = TimetableEdit(kind = EditKind.MOVE, source = sourceFor(multiBase, multiBlock, listOf(3, 4)), destination = EditDestination(3, 3, "教1", weekOffset = 1))
+        val shifted = editTimetable(multiBase, listOf(shiftForward))
+        assertTrue(shifted.pending.isEmpty())
+        assertEquals(listOf(4, 5), shifted.table.courses.first { it.period == 3 }.weeks)
+        assertTrue(timetableConflicts(shifted.table, shiftForward).isEmpty())
+
+        val shiftBack = TimetableEdit(kind = EditKind.MOVE, source = sourceFor(multiBase, multiBlock, listOf(3, 4)), destination = EditDestination(3, 3, "教1", weekOffset = -1))
+        val shiftedBack = editTimetable(multiBase, listOf(shiftBack))
+        assertTrue(shiftedBack.pending.isEmpty())
+        assertEquals(listOf(2, 3), shiftedBack.table.courses.first { it.period == 3 }.weeks)
+
+        val outOfRangeBase = table(listOf(lesson(3, weeks = listOf(1, 30))))
+        val lateMove = TimetableEdit(kind = EditKind.MOVE, source = sourceFor(outOfRangeBase, blocksFor(outOfRangeBase.courses, 30).single(), listOf(30)), destination = EditDestination(3, 3, "教1", weekOffset = 1))
+        val lateResult = editTimetable(outOfRangeBase, listOf(lateMove))
+        assertEquals(listOf(30), lateResult.pending[lateMove.id])
+        assertEquals(listOf(1, 30), lateResult.table.courses.single().weeks)
+
+        val legacyDest = Gson().fromJson("""{"day":4,"start":5,"room":"教3-201"}""", EditDestination::class.java)
+        assertEquals(0, legacyDest.weekOffset)
+    }
 }

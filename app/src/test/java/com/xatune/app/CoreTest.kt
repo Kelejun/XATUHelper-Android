@@ -29,9 +29,13 @@ class CoreTest {
         val table = TimetableParser.parse(page(activity(name = "课程，实验(一)(001)")))
         assertEquals("课程，实验(一)", table.courses.first().name)
     }
-    @Test fun onlineAndPlaceholderActivitiesAreFiltered() {
+    @Test fun onlineAndPlaceholderActivitiesAreFlaggedAndHiddenByDefault() {
         val result = TimetableParser.parse(page(activity(room = "线上教室（平台修读）") + activity(name = "实践环节(002)")))
-        assertEquals(2, result.rawCount); assertTrue(result.courses.isEmpty())
+        assertEquals(2, result.rawCount)
+        assertTrue(result.courses.any { it.isRemote })
+        assertTrue(result.courses.any { it.isPlaceholder })
+        assertTrue(result.courses.none { it.shouldDisplay(hideRemoteCourses = true) })
+        assertEquals(4, result.courses.count { it.shouldDisplay(hideRemoteCourses = false) })
     }
     @Test fun legitimateEmptySemesterIsDifferentFromBrokenResponse() {
         assertTrue(TimetableParser.parse(page("")).courses.isEmpty())
@@ -91,7 +95,7 @@ class CoreTest {
         val parsed = TimetableParser.parse(html)
         assertEquals(12, parsed.unitCount)
         assertTrue(parsed.rawCount > 10); assertTrue(parsed.courses.size > 10)
-        assertTrue(parsed.courses.none { "线上" in it.room || "实践环节" in it.name })
+        assertTrue(parsed.courses.filter { it.shouldDisplay(hideRemoteCourses = true) }.none { "线上" in it.room || "实践环节" in it.name })
         assertTrue(parsed.courses.all { it.day in 1..7 && it.period in 1..12 && it.weeks.all { w -> w > 0 } })
     }
 }

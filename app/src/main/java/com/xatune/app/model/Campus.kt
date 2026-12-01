@@ -111,14 +111,14 @@ object ReminderPlanner {
             if (at > now.toInstant().toEpochMilli() && at <= limit) result.add(Reminder(id, at, title, body, page, expiresAt))
         }
         if (options.classes && table?.kind == TableKind.STUDENT) {
-            val monday = LocalDate.parse(table.monday)
-            (0..7).forEach { offset ->
+            val monday = runCatching { LocalDate.parse(table.monday) }.getOrNull()
+            if (monday != null) (0..7).forEach { offset ->
                 val day = now.toLocalDate().plusDays(offset.toLong())
                 val week = Math.floorDiv(ChronoUnit.DAYS.between(monday, day), 7).toInt() + 1
-                if (week in 1..30) blocksFor(table.courses, week).filter { it.day == day.dayOfWeek.value }.forEach { block ->
+                if (week in 1..30) blocksFor(table.courses, week, hideRemoteCourses = true).filter { it.day == day.dayOfWeek.value }.forEach { block ->
                     val range = Periods.range(block)
-                    val start = LocalTime.parse(range.substringBefore('–'))
-                    val end = LocalTime.parse(range.substringAfter('–'))
+                    val start = runCatching { LocalTime.parse(range.substringBefore('–')) }.getOrNull() ?: return@forEach
+                    val end = runCatching { LocalTime.parse(range.substringAfter('–')) }.getOrNull() ?: return@forEach
                     val endsAt = day.atTime(end).atZone(SchoolZone).toInstant().toEpochMilli()
                     add("class|${table.semester.id}|${block.id}|$day", day.atTime(start).atZone(SchoolZone).minusMinutes(options.classLead.coerceIn(0, 180).toLong()), "下一节课：${block.name}", "$range · ${block.room}", "timetable", endsAt)
                 }

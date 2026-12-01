@@ -26,6 +26,26 @@ data class CourseEditRequest(val kind: EditKind, val block: CourseBlock? = null)
     }
 }
 
+private fun weekOffsetLabel(offset: Int): String = when {
+    offset == 0 -> "不跨周"
+    offset > 0 -> "延后 $offset 周"
+    else -> "提前 ${-offset} 周"
+}
+
+@Composable private fun WeekOffsetChoice(value: Int, values: IntRange, onChange: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth().testTag("周次调整")) {
+            Text("周次调整：${weekOffsetLabel(value)}")
+        }
+        DropdownMenu(open, { open = false }) {
+            values.forEach { offset ->
+                DropdownMenuItem(text = { Text(weekOffsetLabel(offset)) }, onClick = { open = false; onChange(offset) })
+            }
+        }
+    }
+}
+
 @Composable fun TimetableEditDialog(state: UiState, request: CourseEditRequest, onDismiss: () -> Unit, onSave: (Timetable, List<TimetableEdit>) -> Unit) {
     val scope = remember { requireNotNull(state.baseTable) }
     val table = remember { requireNotNull(state.table) }
@@ -47,6 +67,11 @@ data class CourseEditRequest(val kind: EditKind, val block: CourseBlock? = null)
     var lastDate by remember { mutableStateOf(firstDate) }
     val available = remember { if (block == null) emptyList() else (1..30).filter { runCatching { sourceFor(table, block, listOf(it)) }.isSuccess } }
     var selected by remember { mutableStateOf(setOf(state.week).intersect(available.toSet()).ifEmpty { available.take(1).toSet() }) }
+    var weekOffset by remember { mutableIntStateOf(0) }
+    val minOffset = if (selected.isEmpty()) 0 else 1 - selected.min()
+    val maxOffset = if (selected.isEmpty()) 0 else 30 - selected.max()
+    val effectiveWeekOffset = weekOffset.coerceIn(minOffset, maxOffset)
+    LaunchedEffect(selected) { weekOffset = weekOffset.coerceIn(minOffset, maxOffset) }
     var error by remember { mutableStateOf<String?>(null) }
     var proposed by remember { mutableStateOf<TimetableEdit?>(null) }
     var conflicts by remember { mutableStateOf(emptyList<TimetableConflict>()) }
@@ -68,11 +93,11 @@ data class CourseEditRequest(val kind: EditKind, val block: CourseBlock? = null)
             } else {
                 require(selected.isNotEmpty()) { "请选择影响周次。" }
                 TimetableEdit(id, kind, source = sourceFor(table, requireNotNull(block), selected.sorted()),
-                    destination = if (kind == EditKind.MOVE) EditDestination(days.single(), start, room.trim()) else null)
+                    destination = if (kind == EditKind.MOVE) EditDestination(days.single(), start, room.trim(), effectiveWeekOffset) else null)
             }
             val after = editTimetable(scope, edits + edit)
             require(after.pending[edit.id].isNullOrEmpty()) { "课程安排已变化，请重新选择课程。" }
-            val found = timetableConflicts(after.table, edit)
+            val found = timetableConflicts(after.table, edit, state.hideRemoteCourses)
             if (found.isNotEmpty()) { proposed = edit; conflicts = found } else { onSave(scope, edits + edit); onDismiss() }
         } catch (e: Exception) { error = if (e is java.time.format.DateTimeParseException) "日期格式应为 yyyy-MM-dd。" else e.message }
     }
@@ -86,6 +111,18 @@ data class CourseEditRequest(val kind: EditKind, val block: CourseBlock? = null)
                     OutlinedTextField(teacher, { teacher = it }, label = { Text("教师（选填）") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 } else Text(requireNotNull(block).name, style = MaterialTheme.typography.titleLarge)
                 if (kind != EditKind.REMOVE) {
+                    if (kind == EditKind.MOVE) {
+                        if (selected.size == 1) {
+                            val sourceWeek = selected.single()
+                            val targetWeek = (sourceWeek + effectiveWeekOffset).coerceIn(1, 30)
+                            NumberChoice("目标周次", targetWeek, 1..30) { weekOffset = it - sourceWeek }
+                        } else if (selected.size > 1) {
+                            WeekOffsetChoice(effectiveWeekOffset, minOffset..maxOffset) { weekOffset = it }
+                            if (effectiveWeekOffset != 0) {
+                                Text("调至周次：第 ${selected.sorted().joinToString("、") { (it + effectiveWeekOffset).toString() }} 周")
+                            }
+                        }
+                    }
                     OutlinedTextField(room, { room = it }, label = { Text("教室（选填）") }, modifier = Modifier.fillMaxWidth().testTag("courseRoom"), singleLine = true)
                     val maximum = if (block == null) table.unitCount else table.unitCount - (block.end - block.start)
                     NumberChoice("起始节次", start, 1..maximum) { start = it; end = maxOf(end, it) }
@@ -141,7 +178,13 @@ data class CourseEditRequest(val kind: EditKind, val block: CourseBlock? = null)
                                 Text(if (added.firstDate != null) "${added.firstDate} – ${added.lastDate}" else "第 ${added.firstWeek}–${added.lastWeek} 周")
                                 if (added.room.isNotBlank()) Text(added.room)
                             }
-                            edit.source?.let { source -> Text("影响周次：${source.anchors.map { it.resolve(LocalDate.parse(base.monday)) }.joinToString("、")}") }
+                            edit.source?.let { source ->
+                                val weeks = source.anchors.map { it.resolve(LocalDate.parse(base.monday)) }
+                                Text("影响周次：${weeks.joinToString("、")}")
+                                edit.destination?.takeIf { it.weekOffset != 0 }?.let { dest ->
+                                    Text("调至周次：${weeks.map { it + dest.weekOffset }.joinToString("、")}")
+                                }
+                            }
                             state.pendingEdits[edit.id]?.let { weeks ->
                                 Text("待确认 · 第 ${weeks.joinToString("、")} 周", color = MaterialTheme.colorScheme.error)
                                 if (edit.source == null) Text("课程节次已超出当前课表范围，可撤销后重新添加。")
@@ -157,7 +200,7 @@ data class CourseEditRequest(val kind: EditKind, val block: CourseBlock? = null)
                                             val ids = sourceFor(previous, candidate, listOf(week)).ids
                                             val updated = edit.copy(source = source.copy(replacements = source.replacements + (index to ids)))
                                             val after = editTimetable(base, earlier + updated).table
-                                            repair = updated to timetableConflicts(after, updated)
+                                            repair = updated to timetableConflicts(after, updated, state.hideRemoteCourses)
                                         }, enabled = !state.busy) { Text("重新应用：第 $week 周 · 周${"一二三四五六日"[candidate.day - 1]} · ${candidate.periodText} · ${candidate.room}") } }
                                     }
                                 }
