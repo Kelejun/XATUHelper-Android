@@ -81,6 +81,8 @@ fun TimetableShareDialog(
     semesterId: String,
     semesterName: String,
     courses: List<Course>,
+    weekOneMonday: String? = null,
+    schoolName: String? = null,
     onNicknameChange: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -117,7 +119,7 @@ fun TimetableShareDialog(
         includeTeacher = includeTeacher
     )
 
-    val encodedResult = remember(memberId, nickname, semesterId, semesterName, courses, options) {
+    val encodedResult = remember(memberId, nickname, semesterId, semesterName, courses, weekOneMonday, schoolName, options) {
         runCatching {
             TimetableShareCodec.encode(
                 memberId = memberId,
@@ -126,7 +128,9 @@ fun TimetableShareDialog(
                 semesterName = semesterName,
                 courses = courses,
                 options = options,
-                excludeHiddenCourses = true
+                excludeHiddenCourses = true,
+                weekOneMonday = weekOneMonday,
+                schoolName = schoolName
             )
         }
     }

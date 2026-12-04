@@ -407,4 +407,49 @@ class PeerTimetableTest {
         assertNull(legacy.weekList)
         assertEquals(listOf(2, 3, 4), legacy.weeks(1, monday))
     }
+
+    @Test
+    fun shareCodecEncodesWeekOneMondaySchoolNameAndInteropsWithIos() {
+        val extCourses = makeCourse("p15", "kp15", "晚间实验", "陈老师", "实验楼402", 4, listOf(13, 14, 15, 16), listOf(1, 2, 3))
+        val encoded = TimetableShareCodec.encode(
+            memberId = "ext12345",
+            nickname = "松田同学",
+            semesterId = "2026-2027-1",
+            semesterName = "2026-2027-1",
+            courses = extCourses,
+            options = TimetableShareCodec.ShareContentOptions.FULL,
+            weekOneMonday = "2026-09-02",
+            schoolName = "  广州松田职业学院  "
+        )
+        val decoded = TimetableShareCodec.decode(encoded.text)
+        assertEquals("2026-08-31", decoded.weekOneMonday)
+        assertEquals("广州松田职业学院", decoded.schoolName)
+        val block = courseBlocksFrom(decoded.courses).single()
+        assertEquals(13, block.start)
+        assertEquals(16, block.end)
+
+        // iOS 导出的含 w / sc 字段二维码 JSON 互通
+        val iosWireJson = """{"v":1,"id":"ios999","n":"iOS同学","sid":"2026-2027-1","sn":"2026秋","m":0,"c":[["编译原理","张老师","A101"]],"b":[[0,2,13,16,7]],"w":"2026-08-31","sc":"广州松田职业学院"}"""
+        val iosCode = TimetableShareCodec.PREFIX + Base45.encode(TimetableShareCodec.rawDeflate(iosWireJson.toByteArray(Charsets.UTF_8)))
+        val decodedIos = TimetableShareCodec.decode(iosCode)
+        assertEquals("2026-08-31", decodedIos.weekOneMonday)
+        assertEquals("广州松田职业学院", decodedIos.schoolName)
+        assertEquals(16, courseBlocksFrom(decodedIos.courses).single().end)
+
+        // 旧版 v1 二维码不含 w / sc 兼容
+        val legacyJson = """{"v":1,"id":"legacy01","n":"旧版同学","sid":"2026-2027-1","sn":"2026秋","m":1,"b":[[1,1,2,3]]}"""
+        val legacyCode = TimetableShareCodec.PREFIX + Base45.encode(TimetableShareCodec.rawDeflate(legacyJson.toByteArray(Charsets.UTF_8)))
+        val decodedLegacy = TimetableShareCodec.decode(legacyCode)
+        assertNull(decodedLegacy.weekOneMonday)
+        assertNull(decodedLegacy.schoolName)
+
+        // 周次自动对齐计算与边界
+        assertEquals(0, PeerTimetable.alignedWeekOffset("2026-09-07", "2026-09-07"))
+        assertEquals(1, PeerTimetable.alignedWeekOffset("2026-09-07", "2026-08-31"))
+        assertEquals(-2, PeerTimetable.alignedWeekOffset("2026-09-07", "2026-09-21"))
+        assertEquals(6, PeerTimetable.alignedWeekOffset("2026-09-07", "2026-07-27"))
+        assertEquals(-6, PeerTimetable.alignedWeekOffset("2026-09-07", "2026-10-19"))
+        assertNull(PeerTimetable.alignedWeekOffset("2026-09-07", "2026-07-20"))
+        assertNull(PeerTimetable.alignedWeekOffset("2026-09-07", "invalid-date"))
+    }
 }

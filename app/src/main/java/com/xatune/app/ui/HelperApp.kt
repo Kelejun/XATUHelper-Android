@@ -904,6 +904,11 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
         val activeSemesterName = state.semesters.firstOrNull { it.id == state.selectedSemester }?.name
             ?: state.table?.semester?.name
             ?: "当前学期"
+        val localSchoolName = if (state.isStandalone) {
+            state.standaloneSchoolName?.trim()?.ifEmpty { null }
+        } else {
+            "西安工业大学"
+        }
         val currentParticipants = participantsForWeek(state, state.week)
         PeerSelectorSheet(
             week = state.week,
@@ -911,6 +916,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
             kind = state.kind,
             unitCount = state.periodSchedule.periodCount,
             showWeekend = state.showWeekend,
+            localSchoolName = localSchoolName,
             peers = state.peerTimetables,
             selectedParticipantIds = state.selectedParticipantIds,
             participants = currentParticipants,
@@ -955,12 +961,20 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
         val activeSemesterName = state.semesters.firstOrNull { it.id == activeSemesterId }?.name
             ?: state.table?.semester?.name
             ?: activeSemesterId
+        val localWeekOneMonday = state.table?.monday?.let(PeerTimetable::normalizeWeekOneMonday)
+        val shareSchoolName = if (state.isStandalone) {
+            state.standaloneSchoolName?.trim()?.ifEmpty { null }
+        } else {
+            "西安工业大学"
+        }
         TimetableShareDialog(
             memberId = model.selfShareMemberId(),
             initialNickname = model.selfShareNickname(),
             semesterId = activeSemesterId,
             semesterName = activeSemesterName,
             courses = model.shareableSelfCourses(),
+            weekOneMonday = localWeekOneMonday,
+            schoolName = shareSchoolName,
             onNicknameChange = model::saveSelfShareNickname,
             onDismiss = { showShareQr = false }
         )
@@ -984,16 +998,33 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
 
     pendingImport?.let { decoded ->
         val activeSemesterId = state.selectedSemester.ifBlank { state.table?.semester?.id.orEmpty() }
+        val activeSemesterName = state.semesters.firstOrNull { it.id == activeSemesterId }?.name
+            ?: state.table?.semester?.name
+            ?: activeSemesterId
+        val hasMatchingLocalSemester = state.semesters.any { it.id == decoded.payload.semesterId }
+        val targetSemesterId = if (
+            activeSemesterId.isNotEmpty() &&
+            decoded.payload.semesterId != activeSemesterId &&
+            !hasMatchingLocalSemester
+        ) {
+            activeSemesterId
+        } else {
+            decoded.payload.semesterId
+        }
+        val localWeekOneMonday = state.table?.monday?.let(PeerTimetable::normalizeWeekOneMonday)
         PeerImportConfirmDialog(
             payload = decoded.payload,
             activeSemesterId = activeSemesterId,
-            existingPeer = model.existingPeer(decoded.payload.memberId, decoded.payload.semesterId),
+            activeSemesterName = activeSemesterName,
+            hasMatchingLocalSemester = hasMatchingLocalSemester,
+            localWeekOneMonday = localWeekOneMonday,
+            existingPeer = model.existingPeer(decoded.payload.memberId, targetSemesterId),
             replacingPeer = decoded.replacingPeer,
-            suggestedColorIndex = model.suggestedPeerColorIndex(decoded.payload.semesterId),
+            suggestedColorIndex = model.suggestedPeerColorIndex(targetSemesterId),
             onDismiss = { pendingImport = null },
-            onSave = { peer, replacingId, isDifferentSemester ->
+            onSave = { peer, replacingId, isDifferentLocalSemester ->
                 model.savePeerTimetable(peer, replacingPeerId = replacingId)
-                if (isDifferentSemester && state.semesters.any { it.id == peer.semesterId }) {
+                if (isDifferentLocalSemester && state.semesters.any { it.id == peer.semesterId }) {
                     crossSemesterSavedPeer = peer
                 }
             }

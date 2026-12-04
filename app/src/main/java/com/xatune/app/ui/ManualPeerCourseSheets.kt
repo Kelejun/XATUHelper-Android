@@ -165,7 +165,7 @@ fun ManualPeerCreateDialog(
                         Text("周次对齐：${PeerTimetable.weekOffsetLabel(weekOffset)}")
                     }
                     DropdownMenu(expanded = offsetMenuOpen, onDismissRequest = { offsetMenuOpen = false }) {
-                        (-4..4).forEach { offset ->
+                        (-6..6).forEach { offset ->
                             DropdownMenuItem(
                                 text = { Text(PeerTimetable.weekOffsetLabel(offset)) },
                                 onClick = { offsetMenuOpen = false; weekOffset = offset }

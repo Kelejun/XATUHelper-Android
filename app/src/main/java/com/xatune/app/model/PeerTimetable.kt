@@ -1,5 +1,7 @@
 package com.xatune.app.model
 
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 object TimetableMemberID {
@@ -29,7 +31,8 @@ data class PeerTimetable(
     val courses: List<Course> = emptyList(),
     val isManual: Boolean? = null,
     val schoolName: String? = null,
-    val weekOffset: Int? = null
+    val weekOffset: Int? = null,
+    val weekOneMonday: String? = null
 ) {
     val isManualPeer: Boolean get() = isManual == true
     val effectiveWeekOffset: Int get() = weekOffset ?: 0
@@ -141,6 +144,24 @@ data class PeerTimetable(
             offset == 0 -> "与本校同步"
             offset > 0 -> "比本校早 $offset 周"
             else -> "比本校晚 ${-offset} 周"
+        }
+
+        fun normalizeWeekOneMonday(raw: String?): String? {
+            val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            val parsed = runCatching { LocalDate.parse(trimmed) }.getOrNull() ?: return null
+            return mondayOf(parsed).toString()
+        }
+
+        fun formatWeekOneMonday(date: LocalDate): String = mondayOf(date).toString()
+
+        fun alignedWeekOffset(localWeekOneMonday: String?, peerWeekOneMonday: String?): Int? {
+            val localKey = normalizeWeekOneMonday(localWeekOneMonday) ?: return null
+            val peerKey = normalizeWeekOneMonday(peerWeekOneMonday) ?: return null
+            val localDate = LocalDate.parse(localKey)
+            val peerDate = LocalDate.parse(peerKey)
+            val days = ChronoUnit.DAYS.between(peerDate, localDate)
+            val weeks = (days / 7L).toInt()
+            return if (weeks in -6..6) weeks else null
         }
 
         fun describeContent(mode: PeerShareMode, courses: List<Course>): String {

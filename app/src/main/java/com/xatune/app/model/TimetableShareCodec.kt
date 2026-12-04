@@ -28,7 +28,9 @@ object TimetableShareCodec {
         val semesterId: String,
         val semesterName: String,
         val mode: PeerShareMode,
-        val courses: List<Course>
+        val courses: List<Course>,
+        val weekOneMonday: String? = null,
+        val schoolName: String? = null
     )
 
     data class EncodedResult(
@@ -97,7 +99,9 @@ object TimetableShareCodec {
         val sn: String? = null,
         val m: Int? = null,
         val c: List<List<String>>? = null,
-        val b: List<List<Int>>? = null
+        val b: List<List<Int>>? = null,
+        val w: String? = null,
+        val sc: String? = null
     )
 
     private data class CourseMetaKey(val name: String, val teacher: String, val room: String)
@@ -109,7 +113,9 @@ object TimetableShareCodec {
         semesterName: String,
         courses: List<Course>,
         options: ShareContentOptions = ShareContentOptions.FULL,
-        excludeHiddenCourses: Boolean = true
+        excludeHiddenCourses: Boolean = true,
+        weekOneMonday: String? = null,
+        schoolName: String? = null
     ): EncodedResult {
         val filtered = courses.filter { item ->
             if (excludeHiddenCourses && (item.isRemote || item.isPlaceholder)) return@filter false
@@ -121,6 +127,8 @@ object TimetableShareCodec {
         val cleanMemberId = sanitizeMemberId(memberId)
         val cleanSemesterId = sanitizeText(semesterId, 32)
         val cleanSemesterName = sanitizeText(semesterName, 40)
+        val normalizedWeekOneMonday = PeerTimetable.normalizeWeekOneMonday(weekOneMonday)
+        val cleanSchoolName = schoolName?.let { sanitizeText(it, 24).ifEmpty { null } }
 
         val envelope: WireEnvelope = if (options.isBusyOnly) {
             val wireBlocks = mutableListOf<List<Int>>()
@@ -156,7 +164,9 @@ object TimetableShareCodec {
                 sn = cleanSemesterName,
                 m = PeerShareMode.BUSY_ONLY.rawValue,
                 c = null,
-                b = wireBlocks
+                b = wireBlocks,
+                w = normalizedWeekOneMonday,
+                sc = cleanSchoolName
             )
         } else {
             val blocks = courseBlocksFrom(filtered)
@@ -187,7 +197,9 @@ object TimetableShareCodec {
                 sn = cleanSemesterName,
                 m = PeerShareMode.FULL.rawValue,
                 c = dict,
-                b = wireBlocks
+                b = wireBlocks,
+                w = normalizedWeekOneMonday,
+                sc = cleanSchoolName
             )
         }
 
@@ -212,14 +224,26 @@ object TimetableShareCodec {
         courses: List<Course>,
         mode: PeerShareMode,
         includeTeachers: Boolean = true,
-        excludeHiddenCourses: Boolean = true
+        excludeHiddenCourses: Boolean = true,
+        weekOneMonday: String? = null,
+        schoolName: String? = null
     ): EncodedResult {
         val options = if (mode == PeerShareMode.BUSY_ONLY) {
             ShareContentOptions.BUSY_ONLY
         } else {
             ShareContentOptions(includeCourseName = true, includeRoom = true, includeTeacher = includeTeachers)
         }
-        return encode(memberId, nickname, semesterId, semesterName, courses, options, excludeHiddenCourses)
+        return encode(
+            memberId = memberId,
+            nickname = nickname,
+            semesterId = semesterId,
+            semesterName = semesterName,
+            courses = courses,
+            options = options,
+            excludeHiddenCourses = excludeHiddenCourses,
+            weekOneMonday = weekOneMonday,
+            schoolName = schoolName
+        )
     }
 
     fun decode(rawString: String): Payload {
@@ -320,6 +344,8 @@ object TimetableShareCodec {
         }
 
         if (courses.isEmpty()) throw ShareException(ShareError.EMPTY_SCHEDULE)
+        val decodedWeekOneMonday = PeerTimetable.normalizeWeekOneMonday(envelope.w)
+        val decodedSchoolName = envelope.sc?.let { sanitizeText(it, 24).ifEmpty { null } }
         return Payload(
             version = version,
             memberId = cleanMemberId,
@@ -327,7 +353,9 @@ object TimetableShareCodec {
             semesterId = cleanSemesterId,
             semesterName = cleanSemesterName.ifEmpty { cleanSemesterId },
             mode = mode,
-            courses = courses
+            courses = courses,
+            weekOneMonday = decodedWeekOneMonday,
+            schoolName = decodedSchoolName
         )
     }
 

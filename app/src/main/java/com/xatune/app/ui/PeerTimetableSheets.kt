@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.EventAvailable
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Palette
@@ -102,6 +103,7 @@ fun PeerSelectorSheet(
     kind: TableKind,
     unitCount: Int,
     showWeekend: Boolean,
+    localSchoolName: String? = null,
     peers: List<PeerTimetable>,
     selectedParticipantIds: List<String>,
     participants: List<TimetableParticipant>,
@@ -185,7 +187,7 @@ fun PeerSelectorSheet(
                         ) {
                             MemberCheckRow(
                                 name = peer.nickname,
-                                subtitle = peerSubtitle(peer),
+                                subtitle = peerSubtitle(peer, localSchoolName),
                                 colorIndex = peer.colorIndex,
                                 selected = peer.id in selectedParticipantIds,
                                 onClick = { onToggleParticipant(peer.id) },
@@ -391,7 +393,7 @@ private fun PeerActionRow(icon: ImageVector, title: String, onClick: () -> Unit)
     }
 }
 
-private fun peerSubtitle(peer: PeerTimetable): String {
+private fun peerSubtitle(peer: PeerTimetable, localSchoolName: String? = null): String {
     if (peer.isManualPeer) {
         val parts = buildList {
             add(peer.trimmedSchoolName.ifEmpty { "外校课表" })
@@ -403,7 +405,19 @@ private fun peerSubtitle(peer: PeerTimetable): String {
         return parts.joinToString(" · ")
     }
     val date = Instant.ofEpochMilli(peer.importedAt).atZone(SchoolZone).format(PeerImportDateFormatter)
-    return "${peer.contentSummaryLabel} · ${date}导入"
+    val parts = buildList {
+        val peerSchool = peer.trimmedSchoolName
+        val normalizedLocal = localSchoolName.orEmpty().trim()
+        if (peerSchool.isNotEmpty() && peerSchool != normalizedLocal) {
+            add(peerSchool)
+        }
+        add(peer.contentSummaryLabel)
+        if (peer.effectiveWeekOffset != 0) {
+            add(PeerTimetable.weekOffsetLabel(peer.effectiveWeekOffset))
+        }
+        add("${date}导入")
+    }
+    return parts.joinToString(" · ")
 }
 
 /** 扫码/相册识别成功后的导入确认对话框 */
@@ -411,19 +425,36 @@ private fun peerSubtitle(peer: PeerTimetable): String {
 fun PeerImportConfirmDialog(
     payload: TimetableShareCodec.Payload,
     activeSemesterId: String,
+    activeSemesterName: String,
+    hasMatchingLocalSemester: Boolean,
+    localWeekOneMonday: String?,
     existingPeer: PeerTimetable?,
     replacingPeer: PeerTimetable?,
     suggestedColorIndex: Int,
     onDismiss: () -> Unit,
     onSave: (PeerTimetable, String?, Boolean) -> Unit
 ) {
-    val targetExisting = remember(replacingPeer, existingPeer, payload) {
-        if (replacingPeer != null && replacingPeer.semesterId == payload.semesterId) replacingPeer else existingPeer
+    val isExternalSemester = remember(activeSemesterId, payload.semesterId, hasMatchingLocalSemester) {
+        activeSemesterId.isNotEmpty() && payload.semesterId != activeSemesterId && !hasMatchingLocalSemester
+    }
+    val targetSemesterId = if (isExternalSemester) activeSemesterId else payload.semesterId
+    val targetSemesterName = if (isExternalSemester) activeSemesterName else payload.semesterName
+    val targetExisting = remember(replacingPeer, existingPeer, targetSemesterId) {
+        if (replacingPeer != null && replacingPeer.semesterId == targetSemesterId) replacingPeer else existingPeer
     }
     val preferred = replacingPeer ?: existingPeer
+    val autoAlignedOffset = remember(localWeekOneMonday, payload.weekOneMonday) {
+        PeerTimetable.alignedWeekOffset(localWeekOneMonday, payload.weekOneMonday)
+    }
     var nickname by remember(payload) { mutableStateOf(preferred?.nickname ?: payload.nickname) }
+    var schoolName by remember(payload) { mutableStateOf(payload.schoolName ?: preferred?.trimmedSchoolName.orEmpty()) }
     var colorIndex by remember(payload) { mutableIntStateOf(preferred?.colorIndex ?: suggestedColorIndex) }
-    val isDifferentSemester = activeSemesterId.isNotEmpty() && payload.semesterId != activeSemesterId
+    var weekOffset by remember(payload, autoAlignedOffset) {
+        mutableIntStateOf((autoAlignedOffset ?: preferred?.effectiveWeekOffset ?: 0).coerceIn(-6, 6))
+    }
+    var offsetMenuOpen by remember { mutableStateOf(false) }
+
+    val isDifferentLocalSemester = activeSemesterId.isNotEmpty() && targetSemesterId != activeSemesterId
     val blockCount = remember(payload) { courseBlocksFrom(payload.courses).size }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -438,17 +469,23 @@ fun PeerImportConfirmDialog(
                         TextButton(
                             onClick = {
                                 val cleanName = nickname.trim().ifEmpty { payload.nickname }
+                                val cleanSchool = schoolName.trim().ifEmpty { null }
+                                val clampedOffset = weekOffset.coerceIn(-6, 6).takeIf { it != 0 }
                                 val peer = PeerTimetable(
                                     id = payload.memberId,
                                     nickname = cleanName,
-                                    semesterId = payload.semesterId,
-                                    semesterName = payload.semesterName,
+                                    semesterId = targetSemesterId,
+                                    semesterName = targetSemesterName,
                                     mode = payload.mode,
                                     colorIndex = colorIndex,
                                     importedAt = System.currentTimeMillis(),
-                                    courses = payload.courses
+                                    courses = payload.courses,
+                                    isManual = targetExisting?.isManual,
+                                    schoolName = cleanSchool,
+                                    weekOffset = clampedOffset,
+                                    weekOneMonday = payload.weekOneMonday
                                 )
-                                onSave(peer, targetExisting?.id, isDifferentSemester)
+                                onSave(peer, targetExisting?.id, isDifferentLocalSemester)
                                 onDismiss()
                             }
                         ) {
@@ -478,12 +515,30 @@ fun PeerImportConfirmDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(Icons.Default.Sync, null, tint = MaterialTheme.colorScheme.primary)
-                            Text("将更新「${targetExisting.nickname}」本学期的课表。", style = MaterialTheme.typography.bodyMedium)
+                            Text("将更新「${targetExisting.nickname}」当前学期的课表。", style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                 }
 
-                if (isDifferentSemester) {
+                if (isExternalSemester) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.Info, null, tint = MaterialTheme.colorScheme.primary)
+                            Text(
+                                "已归入当前学期「$activeSemesterName」，可直接同屏对比或查空课。",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                    }
+                } else if (isDifferentLocalSemester) {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = Color(0xFFE6851F).copy(alpha = 0.14f),
@@ -510,7 +565,14 @@ fun PeerImportConfirmDialog(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        val trimmedSchool = schoolName.trim()
+                        if (trimmedSchool.isNotEmpty()) {
+                            LabeledInfoRow("学校", trimmedSchool)
+                        }
                         LabeledInfoRow("学期", payload.semesterName)
+                        payload.weekOneMonday?.let { monday ->
+                            LabeledInfoRow("第 1 周周一", monday)
+                        }
                         LabeledInfoRow("内容", PeerTimetable.describeContent(payload.mode, payload.courses))
                         LabeledInfoRow("课时块", "$blockCount 项")
                     }
@@ -524,13 +586,53 @@ fun PeerImportConfirmDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                if (isExternalSemester || schoolName.trim().isNotEmpty()) {
+                    OutlinedTextField(
+                        value = schoolName,
+                        onValueChange = { schoolName = if (it.length > 24) it.take(24) else it },
+                        label = { Text("学校名称（选填）") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
                 PeerColorPickerRow(colorIndex = colorIndex, onSelect = { colorIndex = it })
+
+                if (isExternalSemester || payload.weekOneMonday != null || weekOffset != 0) {
+                    Spacer(Modifier.height(4.dp))
+                    Text("开学周次", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Box {
+                        OutlinedButton(onClick = { offsetMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text("周次对齐：${PeerTimetable.weekOffsetLabel(weekOffset)}")
+                        }
+                        DropdownMenu(expanded = offsetMenuOpen, onDismissRequest = { offsetMenuOpen = false }) {
+                            (-6..6).forEach { offset ->
+                                DropdownMenuItem(
+                                    text = { Text(PeerTimetable.weekOffsetLabel(offset)) },
+                                    onClick = { offsetMenuOpen = false; weekOffset = offset }
+                                )
+                            }
+                        }
+                    }
+                    val footerText = when {
+                        payload.weekOneMonday != null && localWeekOneMonday != null && autoAlignedOffset != null ->
+                            "已根据双方第 1 周周一（本机 $localWeekOneMonday / 对方 ${payload.weekOneMonday}）自动对齐，如有差异可手动微调。"
+                        payload.weekOneMonday != null ->
+                            "对方第 1 周周一为 ${payload.weekOneMonday}，与本机差距较大或无法自动计算，请按实际开学差手动调整。"
+                        else ->
+                            "该二维码未包含第 1 周周一日期（旧版生成），若双方开学时间不同可在此手动调整。"
+                    }
+                    Text(
+                        text = footerText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }
 }
 
-/** 编辑已有好友的本地备注名、颜色（手动外校课表同时支持修改学校与周次对齐） */
+/** 编辑已有好友的本地备注名、颜色、学校与周次对齐 */
 @Composable
 fun PeerEditDialog(
     peer: PeerTimetable,
@@ -540,7 +642,7 @@ fun PeerEditDialog(
     var nickname by remember(peer) { mutableStateOf(peer.nickname) }
     var schoolName by remember(peer) { mutableStateOf(peer.trimmedSchoolName) }
     var colorIndex by remember(peer) { mutableIntStateOf(peer.colorIndex) }
-    var weekOffset by remember(peer) { mutableIntStateOf(peer.effectiveWeekOffset) }
+    var weekOffset by remember(peer) { mutableIntStateOf(peer.effectiveWeekOffset.coerceIn(-6, 6)) }
     var offsetMenuOpen by remember { mutableStateOf(false) }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -558,8 +660,8 @@ fun PeerEditDialog(
                                 onSave(
                                     clean,
                                     colorIndex,
-                                    if (peer.isManualPeer) schoolName else null,
-                                    if (peer.isManualPeer) weekOffset else null
+                                    schoolName,
+                                    weekOffset
                                 )
                                 onDismiss()
                             }
@@ -583,39 +685,36 @@ fun PeerEditDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                if (peer.isManualPeer) {
-                    OutlinedTextField(
-                        value = schoolName,
-                        onValueChange = { schoolName = if (it.length > 24) it.take(24) else it },
-                        label = { Text("学校名称（选填）") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
+                OutlinedTextField(
+                    value = schoolName,
+                    onValueChange = { schoolName = if (it.length > 24) it.take(24) else it },
+                    label = { Text("学校名称（选填）") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
                 PeerColorPickerRow(colorIndex = colorIndex, onSelect = { colorIndex = it })
 
-                if (peer.isManualPeer) {
-                    Spacer(Modifier.height(4.dp))
-                    Text("开学周次", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Box {
-                        OutlinedButton(onClick = { offsetMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
-                            Text("周次对齐：${PeerTimetable.weekOffsetLabel(weekOffset)}")
-                        }
-                        DropdownMenu(expanded = offsetMenuOpen, onDismissRequest = { offsetMenuOpen = false }) {
-                            (-4..4).forEach { offset ->
-                                DropdownMenuItem(
-                                    text = { Text(PeerTimetable.weekOffsetLabel(offset)) },
-                                    onClick = { offsetMenuOpen = false; weekOffset = offset }
-                                )
-                            }
+                Spacer(Modifier.height(4.dp))
+                Text("开学周次", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Box {
+                    OutlinedButton(onClick = { offsetMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text("周次对齐：${PeerTimetable.weekOffsetLabel(weekOffset)}")
+                    }
+                    DropdownMenu(expanded = offsetMenuOpen, onDismissRequest = { offsetMenuOpen = false }) {
+                        (-6..6).forEach { offset ->
+                            DropdownMenuItem(
+                                text = { Text(PeerTimetable.weekOffsetLabel(offset)) },
+                                onClick = { offsetMenuOpen = false; weekOffset = offset }
+                            )
                         }
                     }
-                    Text(
-                        text = "查看本校教学周时，将自动按此偏移展示对方的对应周次课程。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
+                val mondayHint = peer.weekOneMonday?.let { "对方第 1 周周一：$it。" }.orEmpty()
+                Text(
+                    text = "${mondayHint}查看本机教学周时，将自动按此偏移展示对方的对应周次课程。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }

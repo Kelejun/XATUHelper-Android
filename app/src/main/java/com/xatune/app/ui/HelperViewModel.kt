@@ -719,8 +719,8 @@ class HelperViewModel(
         val updated = target.copy(
             nickname = nickname.trim().ifEmpty { target.nickname },
             colorIndex = colorIndex,
-            schoolName = if (target.isManualPeer && schoolName != null) schoolName.trim().ifEmpty { null } else target.schoolName,
-            weekOffset = if (target.isManualPeer && weekOffset != null) weekOffset.coerceIn(-6, 6).takeIf { it != 0 } else target.weekOffset
+            schoolName = if (schoolName != null) schoolName.trim().ifEmpty { null } else target.schoolName,
+            weekOffset = if (weekOffset != null) weekOffset.coerceIn(-6, 6).takeIf { it != 0 } else target.weekOffset
         )
         persistUpdatedPeer(updated)
     }
