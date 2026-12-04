@@ -68,7 +68,9 @@ fun SettingsScreen(
     onInformationUpdates: (() -> Unit)? = null,
     onAppUpdates: (() -> Unit)? = null,
     onSupport: (() -> Unit)? = null,
-    onLoadProfile: (() -> Unit)? = null
+    onLoadProfile: (() -> Unit)? = null,
+    showBack: Boolean = true,
+    onSwitchToCampusLogin: () -> Unit = {}
 ) {
     var confirmLogout by remember { mutableStateOf(false) }
     var privacy by remember { mutableStateOf(false) }
@@ -82,8 +84,8 @@ fun SettingsScreen(
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val studentName = state.academic[academicKey(AcademicKind.PLAN, "all")]?.data?.plan?.studentName?.trim().orEmpty()
 
-    LaunchedEffect(state.account, studentName) {
-        if (studentName.isEmpty() && state.account.isNotBlank() && !state.demo) {
+    LaunchedEffect(state.account, studentName, state.isStandalone) {
+        if (!state.isStandalone && studentName.isEmpty() && state.account.isNotBlank() && !state.demo) {
             onLoadProfile?.invoke()
         }
     }
@@ -94,8 +96,10 @@ fun SettingsScreen(
             LargeTopAppBar(
                 title = { Text("设置", fontWeight = FontWeight.SemiBold) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
+                    if (showBack) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
+                        }
                     }
                 },
                 scrollBehavior = scrollBehavior
@@ -130,29 +134,51 @@ fun SettingsScreen(
                                 }
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(
-                                        if (state.demo) "示例同学" else studentName.ifEmpty { "未获取姓名" },
+                                        when {
+                                            state.isStandalone -> state.standaloneSchoolName?.takeIf { it.isNotBlank() } ?: "通用课表模式"
+                                            state.demo -> "示例同学"
+                                            else -> studentName.ifEmpty { "未获取姓名" }
+                                        },
                                         style = MaterialTheme.typography.titleLarge,
                                         fontWeight = FontWeight.SemiBold
                                     )
-                                    SelectionContainer {
+                                    if (state.isStandalone) {
                                         Text(
-                                            "学号：${if (state.demo) "—" else state.account.ifEmpty { "—" }}",
+                                            "免登录单课表模式 · 本地数据独立保存",
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
                                         )
+                                    } else {
+                                        SelectionContainer {
+                                            Text(
+                                                "学号：${if (state.demo) "—" else state.account.ifEmpty { "—" }}",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                            )
+                                        }
                                     }
                                 }
                             }
                             HorizontalDivider(color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f))
-                            OutlinedButton(
-                                onClick = { confirmLogout = true },
-                                enabled = !state.busy,
-                                modifier = Modifier.fillMaxWidth().testTag("logout"),
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    contentColor = MaterialTheme.colorScheme.error
-                                )
-                            ) {
-                                Text("退出登录")
+                            if (state.isStandalone) {
+                                OutlinedButton(
+                                    onClick = onSwitchToCampusLogin,
+                                    enabled = !state.busy,
+                                    modifier = Modifier.fillMaxWidth().testTag("switchToCampusLogin")
+                                ) {
+                                    Text("切换到西安工大登录")
+                                }
+                            } else {
+                                OutlinedButton(
+                                    onClick = { confirmLogout = true },
+                                    enabled = !state.busy,
+                                    modifier = Modifier.fillMaxWidth().testTag("logout"),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        contentColor = MaterialTheme.colorScheme.error
+                                    )
+                                ) {
+                                    Text("退出登录")
+                                }
                             }
                         }
                     }
@@ -197,35 +223,37 @@ fun SettingsScreen(
                         }
 
                         if (!state.demo) {
-                            if (onInformationUpdates != null) {
-                                item { shape ->
-                                    GroupedNavigationRow(
-                                        shape = shape,
-                                        title = "信息更新",
-                                        subtitle = "电费自动刷新与教务更新频率",
-                                        icon = Icons.Default.Sync,
-                                        onClick = onInformationUpdates
-                                    )
-                                }
-                            } else {
-                                item { shape ->
-                                    GroupedToggleRow(
-                                        shape = shape,
-                                        title = "每日自动刷新电费余额",
-                                        subtitle = "根据已绑定宿舍更新本机记录",
-                                        checked = campus.autoElectric,
-                                        onCheckedChange = onAutoElectric,
-                                        enabled = !campus.busy
-                                    )
-                                }
-                                item { shape ->
-                                    GroupedToggleRow(
-                                        shape = shape,
-                                        title = "降低教务信息更新频率",
-                                        checked = state.reducedInformationUpdates,
-                                        onCheckedChange = onReducedInformationUpdates,
-                                        switchModifier = Modifier.testTag("reduceInformationUpdates")
-                                    )
+                            if (!state.isStandalone) {
+                                if (onInformationUpdates != null) {
+                                    item { shape ->
+                                        GroupedNavigationRow(
+                                            shape = shape,
+                                            title = "信息更新",
+                                            subtitle = "电费自动刷新与教务更新频率",
+                                            icon = Icons.Default.Sync,
+                                            onClick = onInformationUpdates
+                                        )
+                                    }
+                                } else {
+                                    item { shape ->
+                                        GroupedToggleRow(
+                                            shape = shape,
+                                            title = "每日自动刷新电费余额",
+                                            subtitle = "根据已绑定宿舍更新本机记录",
+                                            checked = campus.autoElectric,
+                                            onCheckedChange = onAutoElectric,
+                                            enabled = !campus.busy
+                                        )
+                                    }
+                                    item { shape ->
+                                        GroupedToggleRow(
+                                            shape = shape,
+                                            title = "降低教务信息更新频率",
+                                            checked = state.reducedInformationUpdates,
+                                            onCheckedChange = onReducedInformationUpdates,
+                                            switchModifier = Modifier.testTag("reduceInformationUpdates")
+                                        )
+                                    }
                                 }
                             }
 
@@ -233,7 +261,7 @@ fun SettingsScreen(
                                 GroupedNavigationRow(
                                     shape = shape,
                                     title = "提醒",
-                                    subtitle = "上课、考试与系统通知权限",
+                                    subtitle = if (state.isStandalone) "上课提醒、系统日历与通知权限" else "上课、考试与系统通知权限",
                                     icon = Icons.Default.Notifications,
                                     onClick = onReminders
                                 )
@@ -244,7 +272,7 @@ fun SettingsScreen(
                             GroupedNavigationRow(
                                 shape = shape,
                                 title = "桌面小组件",
-                                subtitle = "在桌面查看课程、电费和假期",
+                                subtitle = if (state.isStandalone) "在桌面查看今日与明日课程" else "在桌面查看课程、电费和假期",
                                 icon = Icons.Default.Widgets,
                                 onClick = onWidgets
                             )
@@ -358,74 +386,76 @@ fun SettingsScreen(
                     }
                 }
 
-                item {
-                    GroupedSection(
-                        title = "诊断",
-                        footer = "出现解析异常时，可开启并导出诊断数据给开发者排查。"
-                    ) {
-                        if (BuildConfig.WEB_DIAGNOSTICS) {
-                            item { shape ->
-                                Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-                                    Box(Modifier.padding(14.dp)) { WebDiagnosticExport() }
+                if (!state.isStandalone) {
+                    item {
+                        GroupedSection(
+                            title = "诊断",
+                            footer = "出现解析异常时，可开启并导出诊断数据给开发者排查。"
+                        ) {
+                            if (BuildConfig.WEB_DIAGNOSTICS) {
+                                item { shape ->
+                                    Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                                        Box(Modifier.padding(14.dp)) { WebDiagnosticExport() }
+                                    }
                                 }
                             }
-                        }
-                        item { shape ->
-                            GroupedToggleRow(
-                                shape = shape,
-                                title = "显示诊断数据",
-                                subtitle = "查看本机缓存状态与版本信息",
-                                checked = state.showDiagnostics,
-                                onCheckedChange = onDiagnostics,
-                                icon = Icons.Default.BugReport,
-                                switchModifier = Modifier.testTag("diagnosticsSetting")
-                            )
-                        }
-                        if (state.showDiagnostics) {
                             item { shape ->
-                                Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-                                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Text(
-                                            diagnosticSummary(state),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            modifier = Modifier.testTag("diagnostics")
-                                        )
-                                        DiagnosticExport("设置") { diagnosticSummary(state) }
+                                GroupedToggleRow(
+                                    shape = shape,
+                                    title = "显示诊断数据",
+                                    subtitle = "查看本机缓存状态与版本信息",
+                                    checked = state.showDiagnostics,
+                                    onCheckedChange = onDiagnostics,
+                                    icon = Icons.Default.BugReport,
+                                    switchModifier = Modifier.testTag("diagnosticsSetting")
+                                )
+                            }
+                            if (state.showDiagnostics) {
+                                item { shape ->
+                                    Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            Text(
+                                                diagnosticSummary(state),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                modifier = Modifier.testTag("diagnostics")
+                                            )
+                                            DiagnosticExport("设置") { diagnosticSummary(state) }
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                }
 
-                if (location.revealed) {
-                    item {
-                        GroupedSection(
-                            title = "签到测试",
-                            footer = "先选择位置，再开启传入定位。所选坐标保存在本机，仅用于签到网页。"
-                        ) {
-                            item { shape ->
-                                GroupedToggleRow(
-                                    shape = shape,
-                                    title = "传入定位",
-                                    subtitle = "开启后签到网页使用所选坐标，关闭恢复实际定位",
-                                    checked = location.enabled,
-                                    onCheckedChange = locationPreferences::enable,
-                                    enabled = location.coordinate != null || location.enabled,
-                                    switchModifier = Modifier.testTag("checkinLocationEnabled")
-                                )
-                            }
-                            item { shape ->
-                                GroupedNavigationRow(
-                                    shape = shape,
-                                    title = "选择位置",
-                                    subtitle = location.coordinate?.let {
-                                        "%.6f, %.6f".format(Locale.ROOT, it.latitude, it.longitude)
-                                    } ?: "未选择",
-                                    icon = Icons.Default.LocationOn,
-                                    modifier = Modifier.testTag("checkinLocationPicker"),
-                                    onClick = onCheckinLocation
-                                )
+                    if (location.revealed) {
+                        item {
+                            GroupedSection(
+                                title = "签到测试",
+                                footer = "先选择位置，再开启传入定位。所选坐标保存在本机，仅用于签到网页。"
+                            ) {
+                                item { shape ->
+                                    GroupedToggleRow(
+                                        shape = shape,
+                                        title = "传入定位",
+                                        subtitle = "开启后签到网页使用所选坐标，关闭恢复实际定位",
+                                        checked = location.enabled,
+                                        onCheckedChange = locationPreferences::enable,
+                                        enabled = location.coordinate != null || location.enabled,
+                                        switchModifier = Modifier.testTag("checkinLocationEnabled")
+                                    )
+                                }
+                                item { shape ->
+                                    GroupedNavigationRow(
+                                        shape = shape,
+                                        title = "选择位置",
+                                        subtitle = location.coordinate?.let {
+                                            "%.6f, %.6f".format(Locale.ROOT, it.latitude, it.longitude)
+                                        } ?: "未选择",
+                                        icon = Icons.Default.LocationOn,
+                                        modifier = Modifier.testTag("checkinLocationPicker"),
+                                        onClick = onCheckinLocation
+                                    )
+                                }
                             }
                         }
                     }
@@ -509,7 +539,9 @@ fun TimetableSettingsScreen(
     onWeekend: (Boolean) -> Unit,
     onHideRemoteCourses: (Boolean) -> Unit = {},
     onCalibrate: () -> Unit,
-    onReminders: (() -> Unit)? = null
+    onReminders: (() -> Unit)? = null,
+    onPeriodSchedule: (() -> Unit)? = null,
+    onManageSemesters: (() -> Unit)? = null
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
@@ -554,7 +586,7 @@ fun TimetableSettingsScreen(
                                 switchModifier = Modifier.testTag("hideRemoteCoursesSetting")
                             )
                         }
-                        state.table?.let { table ->
+                        state.table?.takeIf { it.fetchedAt > 0L }?.let { table ->
                             item { shape ->
                                 GroupedValueRow(
                                     shape = shape,
@@ -566,6 +598,36 @@ fun TimetableSettingsScreen(
                         }
                     }
                 }
+                if (state.isStandalone && (onPeriodSchedule != null || onManageSemesters != null)) {
+                    item {
+                        GroupedSection(title = "作息与学期") {
+                            if (onPeriodSchedule != null) {
+                                item { shape ->
+                                    GroupedNavigationRow(
+                                        shape = shape,
+                                        title = "作息时间",
+                                        subtitle = "支持 6 至 16 节与自定义每节起止时间",
+                                        value = "${state.periodSchedule.periodCount} 节",
+                                        icon = Icons.Default.Schedule,
+                                        onClick = onPeriodSchedule
+                                    )
+                                }
+                            }
+                            if (onManageSemesters != null) {
+                                item { shape ->
+                                    GroupedNavigationRow(
+                                        shape = shape,
+                                        title = "学期管理",
+                                        subtitle = "新增、重命名或删除本地学期",
+                                        value = "${state.standaloneSemesters.size} 个学期",
+                                        icon = Icons.Default.CalendarMonth,
+                                        onClick = onManageSemesters
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
                 if (!state.demo && onReminders != null) {
                     item {
                         GroupedSection(title = "通知") {
@@ -573,7 +635,7 @@ fun TimetableSettingsScreen(
                                 GroupedNavigationRow(
                                     shape = shape,
                                     title = "提醒",
-                                    subtitle = "设置上课与考试前通知",
+                                    subtitle = if (state.isStandalone) "设置上课前通知与写入系统日历" else "设置上课与考试前通知",
                                     icon = Icons.Default.Notifications,
                                     onClick = onReminders
                                 )

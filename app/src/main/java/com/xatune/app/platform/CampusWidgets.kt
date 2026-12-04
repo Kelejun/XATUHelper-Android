@@ -42,22 +42,25 @@ object CampusWidgets {
         now: ZonedDateTime = ZonedDateTime.now(SchoolZone),
         scheduleRefresh: Boolean = true,
         semesterId: String = "",
-        exams: AcademicSnapshot? = null
+        exams: AcademicSnapshot? = null,
+        isStandalone: Boolean = false,
+        periodSchedule: PeriodScheduleConfig = PeriodScheduleConfig.xatuDefault
     ) {
         val app = context.applicationContext as HelperApplication
         val manager = AppWidgetManager.getInstance(context)
         val options = context.getSharedPreferences("widget_options", Context.MODE_PRIVATE)
         val hideRemoteCourses = app.store.extra("hideRemoteCourses", Boolean::class.javaObjectType) ?: true
+        val normalizedSchedule = periodSchedule.normalized()
         val previous = app.store.extra("widget.courseSnapshot", WidgetCourseSnapshot::class.java)
-        val expectedSource = widgetSource(table, hideRemoteCourses)
-        val snapshot = if (previous?.account == account && previous.source == expectedSource && previous.hasCompleteCache()) {
+        val expectedSource = widgetSource(table, hideRemoteCourses, normalizedSchedule)
+        val snapshot = if (previous?.account == account && previous.source == expectedSource && previous.hasCompleteCache() && previous.periodSchedule == normalizedSchedule) {
             previous
         } else {
-            widgetSnapshot(account, table, now.toLocalDate(), hideRemoteCourses).also { app.store.extra("widget.courseSnapshot", it) }
+            widgetSnapshot(account, table, now.toLocalDate(), hideRemoteCourses, normalizedSchedule).also { app.store.extra("widget.courseSnapshot", it) }
         }
         val anchor = table?.monday?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: now.toLocalDate()
         val previousExams = app.store.extra("widget.examSnapshot", WidgetExamSnapshot::class.java)
-        val examSnapshot = if (account.isBlank()) {
+        val examSnapshot = if (account.isBlank() || isStandalone) {
             widgetExamSnapshot("", "", 0L, emptyList(), anchor).also { app.store.extra("widget.examSnapshot", it) }
         } else if (exams != null) {
             widgetExamSnapshot(account, semesterId, exams.fetchedAt, exams.exams, anchor).also { app.store.extra("widget.examSnapshot", it) }
@@ -131,12 +134,16 @@ object CampusWidgets {
                             responsiveCourseViews(small, wide, large, minWidth, minHeight)
                         }
                         "electricity" -> {
-                            val card = formatElectricityWidget(
-                                electric = app.campusRepository.electricity(account),
-                                dorm = app.campusRepository.selectedDorm(account),
-                                now = now,
-                                error = options.getString("electricError", null)
-                            )
+                            val card = if (isStandalone) {
+                                formatElectricityWidget(electric = null, dorm = null, now = now, error = null)
+                            } else {
+                                formatElectricityWidget(
+                                    electric = app.campusRepository.electricity(account),
+                                    dorm = app.campusRepository.selectedDorm(account),
+                                    now = now,
+                                    error = options.getString("electricError", null)
+                                )
+                            }
                             val refresh = PendingIntent.getBroadcast(
                                 context,
                                 id,
@@ -147,7 +154,7 @@ object CampusWidgets {
                             buildElectricity(context, card, open, refresh)
                         }
                         "holiday" -> {
-                            val card = formatHolidayWidget(app.campusRepository.calendar(), now.toLocalDate())
+                            val card = formatHolidayWidget(if (isStandalone) null else app.campusRepository.calendar(), now.toLocalDate())
                             buildHoliday(context, card, open)
                         }
                         else -> {

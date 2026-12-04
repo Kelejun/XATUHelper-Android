@@ -113,7 +113,7 @@ object TimetableShareCodec {
     ): EncodedResult {
         val filtered = courses.filter { item ->
             if (excludeHiddenCourses && (item.isRemote || item.isPlaceholder)) return@filter false
-            item.day in 1..7 && item.period in 1..12
+            item.day in 1..7 && item.period in 1..PeriodScheduleConfig.MAX_PERIOD_COUNT
         }
         if (filtered.isEmpty()) throw ShareException(ShareError.EMPTY_SCHEDULE)
 
@@ -124,22 +124,23 @@ object TimetableShareCodec {
 
         val envelope: WireEnvelope = if (options.isBusyOnly) {
             val wireBlocks = mutableListOf<List<Int>>()
+            val maxPeriod = PeriodScheduleConfig.MAX_PERIOD_COUNT
             for (day in 1..7) {
-                val periodMasks = IntArray(13)
+                val periodMasks = IntArray(maxPeriod + 1)
                 for (item in filtered) {
                     if (item.day == day) {
                         periodMasks[item.period] = periodMasks[item.period] or weeksBitmask(item.weeks)
                     }
                 }
                 var period = 1
-                while (period <= 12) {
+                while (period <= maxPeriod) {
                     val mask = periodMasks[period]
                     if (mask == 0) {
                         period++
                         continue
                     }
                     var end = period
-                    while (end + 1 <= 12 && periodMasks[end + 1] == mask) {
+                    while (end + 1 <= maxPeriod && periodMasks[end + 1] == mask) {
                         end++
                     }
                     wireBlocks.add(listOf(day, period, end, mask))
@@ -256,7 +257,7 @@ object TimetableShareCodec {
                     val start = row[2]
                     val end = row[3]
                     val rawMask = row[4]
-                    if (courseIdx !in dict.indices || day !in 1..7 || start !in 1..12 || end !in start..12 || rawMask <= 0) {
+                    if (courseIdx !in dict.indices || day !in 1..7 || start !in 1..PeriodScheduleConfig.MAX_PERIOD_COUNT || end !in start..PeriodScheduleConfig.MAX_PERIOD_COUNT || rawMask <= 0) {
                         throw ShareException(ShareError.CORRUPTED_PAYLOAD)
                     }
                     val meta = dict[courseIdx]
@@ -292,7 +293,7 @@ object TimetableShareCodec {
                     val start = row[1]
                     val end = row[2]
                     val rawMask = row[3]
-                    if (day !in 1..7 || start !in 1..12 || end !in start..12 || rawMask <= 0) {
+                    if (day !in 1..7 || start !in 1..PeriodScheduleConfig.MAX_PERIOD_COUNT || end !in start..PeriodScheduleConfig.MAX_PERIOD_COUNT || rawMask <= 0) {
                         throw ShareException(ShareError.CORRUPTED_PAYLOAD)
                     }
                     val weeks = weeksList(rawMask)

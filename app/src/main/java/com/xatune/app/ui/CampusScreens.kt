@@ -108,7 +108,8 @@ fun ElectricityScreen(
     controller: CampusController,
     onBack: () -> Unit,
     onWeb: () -> Unit,
-    onHistory: (() -> Unit)? = null
+    onHistory: (() -> Unit)? = null,
+    showDiagnostics: Boolean = false
 ) {
     val state by controller.state.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
@@ -306,9 +307,11 @@ fun ElectricityScreen(
                 }
             }
 
-            item {
-                DiagnosticExport("电费") {
-                    "电费诊断\n有宿舍：${state.dorm != null}\n有余额缓存：${state.electric != null}\n更新毫秒：${state.electric?.checkedAt ?: 0}\n历史记录：${state.history.size}\n加载中：${state.busy}\n失败：${state.error != null}"
+            if (showDiagnostics) {
+                item {
+                    DiagnosticExport("电费") {
+                        "电费诊断\n有宿舍：${state.dorm != null}\n有余额缓存：${state.electric != null}\n更新毫秒：${state.electric?.checkedAt ?: 0}\n历史记录：${state.history.size}\n加载中：${state.busy}\n失败：${state.error != null}"
+                    }
                 }
             }
         }
@@ -439,7 +442,7 @@ fun ElectricityHistoryScreen(controller: CampusController, onBack: () -> Unit) {
 }
 
 @Composable
-fun CalendarScreen(controller: CampusController, onBack: () -> Unit) {
+fun CalendarScreen(controller: CampusController, onBack: () -> Unit, showDiagnostics: Boolean = false) {
     val state by controller.state.collectAsStateWithLifecycle()
     var image by remember { mutableStateOf(false) }
     var raw by remember { mutableStateOf(false) }
@@ -576,13 +579,20 @@ fun CalendarScreen(controller: CampusController, onBack: () -> Unit) {
                         GroupedSection(title = "识别文字") {
                             item { shape ->
                                 Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-                                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Text(calendar.rawText.ifBlank { "没有识别到文字，请查看原图。" }, style = MaterialTheme.typography.bodySmall)
-                                        DiagnosticExport("校历识别") { calendar.rawText }
-                                    }
+                                    Text(
+                                        calendar.rawText.ifBlank { "没有识别到文字，请查看原图。" },
+                                        Modifier.padding(16.dp),
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
                                 }
                             }
                         }
+                    }
+                }
+
+                if (showDiagnostics) {
+                    item {
+                        DiagnosticExport("校历识别") { calendar.rawText }
                     }
                 }
             }
@@ -630,7 +640,10 @@ fun CalendarScreen(controller: CampusController, onBack: () -> Unit) {
 }
 
 @Composable
-private fun CalendarSyncSection(permissionEpoch: Int) {
+private fun CalendarSyncSection(
+    permissionEpoch: Int,
+    isStandalone: Boolean = false
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val syncState by CalendarSyncManager.state.collectAsStateWithLifecycle()
@@ -718,13 +731,17 @@ private fun CalendarSyncSection(permissionEpoch: Int) {
     }
 
     val footer = if (!syncState.enabled) {
-        "将当前学期课程与考试写入系统日历专属分组，不添加系统日历提醒闹钟，退出登录不删除已写入日程。"
+        if (isStandalone) {
+            "将当前学期课程写入系统日历专属分组，不添加系统日历提醒闹钟，退出单课表模式不删除已写入日程。"
+        } else {
+            "将当前学期课程与考试写入系统日历专属分组，不添加系统日历提醒闹钟，退出登录不删除已写入日程。"
+        }
     } else {
         when {
             !hasPermission -> "未获得系统日历读写权限，开启后才会同步。"
             !syncState.lastError.isNullOrBlank() -> syncState.lastError
             syncState.lastSyncedAt != null -> "上次更新：${moneyTime(syncState.lastSyncedAt!!)}"
-            else -> "已开启自动更新，课表或考试更新时自动同步。"
+            else -> if (isStandalone) "已开启自动更新，课表更新时自动同步。" else "已开启自动更新，课表或考试更新时自动同步。"
         }
     }
 
@@ -733,7 +750,7 @@ private fun CalendarSyncSection(permissionEpoch: Int) {
             GroupedToggleRow(
                 shape = shape,
                 title = "写入日历日程",
-                subtitle = "自动同步当前学期课程与考试到系统日历",
+                subtitle = if (isStandalone) "自动同步当前学期课程到系统日历" else "自动同步当前学期课程与考试到系统日历",
                 checked = syncState.enabled,
                 onCheckedChange = { target ->
                     if (busy || target == syncState.enabled) return@GroupedToggleRow
@@ -757,28 +774,30 @@ private fun CalendarSyncSection(permissionEpoch: Int) {
         }
 
         if (syncState.enabled) {
-            item { shape ->
-                Box {
-                    GroupedNavigationRow(
-                        shape = shape,
-                        title = "日历方式",
-                        value = syncState.layout.label,
-                        enabled = !busy && !syncState.syncing,
-                        modifier = Modifier.testTag("calendarSyncLayout"),
-                        onClick = { layoutMenuOpen = true }
-                    )
-                    DropdownMenu(layoutMenuOpen, { layoutMenuOpen = false }) {
-                        CalendarSyncLayout.entries.forEach { option ->
-                            DropdownMenuItem(
-                                text = { Text(option.label) },
-                                onClick = {
-                                    layoutMenuOpen = false
-                                    if (option != syncState.layout) {
-                                        CalendarSyncManager.updateSettings(context, layout = option)
-                                        scope.launch { CalendarSyncManager.syncCurrentAccount(context, manual = true) }
+            if (!isStandalone) {
+                item { shape ->
+                    Box {
+                        GroupedNavigationRow(
+                            shape = shape,
+                            title = "日历方式",
+                            value = syncState.layout.label,
+                            enabled = !busy && !syncState.syncing,
+                            modifier = Modifier.testTag("calendarSyncLayout"),
+                            onClick = { layoutMenuOpen = true }
+                        )
+                        DropdownMenu(layoutMenuOpen, { layoutMenuOpen = false }) {
+                            CalendarSyncLayout.entries.forEach { option ->
+                                DropdownMenuItem(
+                                    text = { Text(option.label) },
+                                    onClick = {
+                                        layoutMenuOpen = false
+                                        if (option != syncState.layout) {
+                                            CalendarSyncManager.updateSettings(context, layout = option)
+                                            scope.launch { CalendarSyncManager.syncCurrentAccount(context, manual = true) }
+                                        }
                                     }
-                                }
-                            )
+                                )
+                            }
                         }
                     }
                 }
@@ -791,7 +810,7 @@ private fun CalendarSyncSection(permissionEpoch: Int) {
                     checked = syncState.includeCourses,
                     onCheckedChange = { target ->
                         if (busy || syncState.syncing || target == syncState.includeCourses) return@GroupedToggleRow
-                        if (!target && !syncState.includeExams) {
+                        if (!target && (isStandalone || !syncState.includeExams)) {
                             requestDisable()
                         } else {
                             CalendarSyncManager.updateSettings(context, includeCourses = target)
@@ -803,23 +822,25 @@ private fun CalendarSyncSection(permissionEpoch: Int) {
                 )
             }
 
-            item { shape ->
-                GroupedToggleRow(
-                    shape = shape,
-                    title = "写入考试",
-                    checked = syncState.includeExams,
-                    onCheckedChange = { target ->
-                        if (busy || syncState.syncing || target == syncState.includeExams) return@GroupedToggleRow
-                        if (!target && !syncState.includeCourses) {
-                            requestDisable()
-                        } else {
-                            CalendarSyncManager.updateSettings(context, includeExams = target)
-                            scope.launch { CalendarSyncManager.syncCurrentAccount(context, manual = true) }
-                        }
-                    },
-                    enabled = !busy && !syncState.syncing,
-                    switchModifier = Modifier.testTag("calendarSyncExams")
-                )
+            if (!isStandalone) {
+                item { shape ->
+                    GroupedToggleRow(
+                        shape = shape,
+                        title = "写入考试",
+                        checked = syncState.includeExams,
+                        onCheckedChange = { target ->
+                            if (busy || syncState.syncing || target == syncState.includeExams) return@GroupedToggleRow
+                            if (!target && !syncState.includeCourses) {
+                                requestDisable()
+                            } else {
+                                CalendarSyncManager.updateSettings(context, includeExams = target)
+                                scope.launch { CalendarSyncManager.syncCurrentAccount(context, manual = true) }
+                            }
+                        },
+                        enabled = !busy && !syncState.syncing,
+                        switchModifier = Modifier.testTag("calendarSyncExams")
+                    )
+                }
             }
 
             if (!hasPermission) {
@@ -906,7 +927,11 @@ private fun CalendarSyncSection(permissionEpoch: Int) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ReminderScreen(controller: CampusController, onBack: () -> Unit) {
+fun ReminderScreen(
+    controller: CampusController,
+    onBack: () -> Unit,
+    isStandalone: Boolean = false
+) {
     val state by controller.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var permissionEpoch by remember { mutableIntStateOf(0) }
@@ -937,7 +962,7 @@ fun ReminderScreen(controller: CampusController, onBack: () -> Unit) {
             modifier = Modifier.fillMaxSize().testTag("reminders")
         ) {
             item {
-                CalendarSyncSection(permissionEpoch = permissionEpoch)
+                CalendarSyncSection(permissionEpoch = permissionEpoch, isStandalone = isStandalone)
             }
 
             item {
@@ -975,82 +1000,84 @@ fun ReminderScreen(controller: CampusController, onBack: () -> Unit) {
                 }
             }
 
-            item {
-                GroupedSection(title = "考试提醒") {
-                    item { shape ->
-                        GroupedToggleRow(
-                            shape = shape,
-                            title = "考试提醒",
-                            subtitle = "根据当前学期的考试安排发送通知",
-                            checked = options.exams,
-                            onCheckedChange = { update(options.copy(exams = it)) },
-                            icon = Icons.Default.Assignment,
-                            enabled = !state.busy
-                        )
-                    }
-                    if (options.exams) {
+            if (!isStandalone) {
+                item {
+                    GroupedSection(title = "考试提醒") {
                         item { shape ->
                             GroupedToggleRow(
                                 shape = shape,
-                                title = "前一天提醒",
-                                subtitle = "考前一天 ${"%02d:%02d".format(options.eveMinutes / 60, options.eveMinutes % 60)}",
-                                checked = options.eve,
-                                onCheckedChange = { update(options.copy(eve = it)) },
+                                title = "考试提醒",
+                                subtitle = "根据当前学期的考试安排发送通知",
+                                checked = options.exams,
+                                onCheckedChange = { update(options.copy(exams = it)) },
+                                icon = Icons.Default.Assignment,
                                 enabled = !state.busy
                             )
                         }
-                        if (options.eve) {
+                        if (options.exams) {
                             item { shape ->
-                                GroupedNavigationRow(
+                                GroupedToggleRow(
                                     shape = shape,
-                                    title = "前一天提醒时间",
-                                    value = "%02d:%02d".format(options.eveMinutes / 60, options.eveMinutes % 60),
-                                    onClick = { editingTime = "eve" }
+                                    title = "前一天提醒",
+                                    subtitle = "考前一天 ${"%02d:%02d".format(options.eveMinutes / 60, options.eveMinutes % 60)}",
+                                    checked = options.eve,
+                                    onCheckedChange = { update(options.copy(eve = it)) },
+                                    enabled = !state.busy
                                 )
                             }
-                        }
-                        item { shape ->
-                            GroupedToggleRow(
-                                shape = shape,
-                                title = "当天早间提醒",
-                                subtitle = "考试当天 ${"%02d:%02d".format(options.morningMinutes / 60, options.morningMinutes % 60)}",
-                                checked = options.morning,
-                                onCheckedChange = { update(options.copy(morning = it)) },
-                                enabled = !state.busy
-                            )
-                        }
-                        if (options.morning) {
-                            item { shape ->
-                                GroupedNavigationRow(
-                                    shape = shape,
-                                    title = "当天早间时间",
-                                    value = "%02d:%02d".format(options.morningMinutes / 60, options.morningMinutes % 60),
-                                    onClick = { editingTime = "morning" }
-                                )
-                            }
-                        }
-                        item { shape ->
-                            GroupedToggleRow(
-                                shape = shape,
-                                title = "开考前提醒",
-                                subtitle = "开考前 ${options.examLead} 分钟再次提醒",
-                                checked = options.before,
-                                onCheckedChange = { update(options.copy(before = it)) },
-                                enabled = !state.busy
-                            )
-                        }
-                        if (options.before) {
-                            item { shape ->
-                                Box {
+                            if (options.eve) {
+                                item { shape ->
                                     GroupedNavigationRow(
                                         shape = shape,
-                                        title = "开考前提前时间",
-                                        value = "${options.examLead} 分钟",
-                                        onClick = { leadMenu = "exam" }
+                                        title = "前一天提醒时间",
+                                        value = "%02d:%02d".format(options.eveMinutes / 60, options.eveMinutes % 60),
+                                        onClick = { editingTime = "eve" }
                                     )
-                                    DropdownMenu(leadMenu == "exam", { leadMenu = null }) {
-                                        listOf(10, 15, 20, 30, 45, 60).forEach { minutes ->
-                                            DropdownMenuItem(text = { Text("$minutes 分钟") }, onClick = { leadMenu = null; update(options.copy(examLead = minutes)) })
+                                }
+                            }
+                            item { shape ->
+                                GroupedToggleRow(
+                                    shape = shape,
+                                    title = "当天早间提醒",
+                                    subtitle = "考试当天 ${"%02d:%02d".format(options.morningMinutes / 60, options.morningMinutes % 60)}",
+                                    checked = options.morning,
+                                    onCheckedChange = { update(options.copy(morning = it)) },
+                                    enabled = !state.busy
+                                )
+                            }
+                            if (options.morning) {
+                                item { shape ->
+                                    GroupedNavigationRow(
+                                        shape = shape,
+                                        title = "当天早间时间",
+                                        value = "%02d:%02d".format(options.morningMinutes / 60, options.morningMinutes % 60),
+                                        onClick = { editingTime = "morning" }
+                                    )
+                                }
+                            }
+                            item { shape ->
+                                GroupedToggleRow(
+                                    shape = shape,
+                                    title = "开考前提醒",
+                                    subtitle = "开考前 ${options.examLead} 分钟再次提醒",
+                                    checked = options.before,
+                                    onCheckedChange = { update(options.copy(before = it)) },
+                                    enabled = !state.busy
+                                )
+                            }
+                            if (options.before) {
+                                item { shape ->
+                                    Box {
+                                        GroupedNavigationRow(
+                                            shape = shape,
+                                            title = "开考前提前时间",
+                                            value = "${options.examLead} 分钟",
+                                            onClick = { leadMenu = "exam" }
+                                        )
+                                        DropdownMenu(leadMenu == "exam", { leadMenu = null }) {
+                                            listOf(10, 15, 20, 30, 45, 60).forEach { minutes ->
+                                                DropdownMenuItem(text = { Text("$minutes 分钟") }, onClick = { leadMenu = null; update(options.copy(examLead = minutes)) })
+                                            }
                                         }
                                     }
                                 }
@@ -1123,7 +1150,7 @@ fun ReminderScreen(controller: CampusController, onBack: () -> Unit) {
 }
 
 @Composable
-fun WidgetSettings(onBack: () -> Unit, state: CampusState) {
+fun WidgetSettings(onBack: () -> Unit, state: CampusState, isStandalone: Boolean = false) {
     val context = LocalContext.current
     var message by remember { mutableStateOf<String?>(null) }
     var pending by remember { mutableStateOf<Class<out CampusWidgetProvider>?>(null) }
@@ -1138,12 +1165,16 @@ fun WidgetSettings(onBack: () -> Unit, state: CampusState) {
     fun openPermissions() {
         if (!WidgetPinning.openPermissionSettings(context)) message = "无法打开设置，请手动进入系统设置 → 应用 → XATune → 权限。"
     }
-    val widgets = listOf(
-        Triple("课程", "今日课程安排，上完后自动切换明天", CourseWidget::class.java),
-        Triple("考试倒计时", "最近一场考试倒计时、考场与后续场次", ExamWidget::class.java),
-        Triple("宿舍电费", "电费余额一眼可见，支持手动刷新", ElectricityWidget::class.java),
-        Triple("假期倒计时", "查看距离下一个校园假期还有几天", HolidayWidget::class.java)
-    )
+    val widgets = if (isStandalone) {
+        listOf(Triple("课程", "今日课程安排，上完后自动切换明天", CourseWidget::class.java))
+    } else {
+        listOf(
+            Triple("课程", "今日课程安排，上完后自动切换明天", CourseWidget::class.java),
+            Triple("考试倒计时", "最近一场考试倒计时、考场与后续场次", ExamWidget::class.java),
+            Triple("宿舍电费", "电费余额一眼可见，支持手动刷新", ElectricityWidget::class.java),
+            Triple("假期倒计时", "查看距离下一个校园假期还有几天", HolidayWidget::class.java)
+        )
+    }
     CampusFrame("桌面小组件", state, onBack) {
         LazyColumn(
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),

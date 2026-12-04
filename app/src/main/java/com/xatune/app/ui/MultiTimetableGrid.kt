@@ -48,6 +48,7 @@ import com.xatune.app.model.CourseBlock
 import com.xatune.app.model.DualGridItem
 import com.xatune.app.model.GroupGridRun
 import com.xatune.app.model.MultiTimetablePlanner
+import com.xatune.app.model.PeriodScheduleConfig
 import com.xatune.app.model.Periods
 import com.xatune.app.model.TimetableParticipant
 import com.xatune.app.model.schoolToday
@@ -80,6 +81,7 @@ fun DualWeekGrid(
     units: Int,
     monday: LocalDate,
     weekend: Boolean,
+    periodSchedule: PeriodScheduleConfig = Periods.current,
     onSelect: (DualSlotSelection) -> Unit
 ) {
     val days = if (weekend) 7 else 5
@@ -94,7 +96,8 @@ fun DualWeekGrid(
         days = days,
         periods = periods,
         units = units,
-        monday = monday
+        monday = monday,
+        periodSchedule = periodSchedule
     ) { gutter, dayWidth, row ->
         items.forEach { item ->
             val horizontalInset = 1.5.dp
@@ -326,12 +329,13 @@ fun GroupWeekGrid(
     units: Int,
     monday: LocalDate,
     weekend: Boolean,
+    periodSchedule: PeriodScheduleConfig = Periods.current,
     onSelect: (GroupGridRun) -> Unit
 ) {
     val days = if (weekend) 7 else 5
     val periods = remember(participants, units) {
         val latest = participants.flatMap { it.blocks }.maxOfOrNull { it.end } ?: 0
-        maxOf(latest, units.coerceIn(8, 12))
+        maxOf(latest, units.coerceIn(PeriodScheduleConfig.MIN_PERIOD_COUNT, PeriodScheduleConfig.MAX_PERIOD_COUNT))
     }
     val runs = remember(participants, days, periods) {
         MultiTimetablePlanner.groupGridRuns(participants, days, periods)
@@ -343,7 +347,8 @@ fun GroupWeekGrid(
         days = days,
         periods = periods,
         units = units,
-        monday = monday
+        monday = monday,
+        periodSchedule = periodSchedule
     ) { gutter, dayWidth, row ->
         runs.forEach { run ->
             val width = (dayWidth - 4.dp).coerceAtLeast(4.dp)
@@ -433,6 +438,7 @@ private fun MultiWeekGridScaffold(
     periods: Int,
     units: Int,
     monday: LocalDate,
+    periodSchedule: PeriodScheduleConfig = Periods.current,
     content: @Composable androidx.compose.foundation.layout.BoxScope.(gutter: Dp, dayWidth: Dp, row: Dp) -> Unit
 ) {
     val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
@@ -517,7 +523,7 @@ private fun MultiWeekGridScaffold(
                     }
 
                     repeat(labeledPeriods) { index ->
-                        val startLabel = Periods.gridStartLabel(index + 1)
+                        val startLabel = Periods.gridStartLabel(index + 1, periodSchedule)
                         Column(
                             Modifier.offset(y = row * index).width(gutter).height(row).padding(top = 6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,

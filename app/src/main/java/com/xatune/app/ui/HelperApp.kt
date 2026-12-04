@@ -57,13 +57,22 @@ import java.time.format.DateTimeFormatter
     val screen = when {
         state.starting -> "starting"
         state.showWebLogin -> "webLogin"
+        state.isStandalone && !relogin -> "main"
         state.account.isEmpty() || state.table == null && state.selectedSemester.isEmpty() || relogin -> "login"
         else -> "main"
     }
     ScreenTransition(screen) { destination -> when (destination) {
         "starting" -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         "webLogin" -> WebLogin(state.webAccount, model::closeWeb, model::finishWeb, model::webError)
-        "login" -> LoginScreen(state, model::login, model::openWeb, if (BuildConfig.DEMO_ENABLED) model::demo else null, if (state.table != null) ({ relogin = false }) else null, announcements?.takeIf { state.notice == null && update.offer == null })
+        "login" -> LoginScreen(
+            state = state,
+            onLogin = model::login,
+            onWeb = model::openWeb,
+            onStandalone = model::enterStandaloneMode,
+            onDemo = if (BuildConfig.DEMO_ENABLED) model::demo else null,
+            onBack = if (!state.isStandalone && state.table != null) ({ relogin = false }) else null,
+            announcements = announcements?.takeIf { state.notice == null && update.offer == null }
+        )
         else -> MainShell(state, model, { relogin = true }, announcements)
     }
     }
@@ -149,11 +158,19 @@ import java.time.format.DateTimeFormatter
     )
 }
 
-@Composable internal fun LoginScreen(state: UiState, onLogin: (String, String) -> Unit, onWeb: (String) -> Unit, onDemo: (() -> Unit)?, onBack: (() -> Unit)?, announcements: AnnouncementViewModel? = null) {
+@Composable internal fun LoginScreen(
+    state: UiState,
+    onLogin: (String, String) -> Unit,
+    onWeb: (String) -> Unit,
+    onStandalone: () -> Unit,
+    onDemo: (() -> Unit)?,
+    onBack: (() -> Unit)?,
+    announcements: AnnouncementViewModel? = null
+) {
     var privacy by remember { mutableStateOf(false) }
     if (privacy) PrivacyPolicyDialog { privacy = false }
     if (!privacy && !state.busy) announcements?.let { AnnouncementNotification(it) }
-    var account by rememberSaveable { mutableStateOf(state.account.takeUnless { it == "__demo__" }.orEmpty()) }
+    var account by rememberSaveable { mutableStateOf(state.account.takeUnless { it == "__demo__" || it == STANDALONE_ACCOUNT_ID }.orEmpty()) }
     var password by remember { mutableStateOf("") }
     var visible by remember { mutableStateOf(false) }
     val backModifier = Modifier.predictiveBack(enabled = onBack != null) { onBack?.invoke() }
@@ -179,6 +196,34 @@ import java.time.format.DateTimeFormatter
                 }
                 OutlinedButton(onClick = { password = ""; onWeb(account) }, enabled = !state.busy, modifier = Modifier.fillMaxWidth().height(48.dp)) { Icon(Icons.Default.Language, null); Spacer(Modifier.width(8.dp)); Text("使用网页登录") }
                 InfoPanel("需要验证码或动态码时，可在学校网页完成认证。凭据仅加密保存在此设备，直接连接学校服务器。", Icons.Default.Lock)
+                Surface(
+                    onClick = { if (!state.busy) onStandalone() },
+                    enabled = !state.busy,
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+                    modifier = Modifier.fillMaxWidth().testTag("enterStandalone")
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                            contentColor = MaterialTheme.colorScheme.primary
+                        ) {
+                            Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.CalendarMonth, null, Modifier.size(20.dp))
+                            }
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("其他高校 · 仅用课表", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text("免登录，支持自定义作息与本地排课", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
                 if (BuildConfig.DEMO_ENABLED) onDemo?.let { demo -> TextButton(onClick = demo, enabled = !state.busy, modifier = Modifier.fillMaxWidth().testTag("demo")) { Text("体验校园助手 · 调试版") } }
                 TextButton(onClick = { privacy = true }, modifier = Modifier.fillMaxWidth()) { Text("隐私政策") }
                 onBack?.let { TextButton(onClick = it, modifier = Modifier.fillMaxWidth()) { Text("返回离线课表") } }
@@ -286,24 +331,46 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
         courseDetail = null; dualSelection = null; groupSelection = null; editRequest = null; history = false
     }
     val requestedPage by model.destination.collectAsStateWithLifecycle()
-    LaunchedEffect(requestedPage) {
+    LaunchedEffect(requestedPage, state.isStandalone) {
         val request = requestedPage
         if (request != null) {
-            academicScope = request.substringAfter(':', "").ifEmpty { null }
             val targetPage = request.substringBefore(':')
-            if (targetPage == "timetable") { tab = 1; page = null } else { tab = 2; page = targetPage }
+            if (state.isStandalone) {
+                when (targetPage) {
+                    "timetable" -> { tab = 1; page = null }
+                    "notifications", "widgets", "timetableSettings", "appUpdates", "support",
+                    "announcementHistory", "periodScheduleEditor", "standaloneSemesters" -> {
+                        tab = 2; page = targetPage
+                    }
+                    else -> { tab = 1; page = null }
+                }
+            } else {
+                academicScope = request.substringAfter(':', "").ifEmpty { null }
+                if (targetPage == "timetable") { tab = 1; page = null } else { tab = 2; page = targetPage }
+            }
             model.consumeDestination()
+        }
+    }
+    LaunchedEffect(state.isStandalone) {
+        if (state.isStandalone && tab !in 0..2) tab = 0
+        if (state.isStandalone && page in setOf("electricity", "electricityHistory", "charge", "calendar", "exams", "grades", "plan", "planWeb", "informationUpdates", "checkinLocation", "eams", "ehall", "checkin", "leave", "netfee")) {
+            page = null
         }
     }
     val update by model.updateState.collectAsStateWithLifecycle()
     LaunchedEffect(page) { if (page != "exams" && page != "grades") academicScope = null }
     val campusState = model.campus?.state?.collectAsStateWithLifecycle()?.value ?: CampusState()
-    val titles = listOf("首页", "课程表", "校园")
-    val icons = listOf(Icons.Default.Home, Icons.Default.CalendarMonth, Icons.Default.AccountBalance)
+    val titles = if (state.isStandalone) listOf("首页", "课程表", "设置") else listOf("首页", "课程表", "校园")
+    val icons = if (state.isStandalone) {
+        listOf(Icons.Default.Home, Icons.Default.CalendarMonth, Icons.Default.Settings)
+    } else {
+        listOf(Icons.Default.Home, Icons.Default.CalendarMonth, Icons.Default.AccountBalance)
+    }
 
     fun navigateBack(current: String?): String? = when (current) {
         "timetableSettings" -> timetableSettingsReturn
         "notifications" -> remindersReturn
+        "settings" -> if (state.isStandalone) null else parentPage(current)
         else -> parentPage(current)
     }
 
@@ -338,11 +405,13 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
             onOpenAnnouncement = { selectedAnnouncement = it },
             onAnnouncementHistory = { page = "announcementHistory" },
             onReducedInformationUpdates = model::reducedInformationUpdates,
-            onTimetableSettings = { timetableSettingsReturn = "settings"; page = "timetableSettings" },
+            onTimetableSettings = { timetableSettingsReturn = if (state.isStandalone) null else "settings"; page = "timetableSettings" },
             onInformationUpdates = { page = "informationUpdates" },
             onAppUpdates = { page = "appUpdates" },
             onSupport = { page = "support" },
-            onLoadProfile = { model.loadAcademic(AcademicKind.PLAN, "all") }
+            onLoadProfile = { model.loadAcademic(AcademicKind.PLAN, "all") },
+            showBack = !state.isStandalone,
+            onSwitchToCampusLogin = model::leaveStandaloneMode
         )
         "timetableSettings" -> TimetableSettingsScreen(
             state = state,
@@ -350,7 +419,23 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
             onWeekend = model::showWeekend,
             onHideRemoteCourses = model::hideRemoteCourses,
             onCalibrate = { showCalibration = true },
-            onReminders = { remindersReturn = "timetableSettings"; page = "notifications" }
+            onReminders = { remindersReturn = "timetableSettings"; page = "notifications" },
+            onPeriodSchedule = if (state.isStandalone) ({ page = "periodScheduleEditor" }) else null,
+            onManageSemesters = if (state.isStandalone) ({ page = "standaloneSemesters" }) else null
+        )
+        "periodScheduleEditor" -> PeriodScheduleEditorScreen(
+            initialSchedule = state.periodSchedule,
+            onBack = { page = "timetableSettings" },
+            onSave = model::updateStandalonePeriodSchedule
+        )
+        "standaloneSemesters" -> StandaloneSemesterManagerScreen(
+            semesters = state.standaloneSemesters,
+            selectedSemesterId = state.selectedSemester,
+            onBack = { page = "timetableSettings" },
+            onSelect = model::selectStandaloneSemester,
+            onAdd = model::addStandaloneSemester,
+            onUpdate = model::updateStandaloneSemester,
+            onDelete = model::deleteStandaloneSemester
         )
         "informationUpdates" -> InformationUpdatesScreen(
             state = state,
@@ -371,15 +456,15 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
         "support" -> SupportScreen(onBack = { page = "settings" })
         "announcementHistory" -> announcements?.let { AnnouncementHistoryScreen(it, { page = "settings" }, { selectedAnnouncement = it }) }
         "electricity" -> model.campus?.let {
-            ElectricityScreen(it, { page = null }, { page = "charge" }, onHistory = { page = "electricityHistory" })
+            ElectricityScreen(it, { page = null }, { page = "charge" }, onHistory = { page = "electricityHistory" }, showDiagnostics = state.showDiagnostics)
         }
         "electricityHistory" -> model.campus?.let {
             ElectricityHistoryScreen(it) { page = "electricity" }
         }
-        "calendar" -> model.campus?.let { CalendarScreen(it, { page = null }) }
-        "notifications" -> model.campus?.let { ReminderScreen(it, { page = remindersReturn }) }
+        "calendar" -> model.campus?.let { CalendarScreen(it, { page = null }, showDiagnostics = state.showDiagnostics) }
+        "notifications" -> model.campus?.let { ReminderScreen(it, { page = remindersReturn }, isStandalone = state.isStandalone) }
         "checkinLocation" -> CheckinLocationPicker { page = "settings" }
-        "widgets" -> WidgetSettings({ page = "settings" }, campusState)
+        "widgets" -> WidgetSettings({ page = "settings" }, campusState, isStandalone = state.isStandalone)
         in CampusLinks.pages.keys -> CampusWeb(destination!!, { model.browserClosed(); page = parentPage(destination) }, onSessionExpired = model::webSessionExpired)
         "exams", "grades", "plan" -> AcademicScreen(when (destination) { "exams" -> AcademicKind.EXAMS; "grades" -> AcademicKind.GRADES; else -> AcademicKind.PLAN }, state, model, { page = null }, onRelogin, { page = if (destination == "plan") "planWeb" else "eams" }, initialScope = academicScope)
         else -> {
@@ -416,18 +501,35 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                                         Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                                         Row {
                                             if (state.needsLogin) TextButton(onClick = onRelogin) { Text("重新登录") }
-                                            else TextButton(onClick = model::refresh, enabled = !state.busy) { Text("重试") }
+                                            else if (!state.isStandalone) TextButton(onClick = model::refresh, enabled = !state.busy) { Text("重试") }
                                             TextButton(onClick = model::clearError) { Text("收起") }
                                         }
                                     }
                                 }
                             } }
-                            androidx.compose.material3.pulltorefresh.PullToRefreshBox(
-                                isRefreshing = state.busy,
-                                onRefresh = model::refresh,
-                                modifier = Modifier.weight(1f).fillMaxWidth()
-                            ) {
-                                HomeScreen(state, { tab = 1 }, { courseDetail = CourseDetailTarget(it) }, { model.campus?.dismissError(); page = it }, campusState)
+                            if (state.isStandalone) {
+                                Box(Modifier.weight(1f).fillMaxWidth()) {
+                                    HomeScreen(
+                                        state = state,
+                                        onTable = { tab = 1 },
+                                        onCourse = { courseDetail = CourseDetailTarget(it) },
+                                        onAcademic = { model.campus?.dismissError(); page = it },
+                                        campus = campusState,
+                                        onAddCourse = { editRequest = CourseEditRequest(EditKind.ADD) },
+                                        onOpenTimetableSettings = {
+                                            timetableSettingsReturn = null
+                                            page = "timetableSettings"
+                                        }
+                                    )
+                                }
+                            } else {
+                                androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+                                    isRefreshing = state.busy,
+                                    onRefresh = model::refresh,
+                                    modifier = Modifier.weight(1f).fillMaxWidth()
+                                ) {
+                                    HomeScreen(state, { tab = 1 }, { courseDetail = CourseDetailTarget(it) }, { model.campus?.dismissError(); page = it }, campusState)
+                                }
                             }
                         }
                         1 -> Column(Modifier.fillMaxSize()) {
@@ -443,28 +545,57 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                                             horizontalArrangement = Arrangement.spacedBy(2.dp)
                                         ) {
                                             Text(
-                                                text = if (state.kind == TableKind.STUDENT) selectedSemesterName else "$selectedSemesterName · ${state.kind.title}",
+                                                text = if (state.isStandalone || state.kind == TableKind.STUDENT) selectedSemesterName else "$selectedSemesterName · ${state.kind.title}",
                                                 style = MaterialTheme.typography.titleMedium,
                                                 fontWeight = FontWeight.SemiBold,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
-                                            if (state.semesters.isNotEmpty() || !state.demo) {
+                                            if (state.semesters.isNotEmpty() || (!state.demo && !state.isStandalone)) {
                                                 Icon(Icons.Default.ArrowDropDown, "切换学期", Modifier.size(20.dp))
                                             }
                                         }
-                                        SemesterSplitMenu(
-                                            expanded = timetableTitleMenu,
-                                            onDismiss = { timetableTitleMenu = false },
-                                            semesters = state.semesters,
-                                            selectedId = state.selectedSemester,
-                                            enabled = !state.busy,
-                                            onSelect = { semester -> model.select(semester.id, state.kind) },
-                                            selectedKind = if (!state.demo) state.kind else null,
-                                            showReturnCurrent = !state.demo && (state.selectedSemester != state.currentSemester || state.kind != TableKind.STUDENT),
-                                            onReturnCurrent = { model.select(state.currentSemester, TableKind.STUDENT) },
-                                            onSelectKind = { kind -> model.select(state.selectedSemester, kind) }
-                                        )
+                                        if (state.isStandalone) {
+                                            DropdownMenu(
+                                                expanded = timetableTitleMenu,
+                                                onDismissRequest = { timetableTitleMenu = false }
+                                            ) {
+                                                state.semesters.forEach { semester ->
+                                                    DropdownMenuItem(
+                                                        text = { Text(semester.name) },
+                                                        enabled = !state.busy,
+                                                        trailingIcon = if (semester.id == state.selectedSemester) ({ Icon(Icons.Default.Check, null, Modifier.size(18.dp)) }) else null,
+                                                        onClick = {
+                                                            timetableTitleMenu = false
+                                                            model.selectStandaloneSemester(semester.id)
+                                                        }
+                                                    )
+                                                }
+                                                HorizontalDivider()
+                                                DropdownMenuItem(
+                                                    text = { Text("管理学期…") },
+                                                    leadingIcon = { Icon(Icons.Default.EditCalendar, null, Modifier.size(20.dp)) },
+                                                    onClick = {
+                                                        timetableTitleMenu = false
+                                                        timetableSettingsReturn = null
+                                                        page = "standaloneSemesters"
+                                                    }
+                                                )
+                                            }
+                                        } else {
+                                            SemesterSplitMenu(
+                                                expanded = timetableTitleMenu,
+                                                onDismiss = { timetableTitleMenu = false },
+                                                semesters = state.semesters,
+                                                selectedId = state.selectedSemester,
+                                                enabled = !state.busy,
+                                                onSelect = { semester -> model.select(semester.id, state.kind) },
+                                                selectedKind = if (!state.demo) state.kind else null,
+                                                showReturnCurrent = !state.demo && (state.selectedSemester != state.currentSemester || state.kind != TableKind.STUDENT),
+                                                onReturnCurrent = { model.select(state.currentSemester, TableKind.STUDENT) },
+                                                onSelectKind = { kind -> model.select(state.selectedSemester, kind) }
+                                            )
+                                        }
                                     }
                                 },
                                 actions = {
@@ -498,7 +629,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                                                     onClick = { timetableOverflow = false; history = true }
                                                 )
                                             }
-                                            if (!state.demo && TimetableMemberID.SELF_ID in state.selectedParticipantIds) {
+                                            if (!state.demo && !state.isStandalone && TimetableMemberID.SELF_ID in state.selectedParticipantIds) {
                                                 DropdownMenuItem(
                                                     text = { Text("刷新课表") },
                                                     leadingIcon = { Icon(Icons.Default.Refresh, null, Modifier.size(20.dp)) },
@@ -527,33 +658,83 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                                         Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                                         Row {
                                             if (state.needsLogin) TextButton(onClick = onRelogin) { Text("重新登录") }
-                                            else TextButton(onClick = model::refresh, enabled = !state.busy) { Text("重试") }
+                                            else if (!state.isStandalone) TextButton(onClick = model::refresh, enabled = !state.busy) { Text("重试") }
                                             TextButton(onClick = model::clearError) { Text("收起") }
                                         }
                                     }
                                 }
                             } }
-                            androidx.compose.material3.pulltorefresh.PullToRefreshBox(
-                                isRefreshing = state.busy,
-                                onRefresh = model::refresh,
-                                modifier = Modifier.weight(1f).fillMaxWidth()
-                            ) {
-                                TimetableScreen(
+                            if (state.isStandalone) {
+                                Box(Modifier.weight(1f).fillMaxWidth()) {
+                                    TimetableScreen(
+                                        state = state,
+                                        model = model,
+                                        onCourse = { courseDetail = it },
+                                        onDualSelect = { dualSelection = it },
+                                        onGroupSelect = { groupSelection = it },
+                                        onOpenPeerSelector = { showPeerSelector = true },
+                                        onOpenCommonFree = { showCommonFree = true }
+                                    )
+                                }
+                            } else {
+                                androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+                                    isRefreshing = state.busy,
+                                    onRefresh = model::refresh,
+                                    modifier = Modifier.weight(1f).fillMaxWidth()
+                                ) {
+                                    TimetableScreen(
+                                        state = state,
+                                        model = model,
+                                        onCourse = { courseDetail = it },
+                                        onDualSelect = { dualSelection = it },
+                                        onGroupSelect = { groupSelection = it },
+                                        onOpenPeerSelector = { showPeerSelector = true },
+                                        onOpenCommonFree = { showCommonFree = true }
+                                    )
+                                }
+                            }
+                        }
+                        else -> {
+                            if (state.isStandalone) {
+                                SettingsScreen(
                                     state = state,
-                                    model = model,
-                                    onCourse = { courseDetail = it },
-                                    onDualSelect = { dualSelection = it },
-                                    onGroupSelect = { groupSelection = it },
-                                    onOpenPeerSelector = { showPeerSelector = true },
-                                    onOpenCommonFree = { showCommonFree = true }
+                                    onBack = { page = null },
+                                    onCalibrate = { showCalibration = true },
+                                    onRelogin = onRelogin,
+                                    onLogout = model::logout,
+                                    onReminders = { remindersReturn = null; page = "notifications" },
+                                    onWidgets = { page = "widgets" },
+                                    onWeekend = model::showWeekend,
+                                    onDiagnostics = model::showDiagnostics,
+                                    campus = campusState,
+                                    onAutoElectric = { model.campus?.autoElectric(it) },
+                                    update = update,
+                                    onCheckUpdates = { model.checkUpdates(manual = true) },
+                                    onCheckinLocation = { page = "checkinLocation" },
+                                    onUpdateChannel = model::updateChannel,
+                                    onUpdateServer = model::updateServer,
+                                    onUpdateRepository = model::updateRepositoryUrl,
+                                    onAutomaticUpdates = model::automaticUpdates,
+                                    announcements = announcements,
+                                    onOpenAnnouncement = { selectedAnnouncement = it },
+                                    onAnnouncementHistory = { page = "announcementHistory" },
+                                    onReducedInformationUpdates = model::reducedInformationUpdates,
+                                    onTimetableSettings = { timetableSettingsReturn = null; page = "timetableSettings" },
+                                    onInformationUpdates = { page = "informationUpdates" },
+                                    onAppUpdates = { page = "appUpdates" },
+                                    onSupport = { page = "support" },
+                                    onLoadProfile = null,
+                                    showBack = false,
+                                    onSwitchToCampusLogin = model::leaveStandaloneMode
+                                )
+                            } else {
+                                CampusScreen(
+                                    campus = campusState,
+                                    onSettings = { page = "settings" },
+                                    onOpen = { model.campus?.dismissError(); page = it }
                                 )
                             }
                         }
-                        else -> CampusScreen(
-                            campus = campusState,
-                            onSettings = { page = "settings" },
-                            onOpen = { model.campus?.dismissError(); page = it }
-                        )
                     }
                 }
             }
@@ -565,7 +746,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
     val reminderContext = androidx.compose.ui.platform.LocalContext.current
     val offerClasses = page == null && tab == 1 && !campusState.promptedClasses
     val offerExams = page == "exams" && !campusState.promptedExams
-    if (!state.demo && campusState.account == state.account && !campusState.busy && (offerClasses || offerExams)) {
+    if (!state.demo && !state.isStandalone && campusState.account == state.account && !campusState.busy && (offerClasses || offerExams)) {
         var draft by remember(campusState.account, offerClasses, offerExams) { mutableStateOf(campusState.reminders) }
         var leadMenu by remember(campusState.account, offerClasses, offerExams) { mutableStateOf(false) }
         val leadOptions = listOf(5, 10, 15, 20, 30, 45, 60)
@@ -642,7 +823,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                 detail.ownerName?.let { owner ->
                     DetailRow(Icons.Default.Groups, "成员：$owner")
                 }
-                DetailRow(Icons.Default.Schedule, "周${"一二三四五六日"[selected.day - 1]} · ${selected.periodText} · ${Periods.range(selected)}")
+                DetailRow(Icons.Default.Schedule, "周${"一二三四五六日"[selected.day - 1]} · ${selected.periodText} · ${Periods.range(selected, state.periodSchedule)}")
                 DetailRow(Icons.Default.LocationOn, selected.room.ifEmpty { "未提供教室" })
                 DetailRow(Icons.Default.Person, selected.teacher.ifEmpty { "未提供教师" })
                 DetailRow(Icons.Default.DateRange, "上课周次：${selected.weeksText.ifEmpty { selected.weeks.joinToString("、") }}")
@@ -690,7 +871,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
             week = state.week,
             semesterName = activeSemesterName,
             kind = state.kind,
-            unitCount = state.table?.unitCount ?: 12,
+            unitCount = state.periodSchedule.periodCount,
             showWeekend = state.showWeekend,
             peers = state.peerTimetables,
             selectedParticipantIds = state.selectedParticipantIds,
@@ -714,7 +895,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
         val currentParticipants = participantsForWeek(state, state.week)
         val periodCount = maxOf(
             currentParticipants.flatMap { it.blocks }.maxOfOrNull { it.end } ?: 0,
-            (state.table?.unitCount ?: 12).coerceIn(8, 12)
+            state.periodSchedule.periodCount.coerceIn(PeriodScheduleConfig.MIN_PERIOD_COUNT, PeriodScheduleConfig.MAX_PERIOD_COUNT)
         )
         val slots = MultiTimetablePlanner.commonFreeSlots(
             participants = currentParticipants,
@@ -726,6 +907,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
             semesterName = activeSemesterName,
             participants = currentParticipants,
             slots = slots,
+            periodSchedule = state.periodSchedule,
             onDismiss = { showCommonFree = false }
         )
     }
@@ -807,6 +989,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
         ManualPeerCourseManagerDialog(
             peer = peer,
             defaultWeek = state.week,
+            periodSchedule = state.periodSchedule,
             onDismiss = { managingManualPeerId = null },
             onEditMeta = { editingPeerMeta = it },
             onRequestQRUpdate = { target ->
@@ -832,6 +1015,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                 peer = peer,
                 editingBlock = null,
                 defaultWeek = state.week,
+                periodSchedule = state.periodSchedule,
                 onDismiss = { addingManualCoursePeerId = null },
                 onSave = { name, teacher, room, day, start, end, weeks ->
                     model.addManualPeerCourse(peerId, name, teacher, room, day, start, end, weeks)
@@ -850,6 +1034,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                 peer = peer,
                 editingBlock = block,
                 defaultWeek = state.week,
+                periodSchedule = state.periodSchedule,
                 onDismiss = { editingManualCourse = null },
                 onSave = { name, teacher, room, day, start, end, weeks ->
                     model.updateManualPeerCourse(peerId, block.occurrenceIds, name, teacher, room, day, start, end, weeks)
@@ -930,24 +1115,37 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
     }
 }
 
-@Composable private fun HomeScreen(state: UiState, onTable: () -> Unit, onCourse: (CourseBlock) -> Unit, onAcademic: (String) -> Unit, campus: CampusState) {
+@Composable private fun HomeScreen(
+    state: UiState,
+    onTable: () -> Unit,
+    onCourse: (CourseBlock) -> Unit,
+    onAcademic: (String) -> Unit,
+    campus: CampusState,
+    onAddCourse: (() -> Unit)? = null,
+    onOpenTimetableSettings: (() -> Unit)? = null
+) {
     var now by remember { mutableStateOf(ZonedDateTime.now(SchoolZone)) }
     LaunchedEffect(Unit) { while (true) { now = ZonedDateTime.now(SchoolZone); delay(30_000) } }
     val table = state.currentTable ?: state.table?.takeIf { it.kind == TableKind.STUDENT && it.semester.id == state.currentSemester }
     val week = table?.let { weekOf(LocalDate.parse(it.monday), now.toLocalDate()) } ?: state.week
     val current = table != null && table.semester.id == state.currentSemester
-    val schedule = homeSchedule(table, current, now.toLocalDate(), now.toLocalTime(), state.hideRemoteCourses)
+    val schedule = homeSchedule(table, current, now.toLocalDate(), now.toLocalTime(), state.hideRemoteCourses, state.periodSchedule)
     val anchor = examAnchor(state)
-    val nextExam = state.academic[academicKey(AcademicKind.EXAMS, state.currentSemester)]?.data?.exams
+    val nextExam = if (state.isStandalone) null else state.academic[academicKey(AcademicKind.EXAMS, state.currentSemester)]?.data?.exams
         ?.filter { it.isUpcoming(now, anchor) }
         ?.sortedWith(compareBy({ it.startAt(anchor) }, { it.time }))?.firstOrNull()
     val examDays = nextExam?.date(anchor)?.let { java.time.temporal.ChronoUnit.DAYS.between(now.toLocalDate(), it) }
+    val hasCourses = table?.courses?.isNotEmpty() == true
     val status = buildList {
         if (current && week > 0) add("第 $week 周")
-        add(if (schedule.remaining == 0) "今天没课了" else "今天还有 ${schedule.remaining} 节课")
+        if (state.isStandalone && !hasCourses) {
+            add("暂无课程")
+        } else {
+            add(if (schedule.remaining == 0) "今天没课了" else "今天还有 ${schedule.remaining} 节课")
+        }
         examDays?.let { add(if (it == 0L) "今天有考试" else "下次考试还有 $it 天") }
     }.joinToString(" · ")
-    val holiday = nextCampusEvent(campus.calendar, now.toLocalDate())
+    val holiday = if (state.isStandalone) null else nextCampusEvent(campus.calendar, now.toLocalDate())
     ResponsiveWidthBox(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             Modifier.fillMaxSize().testTag("home"),
@@ -961,87 +1159,126 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                     Text(status, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            item {
-                ContentCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(schedule.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Text("周${"一二三四五六日"[schedule.date.dayOfWeek.value - 1]}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        if (schedule.courses.isEmpty()) {
-                            Column(Modifier.fillMaxWidth().padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                IconTile(Icons.Default.WbSunny)
-                                Text("明天没有课程安排", style = MaterialTheme.typography.titleMedium)
-                                Text("本周的其他课程可在课程表中查看", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        } else {
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                schedule.courses.forEachIndexed { index, block ->
-                                    HomeCourseRow(
-                                        block = block,
-                                        badge = when {
-                                            !schedule.tomorrow && block.id == schedule.active -> "正在上"
-                                            !schedule.tomorrow && block.id == schedule.next -> "下一节"
-                                            else -> null
-                                        },
-                                        shape = groupedItemShape(index, schedule.courses.size),
-                                        onClick = { onCourse(block) }
-                                    )
+            if (state.isStandalone && !hasCourses) {
+                item {
+                    ContentCard(Modifier.fillMaxWidth()) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            IconTile(Icons.Default.CalendarMonth, prominent = true)
+                            Text("当前学期还没有课程", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "手动添加课程或配置作息时间，即可在首页与周课表查看安排。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                onAddCourse?.let { add ->
+                                    Button(onClick = add, modifier = Modifier.weight(1f)) {
+                                        Text("手动添加课程")
+                                    }
+                                }
+                                onOpenTimetableSettings?.let { openSettings ->
+                                    OutlinedButton(onClick = openSettings, modifier = Modifier.weight(1f)) {
+                                        Text("作息与学期")
+                                    }
                                 }
                             }
                         }
-                        TextButton(onClick = onTable, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 4.dp)) {
-                            Text("查看完整课表", Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Start)
-                            Icon(Icons.AutoMirrored.Filled.NavigateNext, null)
-                        }
                     }
                 }
-            }
-            item {
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val sideBySide = maxWidth >= 320.dp && LocalDensity.current.fontScale <= 1.15f && holiday != null
-                    if (sideBySide) {
-                        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            HomeElectricityCard(campus, Modifier.weight(1f).fillMaxHeight()) { onAcademic("electricity") }
-                            holiday?.let { HomeHolidayCard(it, now.toLocalDate(), Modifier.weight(1f).fillMaxHeight()) { onAcademic("calendar") } }
-                        }
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            HomeElectricityCard(campus, Modifier.fillMaxWidth()) { onAcademic("electricity") }
-                            holiday?.let { HomeHolidayCard(it, now.toLocalDate(), Modifier.fillMaxWidth()) { onAcademic("calendar") } }
-                        }
-                    }
-                }
-            }
-            item {
-                ContentCard(Modifier.fillMaxWidth(), onClick = { onAcademic("exams") }) {
-                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (nextExam == null) "考试安排" else "下一场考试", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            examDays?.let {
-                                Surface(shape = RoundedCornerShape(999.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                                    Text(
-                                        if (it == 0L) "今天" else "还有 $it 天",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                    )
+            } else {
+                item {
+                    ContentCard(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(schedule.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                Text("周${"一二三四五六日"[schedule.date.dayOfWeek.value - 1]}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (schedule.courses.isEmpty()) {
+                                Column(Modifier.fillMaxWidth().padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    IconTile(Icons.Default.WbSunny)
+                                    Text("明天没有课程安排", style = MaterialTheme.typography.titleMedium)
+                                    Text("本周的其他课程可在课程表中查看", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    schedule.courses.forEachIndexed { index, block ->
+                                        HomeCourseRow(
+                                            block = block,
+                                            badge = when {
+                                                !schedule.tomorrow && block.id == schedule.active -> "正在上"
+                                                !schedule.tomorrow && block.id == schedule.next -> "下一节"
+                                                else -> null
+                                            },
+                                            shape = groupedItemShape(index, schedule.courses.size),
+                                            periodSchedule = state.periodSchedule,
+                                            onClick = { onCourse(block) }
+                                        )
+                                    }
                                 }
                             }
+                            TextButton(onClick = onTable, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 4.dp)) {
+                                Text("查看完整课表", Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Start)
+                                Icon(Icons.AutoMirrored.Filled.NavigateNext, null)
+                            }
                         }
-                        if (nextExam != null) {
-                            Text(nextExam.course, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
-                            if (nextExam.time.isNotBlank()) Text(nextExam.time, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            val place = listOf(nextExam.room, nextExam.seat.takeIf { it.isNotBlank() }?.let { "座位 $it" }.orEmpty()).filter(String::isNotBlank).joinToString(" · ")
-                            if (place.isNotBlank()) Text(place, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            if (!state.isStandalone) {
+                item {
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val sideBySide = maxWidth >= 320.dp && LocalDensity.current.fontScale <= 1.15f && holiday != null
+                        if (sideBySide) {
+                            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                HomeElectricityCard(campus, Modifier.weight(1f).fillMaxHeight()) { onAcademic("electricity") }
+                                holiday?.let { HomeHolidayCard(it, now.toLocalDate(), Modifier.weight(1f).fillMaxHeight()) { onAcademic("calendar") } }
+                            }
                         } else {
-                            Text("暂无待考科目", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                HomeElectricityCard(campus, Modifier.fillMaxWidth()) { onAcademic("electricity") }
+                                holiday?.let { HomeHolidayCard(it, now.toLocalDate(), Modifier.fillMaxWidth()) { onAcademic("calendar") } }
+                            }
+                        }
+                    }
+                }
+                item {
+                    ContentCard(Modifier.fillMaxWidth(), onClick = { onAcademic("exams") }) {
+                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text(if (nextExam == null) "考试安排" else "下一场考试", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                examDays?.let {
+                                    Surface(shape = RoundedCornerShape(999.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                                        Text(
+                                            if (it == 0L) "今天" else "还有 $it 天",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            if (nextExam != null) {
+                                Text(nextExam.course, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
+                                if (nextExam.time.isNotBlank()) Text(nextExam.time, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                val place = listOf(nextExam.room, nextExam.seat.takeIf { it.isNotBlank() }?.let { "座位 $it" }.orEmpty()).filter(String::isNotBlank).joinToString(" · ")
+                                if (place.isNotBlank()) Text(place, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            } else {
+                                Text("暂无待考科目", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
                     }
                 }
             }
             item {
-                table?.let {
+                table?.takeIf { it.fetchedAt > 0L }?.let {
                     val time = java.time.Instant.ofEpochMilli(it.fetchedAt).atZone(SchoolZone).format(DateTimeFormatter.ofPattern("MM-dd HH:mm"))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 4.dp, top = 2.dp)) {
                         Icon(Icons.Default.Refresh, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1053,8 +1290,14 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
     }
 }
 
-@Composable private fun HomeCourseRow(block: CourseBlock, badge: String?, shape: androidx.compose.ui.graphics.Shape, onClick: () -> Unit) {
-    val range = Periods.range(block)
+@Composable private fun HomeCourseRow(
+    block: CourseBlock,
+    badge: String?,
+    shape: androidx.compose.ui.graphics.Shape,
+    periodSchedule: PeriodScheduleConfig = Periods.current,
+    onClick: () -> Unit
+) {
+    val range = Periods.range(block, periodSchedule)
     Surface(
         onClick = onClick,
         shape = shape,
@@ -1294,7 +1537,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
             }
         } else {
             val baseMonday = state.table?.let { LocalDate.parse(it.monday) } ?: mondayOf(schoolToday())
-            val unitCount = state.table?.unitCount ?: 12
+            val unitCount = if (state.isStandalone) state.periodSchedule.periodCount else (state.table?.unitCount ?: state.periodSchedule.periodCount)
             val selfCourseColors = remember(state.table?.courses) {
                 CoursePalette.regularIndices(state.table?.courses.orEmpty())
             }
@@ -1316,6 +1559,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                             units = unitCount,
                             monday = monday,
                             weekend = showWeekend,
+                            periodSchedule = state.periodSchedule,
                             onSelect = onGroupSelect
                         )
                         active.size == 2 -> DualWeekGrid(
@@ -1324,6 +1568,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                             units = unitCount,
                             monday = monday,
                             weekend = showWeekend,
+                            periodSchedule = state.periodSchedule,
                             onSelect = onDualSelect
                         )
                         else -> {
@@ -1341,6 +1586,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                                 units = unitCount,
                                 monday = monday,
                                 weekend = showWeekend,
+                                periodSchedule = state.periodSchedule,
                                 emptyMessage = emptyMessage,
                                 onCourse = { block ->
                                     onCourse(
@@ -1367,6 +1613,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
     units: Int,
     monday: LocalDate,
     weekend: Boolean,
+    periodSchedule: PeriodScheduleConfig = Periods.current,
     emptyMessage: String = "本周没有课程安排",
     onCourse: (CourseBlock) -> Unit
 ) {
@@ -1460,7 +1707,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                         }
                     }
                     repeat(labeledPeriods) { index ->
-                        val startLabel = Periods.gridStartLabel(index + 1)
+                        val startLabel = Periods.gridStartLabel(index + 1, periodSchedule)
                         Column(
                             Modifier.offset(y = row * index).width(gutter).height(row).padding(top = 6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,

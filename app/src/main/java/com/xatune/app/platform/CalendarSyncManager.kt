@@ -118,6 +118,23 @@ object CalendarSyncManager {
 
     suspend fun syncCurrentAccount(context: Context, manual: Boolean = false): CalendarSyncOutcome {
         val app = context.applicationContext as HelperApplication
+        val mode = app.store.appMode()
+        if (mode == AppMode.STANDALONE) {
+            val workspace = (app.standaloneStore.load() ?: StandaloneWorkspace.initial()).normalized()
+            val base = workspace.selectedSemester.toBaseTimetable(workspace.periodSchedule.periodCount)
+            val table = editTimetable(base, app.store.edits(STANDALONE_ACCOUNT_ID, base.semester.id)).table
+            val anchor = runCatching { LocalDate.parse(table.monday) }.getOrNull() ?: schoolToday()
+            return syncIfEnabled(
+                context = context,
+                table = table,
+                exams = emptyList(),
+                examAnchor = anchor,
+                manual = manual,
+                periodSchedule = workspace.periodSchedule,
+                coursesOnly = true
+            )
+        }
+        if (mode == AppMode.UNAUTHENTICATED) return CalendarSyncOutcome.Skipped
         val account = app.store.account()
         if (account.isBlank()) return CalendarSyncOutcome.Skipped
         val semester = app.store.currentSemester(account)
@@ -125,7 +142,7 @@ object CalendarSyncManager {
         val examSnapshot = app.store.academic(account, AcademicKind.EXAMS, semester)
         val exams = examSnapshot?.exams.orEmpty()
         val anchor = table?.monday?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: schoolToday()
-        return syncIfEnabled(context, table, exams, anchor, manual = manual)
+        return syncIfEnabled(context, table, exams, anchor, manual = manual, periodSchedule = PeriodScheduleConfig.xatuDefault, coursesOnly = false)
     }
 
     suspend fun syncIfEnabled(
@@ -133,7 +150,9 @@ object CalendarSyncManager {
         table: Timetable?,
         exams: List<Exam>,
         examAnchor: LocalDate = table?.monday?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: schoolToday(),
-        manual: Boolean = false
+        manual: Boolean = false,
+        periodSchedule: PeriodScheduleConfig = Periods.current,
+        coursesOnly: Boolean = false
     ): CalendarSyncOutcome = withContext(Dispatchers.IO) {
         mutex.withLock {
             val current = refreshState(context)
@@ -151,11 +170,12 @@ object CalendarSyncManager {
             try {
                 val plan = CalendarSyncPlanner.makePlan(
                     table = table,
-                    exams = exams,
-                    layout = current.layout,
+                    exams = if (coursesOnly) emptyList() else exams,
+                    layout = if (coursesOnly) CalendarSyncLayout.COMBINED else current.layout,
                     includeCourses = current.includeCourses,
-                    includeExams = current.includeExams,
-                    examAnchor = examAnchor
+                    includeExams = if (coursesOnly) false else current.includeExams,
+                    examAnchor = examAnchor,
+                    periodSchedule = periodSchedule
                 )
 
                 var totalCreated = 0

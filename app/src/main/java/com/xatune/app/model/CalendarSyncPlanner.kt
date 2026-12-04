@@ -99,9 +99,10 @@ object CalendarSyncPlanner {
         layout: CalendarSyncLayout,
         includeCourses: Boolean,
         includeExams: Boolean,
-        examAnchor: LocalDate = table?.monday?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: schoolToday()
+        examAnchor: LocalDate = table?.monday?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: schoolToday(),
+        periodSchedule: PeriodScheduleConfig = Periods.current
     ): CalendarSyncPlan {
-        val courseEvents = if (includeCourses) planCourses(table) else emptyList()
+        val courseEvents = if (includeCourses) planCourses(table, periodSchedule) else emptyList()
         val examEvents = if (includeExams) {
             planExams(exams = exams, anchor = examAnchor, prefixTitle = layout == CalendarSyncLayout.COMBINED)
         } else {
@@ -144,7 +145,7 @@ object CalendarSyncPlanner {
         }
     }
 
-    fun planCourses(table: Timetable?): List<PlannedCalendarEvent> {
+    fun planCourses(table: Timetable?, periodSchedule: PeriodScheduleConfig = Periods.current): List<PlannedCalendarEvent> {
         if (table == null || table.kind != TableKind.STUDENT) return emptyList()
         val monday = runCatching { LocalDate.parse(table.monday) }.getOrNull() ?: return emptyList()
         val weeks = table.courses.flatMap { it.weeks }.filter { it in 1..60 }.distinct().sorted()
@@ -155,7 +156,7 @@ object CalendarSyncPlanner {
             val blocks = blocksFor(table.courses, week, hideRemoteCourses = true)
             for (block in blocks) {
                 if (block.day !in 1..7) continue
-                val range = Periods.range(block)
+                val range = Periods.range(block, periodSchedule)
                 val startTime = runCatching { LocalTime.parse(range.substringBefore('–')) }.getOrNull() ?: continue
                 val endTime = runCatching { LocalTime.parse(range.substringAfter('–')) }.getOrNull() ?: continue
                 if (!endTime.isAfter(startTime)) continue

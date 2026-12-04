@@ -78,6 +78,7 @@ import com.xatune.app.model.CourseBlock
 import com.xatune.app.model.GroupGridRun
 import com.xatune.app.model.MultiTimetablePlanner
 import com.xatune.app.model.PeerTimetable
+import com.xatune.app.model.PeriodScheduleConfig
 import com.xatune.app.model.Periods
 import com.xatune.app.model.SchoolZone
 import com.xatune.app.model.TableKind
@@ -130,7 +131,7 @@ fun PeerSelectorSheet(
         else {
             val periodCount = maxOf(
                 participants.flatMap { it.blocks }.maxOfOrNull { it.end } ?: 0,
-                unitCount.coerceIn(8, 12)
+                unitCount.coerceIn(PeriodScheduleConfig.MIN_PERIOD_COUNT, PeriodScheduleConfig.MAX_PERIOD_COUNT)
             )
             MultiTimetablePlanner.commonFreeSlots(participants, if (showWeekend) 7 else 5, periodCount).size
         }
@@ -812,6 +813,7 @@ fun CommonFreeSlotsSheet(
     semesterName: String,
     participants: List<TimetableParticipant>,
     slots: List<CommonFreeSlot>,
+    periodSchedule: PeriodScheduleConfig = Periods.current,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -932,7 +934,7 @@ fun CommonFreeSlotsSheet(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(slot.periodText, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                                    val span = Periods.range(slot.startPeriod, slot.endPeriod)
+                                    val span = Periods.range(slot.startPeriod, slot.endPeriod, periodSchedule)
                                     if (span.isNotEmpty()) {
                                         Text(span, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }

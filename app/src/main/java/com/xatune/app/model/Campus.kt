@@ -103,7 +103,13 @@ object ClassNotificationExpiry {
     }
 }
 object ReminderPlanner {
-    fun plan(table: Timetable?, exams: List<Exam>, options: ReminderSettings, now: ZonedDateTime = ZonedDateTime.now(SchoolZone)): List<Reminder> {
+    fun plan(
+        table: Timetable?,
+        exams: List<Exam>,
+        options: ReminderSettings,
+        now: ZonedDateTime = ZonedDateTime.now(SchoolZone),
+        periodSchedule: PeriodScheduleConfig = Periods.current
+    ): List<Reminder> {
         val result = mutableListOf<Reminder>()
         val limit = now.plusDays(7).toInstant().toEpochMilli()
         fun add(id: String, time: ZonedDateTime, title: String, body: String, page: String, expiresAt: Long? = null) {
@@ -116,7 +122,7 @@ object ReminderPlanner {
                 val day = now.toLocalDate().plusDays(offset.toLong())
                 val week = Math.floorDiv(ChronoUnit.DAYS.between(monday, day), 7).toInt() + 1
                 if (week in 1..30) blocksFor(table.courses, week, hideRemoteCourses = true).filter { it.day == day.dayOfWeek.value }.forEach { block ->
-                    val range = Periods.range(block)
+                    val range = Periods.range(block, periodSchedule)
                     val start = runCatching { LocalTime.parse(range.substringBefore('–')) }.getOrNull() ?: return@forEach
                     val end = runCatching { LocalTime.parse(range.substringAfter('–')) }.getOrNull() ?: return@forEach
                     val endsAt = day.atTime(end).atZone(SchoolZone).toInstant().toEpochMilli()

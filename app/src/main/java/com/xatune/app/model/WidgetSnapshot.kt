@@ -14,7 +14,8 @@ data class WidgetCourseSnapshot(
     val account: String,
     val source: String,
     val days: List<WidgetDay>,
-    val colorIndices: Map<String, Int>? = emptyMap()
+    val colorIndices: Map<String, Int>? = emptyMap(),
+    val periodSchedule: PeriodScheduleConfig? = null
 ) {
     // Gson bypasses Kotlin default parameters when reading pre-redesign snapshots.
     @Suppress("USELESS_ELVIS")
@@ -29,20 +30,29 @@ data class WidgetCourseSnapshot(
     }
 }
 
-fun widgetSource(table: Timetable?, hideRemoteCourses: Boolean = true): String =
-    table?.let { "${it.account}|${it.semester.id}|${it.fetchedAt}|${it.monday}|${it.courses.hashCode()}|hideRemote=$hideRemoteCourses" }.orEmpty()
+fun widgetSource(
+    table: Timetable?,
+    hideRemoteCourses: Boolean = true,
+    periodSchedule: PeriodScheduleConfig = Periods.current
+): String =
+    table?.let {
+        val slotsKey = periodSchedule.slots.joinToString(",") { "${it.period}:${it.start}-${it.end}" }
+        "${it.account}|${it.semester.id}|${it.fetchedAt}|${it.monday}|${it.courses.hashCode()}|hideRemote=$hideRemoteCourses|jiaoSan=${periodSchedule.allowsJiaoSanEarly}|$slotsKey"
+    }.orEmpty()
 
 fun widgetSnapshot(
     account: String,
     table: Timetable?,
     today: LocalDate,
-    hideRemoteCourses: Boolean = true
+    hideRemoteCourses: Boolean = true,
+    periodSchedule: PeriodScheduleConfig = Periods.current
 ): WidgetCourseSnapshot {
+    val normalizedSchedule = periodSchedule.normalized()
     if (account.isBlank() || table == null || table.account != account || table.kind != TableKind.STUDENT) {
-        return WidgetCourseSnapshot(account, widgetSource(table, hideRemoteCourses), emptyList())
+        return WidgetCourseSnapshot(account, widgetSource(table, hideRemoteCourses, normalizedSchedule), emptyList(), periodSchedule = normalizedSchedule)
     }
     val monday = runCatching { LocalDate.parse(table.monday) }.getOrNull()
-        ?: return WidgetCourseSnapshot(account, widgetSource(table, hideRemoteCourses), emptyList())
+        ?: return WidgetCourseSnapshot(account, widgetSource(table, hideRemoteCourses, normalizedSchedule), emptyList(), periodSchedule = normalizedSchedule)
     val paletteIndices = table.courses.filter { !it.isRemote && !it.isPlaceholder }
         .map { it.key }.distinct().sorted()
         .mapIndexed { index, key -> key to index % 12 }.toMap()
@@ -50,7 +60,7 @@ fun widgetSnapshot(
         val day = today.plusDays(offset)
         WidgetDay(day.toString(), weekOf(monday, day), coursesOn(table, day, hideRemoteCourses))
     }
-    return WidgetCourseSnapshot(account, widgetSource(table, hideRemoteCourses), days, paletteIndices)
+    return WidgetCourseSnapshot(account, widgetSource(table, hideRemoteCourses, normalizedSchedule), days, paletteIndices, normalizedSchedule)
 }
 
 fun weekdayLabel(dayOfWeek: DayOfWeek): String = when (dayOfWeek) {
@@ -174,9 +184,10 @@ fun formatCourseWidget(snapshot: WidgetCourseSnapshot, now: ZonedDateTime, autoT
             emptySubtitle = "点击打开课程表"
         )
     }
+    val schedule = (snapshot.periodSchedule ?: PeriodScheduleConfig.xatuDefault).normalized()
     val nowTime = now.toLocalTime()
     val todayRemaining = todayDay.courses.filter { block ->
-        val end = runCatching { LocalTime.parse(Periods.range(block).substringAfter('–')) }.getOrNull()
+        val end = runCatching { LocalTime.parse(Periods.range(block, schedule).substringAfter('–')) }.getOrNull()
         end == null || end > nowTime
     }
     val showingTomorrow = autoTomorrow && todayRemaining.isEmpty()
@@ -191,7 +202,7 @@ fun formatCourseWidget(snapshot: WidgetCourseSnapshot, now: ZonedDateTime, autoT
         weekdayLabel(todayDate.dayOfWeek)
     }
     fun toItem(block: CourseBlock, checkOngoing: Boolean): WidgetCourseItem {
-        val range = Periods.range(block)
+        val range = Periods.range(block, schedule)
         val start = range.substringBefore('–')
         val end = range.substringAfter('–', start)
         val startTime = runCatching { LocalTime.parse(start) }.getOrNull()
@@ -482,9 +493,10 @@ fun formatExamWidgetCard(snapshot: WidgetExamSnapshot?, now: ZonedDateTime): Wid
 }
 
 fun nextWidgetRefresh(snapshot: WidgetCourseSnapshot, now: ZonedDateTime, examSnapshot: WidgetExamSnapshot? = null): Long {
+    val schedule = (snapshot.periodSchedule ?: PeriodScheduleConfig.xatuDefault).normalized()
     val midnight = now.toLocalDate().plusDays(1).atStartOfDay(now.zone)
     val times = snapshot.day(now.toLocalDate())?.courses.orEmpty().flatMap { block ->
-        val range = Periods.range(block).split('–')
+        val range = Periods.range(block, schedule).split('–')
         range.mapNotNull { runCatching { now.toLocalDate().atTime(LocalTime.parse(it)).atZone(now.zone) }.getOrNull() }
     }
     val nowMillis = now.toInstant().toEpochMilli()

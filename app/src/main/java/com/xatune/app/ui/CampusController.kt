@@ -23,6 +23,19 @@ class CampusController(private val repository: CampusRepository, private val sco
     fun resumeAutomaticUpdates() { automaticForeground = true }
     fun pauseAutomaticUpdates() { automaticForeground = false; if (automaticCalendar) job?.cancel() }
     suspend fun load() {
+        val mode = repository.store.appMode()
+        if (mode == AppMode.STANDALONE) {
+            if (state.value.account != STANDALONE_ACCOUNT_ID) job?.cancel()
+            val reminders = repository.reminders(STANDALONE_ACCOUNT_ID)
+            val promptedClasses = repository.store.extra("promptedClasses:$STANDALONE_ACCOUNT_ID", Boolean::class.javaObjectType) ?: false
+            mutable.value = CampusState(
+                account = STANDALONE_ACCOUNT_ID,
+                reminders = reminders,
+                promptedClasses = promptedClasses,
+                promptedExams = true
+            )
+            return
+        }
         val account = repository.store.account()
         if (account != state.value.account) job?.cancel()
         else if (state.value.busy) return

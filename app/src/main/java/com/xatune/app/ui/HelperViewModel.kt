@@ -21,8 +21,15 @@ data class UiState(
     val week: Int = 1, val busy: Boolean = false, val error: String? = null,
     val webAccount: String = "", val needsLogin: Boolean = false, val showWebLogin: Boolean = false, val demo: Boolean = false,
     val peerTimetables: List<PeerTimetable> = emptyList(),
-    val selectedParticipantIds: List<String> = listOf(TimetableMemberID.SELF_ID)
-)
+    val selectedParticipantIds: List<String> = listOf(TimetableMemberID.SELF_ID),
+    val appMode: AppMode = AppMode.UNAUTHENTICATED,
+    val periodSchedule: PeriodScheduleConfig = PeriodScheduleConfig.xatuDefault,
+    val standaloneSchoolName: String? = null,
+    val standaloneSemesters: List<StandaloneSemester> = emptyList(),
+    val lastImportedSchoolId: String? = null
+) {
+    val isStandalone: Boolean get() = appMode == AppMode.STANDALONE
+}
 
 typealias UpdateUi = AppUpdateState
 
@@ -32,6 +39,7 @@ class HelperViewModel(
     private val updates: AppUpdateRepository? = null,
     private val peerStore: PeerTimetableStorage = InMemoryPeerTimetableStore(),
     private val updateSchedule: suspend () -> Unit = {},
+    private val standaloneStore: StandaloneTimetableStorage = InMemoryStandaloneTimetableStore(),
     private val syncSystems: suspend () -> Unit = {}
 ) : ViewModel() {
     val updateState = updates?.state ?: MutableStateFlow(UpdateUi()).asStateFlow()
@@ -63,7 +71,17 @@ class HelperViewModel(
     fun browserClosed() { viewModelScope.launch { repository.saveBrowserCookies(); campus?.load(); runCatching { syncSystems() } } }
     fun openDestination(page: String?) { if (page != null) destination.value = page }
     fun consumeDestination() { destination.value = null }
-    fun resume() { automaticForeground = true; campus?.resumeAutomaticUpdates(); if (state.value.starting) return; viewModelScope.launch { campus?.load(); runCatching { syncSystems() }; startAutomaticUpdates() } }
+    fun resume() {
+        automaticForeground = true
+        if (state.value.isStandalone) {
+            if (state.value.starting) return
+            viewModelScope.launch { campus?.load(); runCatching { syncSystems() } }
+            return
+        }
+        campus?.resumeAutomaticUpdates()
+        if (state.value.starting) return
+        viewModelScope.launch { campus?.load(); runCatching { syncSystems() }; startAutomaticUpdates() }
+    }
     fun pauseAutomaticUpdates() { automaticForeground = false; campus?.pauseAutomaticUpdates(); automaticJob?.cancel(); planSyncJob?.cancel(); automaticAcademicKeys.toList().forEach { academicJobs[it]?.cancel() } }
     private var automaticForeground = true
     private var automaticJob: Job? = null
@@ -82,7 +100,7 @@ class HelperViewModel(
     private suspend fun informationStale(kind: InformationKind, at: Long?) = InformationRefreshPolicy.stale(kind, if (kind == InformationKind.PLAN && state.value.academic[academicKey(AcademicKind.PLAN, "all")]?.data?.plan?.sections?.isEmpty() == true) null else at, state.value.reducedInformationUpdates, refreshTerms())
     private fun startAutomaticUpdates() {
         val s = state.value
-        if (!automaticForeground || campusRepository == null || s.account.isBlank() || s.demo || automaticJob?.isActive == true) return
+        if (!automaticForeground || campusRepository == null || s.isStandalone || s.account.isBlank() || s.demo || automaticJob?.isActive == true) return
         automaticJob = viewModelScope.launch {
             automaticFlow = true; planAttemptedInFlow = false
             try {
@@ -129,7 +147,7 @@ class HelperViewModel(
     }
     private suspend fun syncPendingPlan() {
         val s = state.value
-        if (!automaticForeground || s.demo || s.reducedInformationUpdates || planAttemptedInFlow || repository.store.extra("academic.pendingPlan:${s.account}", Boolean::class.javaObjectType) != true) return
+        if (!automaticForeground || s.isStandalone || s.demo || s.reducedInformationUpdates || planAttemptedInFlow || repository.store.extra("academic.pendingPlan:${s.account}", Boolean::class.javaObjectType) != true) return
         planAttemptedInFlow = true
         InformationRefreshGate.waitForSlot()
         if (!automaticForeground || state.value.account != s.account || state.value.reducedInformationUpdates) return
@@ -155,9 +173,46 @@ class HelperViewModel(
     init {
         request = viewModelScope.launch {
             try {
+                val savedMode = repository.store.appMode()
+                val showWeekend = repository.store.extra("showWeekend", Boolean::class.javaObjectType) ?: true
+                val hideRemoteCourses = repository.store.extra("hideRemoteCourses", Boolean::class.javaObjectType) ?: true
+                val showDiagnostics = repository.store.extra("showDiagnostics", Boolean::class.javaObjectType) ?: false
+                val reducedUpdates = repository.store.extra("reduceAcademicRefreshFrequency", Boolean::class.javaObjectType) ?: false
+                val lastSchoolId = repository.store.extra("universal.lastImportedSchoolId", String::class.java)
+
+                if (savedMode == AppMode.STANDALONE) {
+                    val workspace = loadOrCreateStandaloneWorkspace()
+                    publishStandaloneWorkspace(
+                        workspace = workspace,
+                        showWeekend = showWeekend,
+                        hideRemoteCourses = hideRemoteCourses,
+                        showDiagnostics = showDiagnostics,
+                        reducedInformationUpdates = reducedUpdates,
+                        lastImportedSchoolId = lastSchoolId
+                    )
+                    campus?.load()
+                    runCatching { syncSystems() }
+                    return@launch
+                }
+
+                Periods.current = PeriodScheduleConfig.xatuDefault
                 repository.initialize()
                 // Production updates must not reopen a sample account saved by an older debug build.
                 if (!BuildConfig.DEMO_ENABLED && repository.store.account() == "__demo__") repository.logout()
+                if (savedMode == AppMode.UNAUTHENTICATED) {
+                    mutable.value = UiState(
+                        starting = false,
+                        appMode = AppMode.UNAUTHENTICATED,
+                        periodSchedule = PeriodScheduleConfig.xatuDefault,
+                        showWeekend = showWeekend,
+                        hideRemoteCourses = hideRemoteCourses,
+                        showDiagnostics = showDiagnostics,
+                        reducedInformationUpdates = reducedUpdates,
+                        lastImportedSchoolId = lastSchoolId
+                    )
+                    return@launch
+                }
+
                 val account = repository.store.account()
                 val (semester, kind) = repository.store.selection()
                 val base = repository.store.baseTable(account, semester, kind)
@@ -165,16 +220,34 @@ class HelperViewModel(
                 val edited = base?.let { editTimetable(it, edits) }
                 val table = edited?.table
                 val demo = account == "__demo__" && BuildConfig.DEMO_ENABLED
+                val resolvedMode = if (account.isNotBlank() && (table != null || semester.isNotBlank())) AppMode.CAMPUS else AppMode.UNAUTHENTICATED
+                if (resolvedMode == AppMode.CAMPUS && savedMode == null) {
+                    repository.store.setAppMode(AppMode.CAMPUS)
+                }
                 val peers = if (demo || account.isBlank() || semester.isBlank()) emptyList() else withContext(Dispatchers.IO) { peerStore.peers(account, semester) }
-                mutable.value = UiState(starting = false, account = account, table = table, baseTable = base, edits = edits, pendingEdits = edited?.pending.orEmpty(), semesters = repository.store.semesters(), selectedSemester = semester, kind = kind,
-                    week = table?.let { weekOf(LocalDate.parse(it.monday), schoolToday()) } ?: 1, demo = demo,
+                mutable.value = UiState(
+                    starting = false,
+                    account = account,
+                    table = table,
+                    baseTable = base,
+                    edits = edits,
+                    pendingEdits = edited?.pending.orEmpty(),
+                    semesters = repository.store.semesters(),
+                    selectedSemester = semester,
+                    kind = kind,
+                    week = table?.let { weekOf(LocalDate.parse(it.monday), schoolToday()) } ?: 1,
+                    demo = demo,
                     currentSemester = repository.store.currentSemester(account),
-                    reducedInformationUpdates = repository.store.extra("reduceAcademicRefreshFrequency", Boolean::class.javaObjectType) ?: false,
-                    showWeekend = repository.store.extra("showWeekend", Boolean::class.javaObjectType) ?: true,
-                    hideRemoteCourses = repository.store.extra("hideRemoteCourses", Boolean::class.javaObjectType) ?: true,
-                    showDiagnostics = repository.store.extra("showDiagnostics", Boolean::class.javaObjectType) ?: false,
+                    reducedInformationUpdates = reducedUpdates,
+                    showWeekend = showWeekend,
+                    hideRemoteCourses = hideRemoteCourses,
+                    showDiagnostics = showDiagnostics,
                     peerTimetables = peers,
-                    selectedParticipantIds = listOf(TimetableMemberID.SELF_ID))
+                    selectedParticipantIds = listOf(TimetableMemberID.SELF_ID),
+                    appMode = resolvedMode,
+                    periodSchedule = PeriodScheduleConfig.xatuDefault,
+                    lastImportedSchoolId = lastSchoolId
+                )
                 warmCurrentTable()
                 warmExams()
                 warmPlan()
@@ -231,8 +304,219 @@ class HelperViewModel(
     }
     fun closeWeb() { mutable.update { it.copy(showWebLogin = false) } }
     fun webError(message: String) { mutable.update { it.copy(error = message) } }
+    private suspend fun loadOrCreateStandaloneWorkspace(): StandaloneWorkspace = withContext(Dispatchers.IO) {
+        val loaded = standaloneStore.load()
+        val normalized = (loaded ?: StandaloneWorkspace.initial()).normalized()
+        if (loaded == null || loaded != normalized) {
+            standaloneStore.save(normalized)
+        }
+        normalized
+    }
+
+    private suspend fun publishStandaloneWorkspace(
+        workspace: StandaloneWorkspace,
+        showWeekend: Boolean = state.value.showWeekend,
+        hideRemoteCourses: Boolean = state.value.hideRemoteCourses,
+        showDiagnostics: Boolean = state.value.showDiagnostics,
+        reducedInformationUpdates: Boolean = state.value.reducedInformationUpdates,
+        lastImportedSchoolId: String? = state.value.lastImportedSchoolId,
+        preserveWeek: Int? = null
+    ) {
+        val normalized = workspace.normalized()
+        Periods.current = normalized.periodSchedule
+        val current = normalized.selectedSemester
+        val base = current.toBaseTimetable(normalized.periodSchedule.periodCount)
+        val edits = repository.store.edits(STANDALONE_ACCOUNT_ID, base.semester.id)
+        val edited = editTimetable(base, edits)
+        val table = edited.table
+        val peers = withContext(Dispatchers.IO) { peerStore.peers(STANDALONE_ACCOUNT_ID, base.semester.id) }
+        val resolvedWeek = preserveWeek?.coerceIn(1, 30)
+            ?: weekOf(LocalDate.parse(table.monday), schoolToday())
+        mutable.update { prev ->
+            val sameSemester = prev.isStandalone && prev.selectedSemester == base.semester.id
+            val nextSelected = normalizeParticipants(
+                peers,
+                if (sameSemester) prev.selectedParticipantIds else listOf(TimetableMemberID.SELF_ID)
+            )
+            prev.copy(
+                starting = false,
+                appMode = AppMode.STANDALONE,
+                account = STANDALONE_ACCOUNT_ID,
+                webAccount = "",
+                demo = false,
+                needsLogin = false,
+                showWebLogin = false,
+                error = null,
+                notice = null,
+                academic = emptyMap(),
+                currentTable = table,
+                table = table,
+                baseTable = base,
+                edits = edits,
+                pendingEdits = edited.pending,
+                semesters = normalized.semesters.map { it.asSemester() },
+                selectedSemester = base.semester.id,
+                currentSemester = base.semester.id,
+                kind = TableKind.STUDENT,
+                week = resolvedWeek,
+                peerTimetables = peers,
+                selectedParticipantIds = nextSelected,
+                periodSchedule = normalized.periodSchedule,
+                standaloneSchoolName = normalized.schoolName,
+                standaloneSemesters = normalized.semesters,
+                showWeekend = showWeekend,
+                hideRemoteCourses = hideRemoteCourses,
+                showDiagnostics = showDiagnostics,
+                reducedInformationUpdates = reducedInformationUpdates,
+                lastImportedSchoolId = lastImportedSchoolId
+            )
+        }
+    }
+
+    fun enterStandaloneMode() {
+        if (state.value.busy) return
+        resetSessionWork()
+        action {
+            repository.store.setAppMode(AppMode.STANDALONE)
+            val workspace = loadOrCreateStandaloneWorkspace()
+            val lastSchoolId = state.value.lastImportedSchoolId
+                ?: repository.store.extra("universal.lastImportedSchoolId", String::class.java)
+            publishStandaloneWorkspace(workspace = workspace, lastImportedSchoolId = lastSchoolId)
+            campus?.load()
+            runCatching { syncSystems() }
+        }
+    }
+
+    fun leaveStandaloneMode() {
+        resetSessionWork()
+        Periods.current = PeriodScheduleConfig.xatuDefault
+        val showWeekend = state.value.showWeekend
+        val hideRemoteCourses = state.value.hideRemoteCourses
+        val showDiagnostics = state.value.showDiagnostics
+        val reducedUpdates = state.value.reducedInformationUpdates
+        val lastSchoolId = state.value.lastImportedSchoolId
+        mutable.value = UiState(
+            starting = false,
+            appMode = AppMode.UNAUTHENTICATED,
+            account = "",
+            webAccount = "",
+            periodSchedule = PeriodScheduleConfig.xatuDefault,
+            showWeekend = showWeekend,
+            hideRemoteCourses = hideRemoteCourses,
+            showDiagnostics = showDiagnostics,
+            reducedInformationUpdates = reducedUpdates,
+            lastImportedSchoolId = lastSchoolId
+        )
+        viewModelScope.launch {
+            repository.store.setAppMode(AppMode.UNAUTHENTICATED)
+            campus?.load()
+            runCatching { syncSystems() }
+        }
+    }
+
+    fun selectStandaloneSemester(semesterId: String) {
+        if (!state.value.isStandalone || state.value.busy) return
+        action {
+            val current = loadOrCreateStandaloneWorkspace()
+            val next = current.withSelectedSemester(semesterId).normalized()
+            withContext(Dispatchers.IO) { standaloneStore.save(next) }
+            publishStandaloneWorkspace(next)
+            runCatching { syncSystems() }
+        }
+    }
+
+    fun addStandaloneSemester(name: String, weekOneMonday: LocalDate) {
+        if (!state.value.isStandalone || state.value.busy) return
+        action {
+            val current = loadOrCreateStandaloneWorkspace()
+            val (next, _) = current.withAddedSemester(name, weekOneMonday)
+            val normalized = next.normalized()
+            withContext(Dispatchers.IO) { standaloneStore.save(normalized) }
+            publishStandaloneWorkspace(normalized)
+            runCatching { syncSystems() }
+        }
+    }
+
+    fun updateStandaloneSemester(id: String, name: String, weekOneMonday: LocalDate) {
+        if (!state.value.isStandalone || state.value.busy) return
+        action {
+            val current = loadOrCreateStandaloneWorkspace()
+            val next = current.withUpdatedSemester(id, name, weekOneMonday).normalized()
+            withContext(Dispatchers.IO) { standaloneStore.save(next) }
+            publishStandaloneWorkspace(next)
+            runCatching { syncSystems() }
+        }
+    }
+
+    fun deleteStandaloneSemester(id: String) {
+        if (!state.value.isStandalone || state.value.busy) return
+        action {
+            val current = loadOrCreateStandaloneWorkspace()
+            val next = current.withDeletedSemester(id)?.normalized() ?: return@action
+            withContext(Dispatchers.IO) { standaloneStore.save(next) }
+            publishStandaloneWorkspace(next)
+            runCatching { syncSystems() }
+        }
+    }
+
+    fun updateStandalonePeriodSchedule(config: PeriodScheduleConfig) {
+        if (!state.value.isStandalone || state.value.busy) return
+        action {
+            val current = loadOrCreateStandaloneWorkspace()
+            val next = current.withPeriodSchedule(config).normalized()
+            withContext(Dispatchers.IO) { standaloneStore.save(next) }
+            publishStandaloneWorkspace(next, preserveWeek = state.value.week)
+            runCatching { syncSystems() }
+        }
+    }
+
+    fun saveLastImportedSchoolId(schoolId: String) {
+        val clean = schoolId.trim().ifEmpty { return }
+        mutable.update { it.copy(lastImportedSchoolId = clean) }
+        viewModelScope.launch { repository.store.extra("universal.lastImportedSchoolId", clean) }
+    }
+
+    fun applyStandaloneImport(
+        schoolName: String?,
+        semesterName: String,
+        mode: StandaloneImportMode,
+        weekOneMonday: LocalDate,
+        courses: List<Course>,
+        periodSchedule: PeriodScheduleConfig?,
+        schoolId: String? = null
+    ) {
+        if (!state.value.isStandalone) return
+        action {
+            val cleanSchoolId = schoolId?.trim()?.ifEmpty { null }
+            if (cleanSchoolId != null) {
+                repository.store.extra("universal.lastImportedSchoolId", cleanSchoolId)
+            }
+            val current = loadOrCreateStandaloneWorkspace()
+            val (imported, targetSemesterId) = current.withImport(
+                schoolName = schoolName,
+                semesterName = semesterName,
+                mode = mode,
+                weekOneMonday = weekOneMonday,
+                courses = courses,
+                periodSchedule = periodSchedule
+            )
+            if (mode == StandaloneImportMode.OVERWRITE_CURRENT) {
+                repository.store.edits(STANDALONE_ACCOUNT_ID, targetSemesterId, emptyList())
+            }
+            val normalized = imported.normalized()
+            withContext(Dispatchers.IO) { standaloneStore.save(normalized) }
+            publishStandaloneWorkspace(
+                workspace = normalized,
+                lastImportedSchoolId = cleanSchoolId ?: state.value.lastImportedSchoolId
+            )
+            runCatching { syncSystems() }
+        }
+    }
+
     private suspend fun accept(incoming: Timetable) {
         currentCoroutineContext().ensureActive()
+        repository.store.setAppMode(AppMode.CAMPUS)
+        Periods.current = PeriodScheduleConfig.xatuDefault
         val base = repository.store.baseTable(incoming.account, incoming.semester.id, incoming.kind) ?: incoming
         val edits = if (base.kind == TableKind.STUDENT) repository.store.edits(base.account, base.semester.id) else emptyList()
         val edited = editTimetable(base, edits)
@@ -267,7 +551,11 @@ class HelperViewModel(
                 demo = isDemo,
                 week = weekOf(LocalDate.parse(table.monday), schoolToday()),
                 peerTimetables = nextPeers,
-                selectedParticipantIds = nextSelected
+                selectedParticipantIds = nextSelected,
+                appMode = AppMode.CAMPUS,
+                periodSchedule = PeriodScheduleConfig.xatuDefault,
+                standaloneSchoolName = null,
+                standaloneSemesters = emptyList()
             )
         }
         warmCurrentTable()
@@ -278,6 +566,10 @@ class HelperViewModel(
         startAutomaticUpdates()
     }
     fun select(semester: String, kind: TableKind) {
+        if (state.value.isStandalone) {
+            selectStandaloneSemester(semester)
+            return
+        }
         if (state.value.busy || (semester == state.value.selectedSemester && kind == state.value.kind)) return
         action {
             val cached = repository.store.table(state.value.account, semester, kind)
@@ -300,6 +592,17 @@ class HelperViewModel(
         if (state.value.busy) return
         if (semester == state.value.selectedSemester) {
             selectPeerInCurrentSemester(peerId, includeSelf = true)
+            return
+        }
+        if (state.value.isStandalone) {
+            action {
+                val current = loadOrCreateStandaloneWorkspace()
+                val next = current.withSelectedSemester(semester).normalized()
+                withContext(Dispatchers.IO) { standaloneStore.save(next) }
+                publishStandaloneWorkspace(next)
+                selectPeerInCurrentSemester(peerId, includeSelf = true)
+                runCatching { syncSystems() }
+            }
             return
         }
         action {
@@ -517,7 +820,7 @@ class HelperViewModel(
         return s.table?.courses.orEmpty()
     }
     fun refresh() {
-        if (state.value.demo) return
+        if (state.value.demo || state.value.isStandalone) return
         action { val s = state.value; accept(repository.refresh(s.account, s.selectedSemester, s.kind)) }
     }
     fun showWeekend(value: Boolean) {
@@ -530,7 +833,7 @@ class HelperViewModel(
             repository.store.extra("hideRemoteCourses", value)
             runCatching { syncSystems() }
             val current = state.value
-            val needsBackfill = !value && !current.demo && current.account.isNotBlank() &&
+            val needsBackfill = !value && !current.isStandalone && !current.demo && current.account.isNotBlank() &&
                 current.selectedSemester.isNotBlank() && current.baseTable?.includesHiddenCourses != true
             if (needsBackfill) refresh()
         }
@@ -556,12 +859,32 @@ class HelperViewModel(
     fun calibrate(date: String) { action {
         val start = parseMonday(date) ?: throw IllegalArgumentException("请填写第一周周一的日期")
         val s = state.value
+        if (s.isStandalone) {
+            val current = loadOrCreateStandaloneWorkspace()
+            val next = current.withWeekOneMonday(s.selectedSemester, start).normalized()
+            withContext(Dispatchers.IO) { standaloneStore.save(next) }
+            publishStandaloneWorkspace(next)
+            runCatching { syncSystems() }
+            return@action
+        }
         repository.setMonday(s.account, s.selectedSemester, start)
         s.table?.let { accept(repository.calibrate(it, start)) } ?: accept(repository.refresh(s.account, s.selectedSemester, s.kind))
     } }
     fun saveEdits(scope: Timetable, edits: List<TimetableEdit>) { action {
         val s = state.value
         require(s.account == scope.account && s.selectedSemester == scope.semester.id && s.kind == TableKind.STUDENT) { "当前课表已切换，请重新编辑。" }
+        if (s.isStandalone) {
+            val current = loadOrCreateStandaloneWorkspace()
+            val targetBase = current.semesters.firstOrNull { it.id == s.selectedSemester }
+                ?.toBaseTimetable(current.periodSchedule.periodCount)
+                ?: error("当前课表无法修改。")
+            require(targetBase == scope) { "课表已变化，请关闭后重新编辑。" }
+            editTimetable(targetBase, edits)
+            repository.store.edits(STANDALONE_ACCOUNT_ID, s.selectedSemester, edits)
+            publishStandaloneWorkspace(current, preserveWeek = s.week)
+            runCatching { syncSystems() }
+            return@action
+        }
         val base = repository.store.baseTable(s.account, s.selectedSemester, s.kind) ?: error("当前课表无法修改。")
         require(base == scope) { "课表已变化，请关闭后重新编辑。" }
         editTimetable(base, edits)
@@ -571,7 +894,8 @@ class HelperViewModel(
     } }
     fun logout() {
         resetSessionWork()
-        mutable.value = UiState(starting = false)
+        Periods.current = PeriodScheduleConfig.xatuDefault
+        mutable.value = UiState(starting = false, appMode = AppMode.UNAUTHENTICATED, periodSchedule = PeriodScheduleConfig.xatuDefault)
         action {
             repository.logout { campus?.load(); runCatching { syncSystems() } }
         }
@@ -579,12 +903,14 @@ class HelperViewModel(
     fun dismissNotice() { mutable.update { it.copy(notice = null) } }
     private suspend fun warmCurrentTable() {
         val s = state.value
+        if (s.isStandalone) return
         val current = repository.store.table(s.account, s.currentSemester, TableKind.STUDENT)
         currentCoroutineContext().ensureActive()
         mutable.update { if (it.account == s.account && it.currentSemester == s.currentSemester) it.copy(currentTable = current) else it }
     }
     private suspend fun warmExams() {
         val s = state.value
+        if (s.isStandalone) return
         repository.store.academic(s.account, AcademicKind.EXAMS, s.currentSemester)?.let { snapshot ->
             currentCoroutineContext().ensureActive()
             mutable.update { if (it.account == s.account && it.currentSemester == s.currentSemester) it.copy(academic = it.academic + (academicKey(AcademicKind.EXAMS, s.currentSemester) to AcademicUi(snapshot))) else it }
@@ -592,7 +918,7 @@ class HelperViewModel(
     }
     private suspend fun warmPlan() {
         val s = state.value
-        if (s.account.isBlank()) return
+        if (s.isStandalone || s.account.isBlank()) return
         val snapshot = if (s.demo) demoAcademic(AcademicKind.PLAN) else repository.store.academic(s.account, AcademicKind.PLAN, "all")
         snapshot?.let { data ->
             currentCoroutineContext().ensureActive()
@@ -600,6 +926,7 @@ class HelperViewModel(
         }
     }
     fun loadAcademic(kind: AcademicKind, scope: String, force: Boolean = false, forceCatalog: Boolean = force) {
+        if (state.value.isStandalone) return
         val account = state.value.account
         val version = uiEpoch
         val key = academicKey(kind, scope)

@@ -17,6 +17,7 @@ class HelperApplication : Application() {
     val statistics by lazy { DailyStatistics(this) }
     val updates by lazy { AppUpdateRepository(UpdatePreferences(this)) }
     val peerStore by lazy { PeerTimetableStore(this) }
+    val standaloneStore by lazy { StandaloneTimetableStore(this) }
     override fun onCreate() {
         super.onCreate()
         if (android.os.Build.VERSION.SDK_INT >= 28 && getProcessName().endsWith(":manual_web")) {

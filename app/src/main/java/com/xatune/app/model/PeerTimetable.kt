@@ -90,7 +90,7 @@ data class PeerTimetable(
         val cleanTeacher = teacher.trim()
         val cleanRoom = room.trim()
         val validWeeks = weeks.filter { it in 1..30 }.distinct().sorted()
-        if (cleanName.isEmpty() || day !in 1..7 || startPeriod !in 1..12 || endPeriod !in startPeriod..12 || validWeeks.isEmpty()) {
+        if (cleanName.isEmpty() || day !in 1..7 || startPeriod !in 1..PeriodScheduleConfig.MAX_PERIOD_COUNT || endPeriod !in startPeriod..PeriodScheduleConfig.MAX_PERIOD_COUNT || validWeeks.isEmpty()) {
             return this
         }
         val existingKey = courses.firstOrNull { it.name == cleanName }?.key

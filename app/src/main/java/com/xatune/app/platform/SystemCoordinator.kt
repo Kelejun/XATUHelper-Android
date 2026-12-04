@@ -50,17 +50,38 @@ object SystemCoordinator {
     suspend fun synchronize(context: Context) = withContext(Dispatchers.IO) { mutex.withLock {
         val app = context.applicationContext as HelperApplication
         val store = app.store
-        val account = store.account()
-        val semester = if (account.isNotBlank()) store.currentSemester(account) else ""
-        val table = if (account.isNotBlank()) store.table(account, semester, TableKind.STUDENT) else null
-        val examSnapshot = if (account.isNotBlank()) store.academic(account, AcademicKind.EXAMS, semester) else null
-        val exams = examSnapshot?.exams.orEmpty()
+        val appMode = store.appMode()
+        val isStandalone = appMode == AppMode.STANDALONE
+        val workspace = if (isStandalone) (app.standaloneStore.load() ?: StandaloneWorkspace.initial()).normalized() else null
+        val periodSchedule = workspace?.periodSchedule ?: PeriodScheduleConfig.xatuDefault
+        Periods.current = periodSchedule
+        val account = when {
+            isStandalone -> STANDALONE_ACCOUNT_ID
+            appMode == AppMode.UNAUTHENTICATED -> ""
+            else -> store.account()
+        }
+        val semester = when {
+            isStandalone && workspace != null -> workspace.selectedSemester.id
+            account.isNotBlank() -> store.currentSemester(account)
+            else -> ""
+        }
+        val table = when {
+            isStandalone && workspace != null -> {
+                val base = workspace.selectedSemester.toBaseTimetable(periodSchedule.periodCount)
+                editTimetable(base, store.edits(STANDALONE_ACCOUNT_ID, base.semester.id)).table
+            }
+            account.isNotBlank() -> store.table(account, semester, TableKind.STUDENT)
+            else -> null
+        }
+        val examSnapshot = if (!isStandalone && account.isNotBlank()) store.academic(account, AcademicKind.EXAMS, semester) else null
+        val exams = if (isStandalone) emptyList() else examSnapshot?.exams.orEmpty()
         try {
             val prefs = context.getSharedPreferences("system_schedule", Context.MODE_PRIVATE)
             val manager = context.getSystemService(AlarmManager::class.java)
             prefs.getStringSet("ids", emptySet()).orEmpty().forEach { manager.cancel(alarmIntent(context, it)) }
-            val settings = if (account.isNotBlank()) app.campusRepository.reminders(account) else ReminderSettings()
-            val planned = if (account.isNotBlank() && notificationsAllowed(context)) ReminderPlanner.plan(table, exams, settings) else emptyList()
+            val rawSettings = if (account.isNotBlank()) app.campusRepository.reminders(account) else ReminderSettings()
+            val settings = if (isStandalone) rawSettings.copy(exams = false) else rawSettings
+            val planned = if (account.isNotBlank() && notificationsAllowed(context)) ReminderPlanner.plan(table, exams, settings, periodSchedule = periodSchedule) else emptyList()
             // Ledger is committed before arming alarms so immediate receivers can validate their identity.
             prefs.edit().putStringSet("ids", planned.map { it.id }.toSet()).putInt("count", planned.size).commit()
             planned.forEach { reminder ->
@@ -76,11 +97,26 @@ object SystemCoordinator {
         } catch (e: Throwable) {
             android.util.Log.w("SystemCoordinator", "Failed to synchronize reminders", e)
         }
-        CampusWidgets.publish(context, account, table, semesterId = semester, exams = examSnapshot)
+        CampusWidgets.publish(
+            context = context,
+            account = account,
+            table = table,
+            semesterId = semester,
+            exams = examSnapshot,
+            isStandalone = isStandalone,
+            periodSchedule = periodSchedule
+        )
         if (account.isNotBlank() && CalendarSyncManager.isEnabled(context)) {
             try {
                 val anchor = table?.monday?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() } ?: schoolToday()
-                CalendarSyncManager.syncIfEnabled(context, table, exams, anchor)
+                CalendarSyncManager.syncIfEnabled(
+                    context = context,
+                    table = table,
+                    exams = exams,
+                    examAnchor = anchor,
+                    periodSchedule = periodSchedule,
+                    coursesOnly = isStandalone
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -105,7 +141,12 @@ class ReminderReceiver : BroadcastReceiver() {
                 val app = context.applicationContext as HelperApplication
                 val id = intent.getStringExtra("id").orEmpty()
                 val registered = context.getSharedPreferences("system_schedule", Context.MODE_PRIVATE).getStringSet("ids", emptySet()).orEmpty()
-                if (intent.getStringExtra("account") != app.store.account() || id !in registered || !SystemCoordinator.notificationsAllowed(context)) return@launch
+                val activeAccount = when (app.store.appMode()) {
+                    AppMode.STANDALONE -> STANDALONE_ACCOUNT_ID
+                    AppMode.UNAUTHENTICATED -> ""
+                    else -> app.store.account()
+                }
+                if (intent.getStringExtra("account") != activeAccount || id !in registered || !SystemCoordinator.notificationsAllowed(context)) return@launch
                 val manager = context.getSystemService(NotificationManager::class.java)
                 val channel = if (id.startsWith("class|")) "classes" else "exams"
                 manager.createNotificationChannel(NotificationChannel(channel, if (channel == "classes") "上课提醒" else "考试提醒", NotificationManager.IMPORTANCE_HIGH))
@@ -143,6 +184,8 @@ class MaintenanceWorker(context: Context, params: WorkerParameters) : CoroutineW
     override suspend fun doWork(): Result {
         val app = applicationContext as HelperApplication
         SystemCoordinator.synchronize(applicationContext)
+        val appMode = app.store.appMode()
+        if (appMode == AppMode.STANDALONE || appMode == AppMode.UNAUTHENTICATED) return Result.success()
         val account = app.store.account()
         val campus = app.campusRepository
         if (account.isNotBlank() && campus.selectedDorm(account) != null && campus.autoElectricity(account)) {
@@ -155,6 +198,11 @@ class MaintenanceWorker(context: Context, params: WorkerParameters) : CoroutineW
 class ElectricityWidgetWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val app = applicationContext as HelperApplication
+        val appMode = app.store.appMode()
+        if (appMode == AppMode.STANDALONE || appMode == AppMode.UNAUTHENTICATED) {
+            SystemCoordinator.synchronize(applicationContext)
+            return Result.success()
+        }
         val account = app.store.account()
         try {
             app.repository.initialize()

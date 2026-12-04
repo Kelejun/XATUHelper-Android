@@ -20,16 +20,26 @@ internal fun homeSchedule(
     currentSemester: Boolean,
     date: LocalDate,
     time: LocalTime,
-    hideRemoteCourses: Boolean = true
+    hideRemoteCourses: Boolean = true,
+    periodSchedule: PeriodScheduleConfig = Periods.current
 ): HomeSchedule {
     val today = if (currentSemester) coursesOn(table, date, hideRemoteCourses) else emptyList()
-    fun start(block: CourseBlock) = LocalTime.parse(Periods.range(block).substringBefore('–'))
-    fun end(block: CourseBlock) = LocalTime.parse(Periods.range(block).substringAfter('–'))
-    val active = today.firstOrNull { start(it) <= time && time < end(it) }
-    val remaining = today.filter { start(it) > time }
+    fun parseTime(text: String): LocalTime? = runCatching { LocalTime.parse(text) }.getOrNull()
+    fun start(block: CourseBlock): LocalTime? = parseTime(Periods.range(block, periodSchedule).substringBefore('–'))
+    fun end(block: CourseBlock): LocalTime? = parseTime(Periods.range(block, periodSchedule).substringAfter('–', ""))
+    val active = today.firstOrNull { block ->
+        val s = start(block) ?: return@firstOrNull false
+        val e = end(block) ?: return@firstOrNull false
+        s <= time && time < e
+    }
+    val remaining = today.filter { block -> start(block)?.let { it > time } == true }
     val tomorrow = active == null && remaining.isEmpty()
     val shownDate = if (tomorrow) date.plusDays(1) else date
-    val displayed = if (tomorrow) { if (currentSemester) coursesOn(table, shownDate, hideRemoteCourses) else emptyList() } else today.filter { end(it) > time }
+    val displayed = if (tomorrow) {
+        if (currentSemester) coursesOn(table, shownDate, hideRemoteCourses) else emptyList()
+    } else {
+        today.filter { block -> end(block)?.let { it > time } != false }
+    }
     val title = when {
         tomorrow -> if (displayed.isEmpty()) "明天没有课，好好休息下吧" else "明天要上这些课："
         active != null || remaining.size != today.size -> "今天还有这些课："

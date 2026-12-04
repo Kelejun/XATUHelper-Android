@@ -73,6 +73,10 @@ class LocalStore(context: Context) {
     private val database = Room.databaseBuilder(context, HelperDatabase::class.java, "helper.db").addMigrations(HelperDatabase.MIGRATION_1_2, HelperDatabase.MIGRATION_2_3).build()
     private val json = Gson()
     suspend fun account(): String = settings.data.first()[stringPreferencesKey("account")].orEmpty()
+    suspend fun appMode(): AppMode? = AppMode.fromStored(settings.data.first()[stringPreferencesKey("appMode")])
+    suspend fun setAppMode(mode: AppMode) {
+        settings.edit { it[stringPreferencesKey("appMode")] = mode.name.lowercase() }
+    }
     suspend fun selection(): Pair<String, TableKind> {
         val p = settings.data.first()
         return p[stringPreferencesKey("semester")].orEmpty() to (runCatching { TableKind.valueOf(p[stringPreferencesKey("kind")].orEmpty()) }.getOrDefault(TableKind.STUDENT))

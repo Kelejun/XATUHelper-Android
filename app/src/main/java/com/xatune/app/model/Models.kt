@@ -175,14 +175,41 @@ fun coursesOn(table: Timetable?, date: LocalDate, hideRemoteCourses: Boolean = f
 }
 
 object Periods {
-    val starts = listOf("08:20", "09:15", "10:20", "11:15", "14:00", "14:55", "16:00", "16:55", "18:10", "19:05", "20:00", "20:55")
-    val ends = listOf("09:05", "10:00", "11:05", "12:00", "14:45", "15:40", "16:45", "17:40", "18:55", "19:50", "20:45", "21:40")
+    @Volatile
+    private var currentConfig: PeriodScheduleConfig = PeriodScheduleConfig.xatuDefault
+
+    var current: PeriodScheduleConfig
+        get() = currentConfig
+        set(value) {
+            synchronized(this) {
+                currentConfig = value.normalized()
+            }
+        }
+
+    val starts: List<String> get() = currentConfig.slots.map { it.start }
+    val ends: List<String> get() = currentConfig.slots.map { it.end }
+    val periodCount: Int get() = currentConfig.periodCount
+
+    fun startTime(period: Int, config: PeriodScheduleConfig = currentConfig): String =
+        config.slots.getOrNull(period - 1)?.start.orEmpty()
+
+    fun endTime(period: Int, config: PeriodScheduleConfig = currentConfig): String =
+        config.slots.getOrNull(period - 1)?.end.orEmpty()
+
+    fun isJiaoSanEarly(block: CourseBlock, config: PeriodScheduleConfig = currentConfig): Boolean =
+        config.allowsJiaoSanEarly && block.start == 3 && block.end == 4 && "教3" in block.room
+
     // Display-only hint: actual ranges and reminders retain the building-specific schedule.
-    fun gridStartLabel(period: Int): String = if (period == 3) "10:10/10:20" else starts.getOrElse(period - 1) { "" }
-    fun range(block: CourseBlock) = if (block.start == 3 && block.end == 4 && "教3" in block.room) "10:10–11:40" else range(block.start, block.end)
-    fun range(start: Int, end: Int): String {
-        val s = starts.getOrNull(start - 1) ?: return ""
-        val e = ends.getOrNull(end - 1) ?: return ""
+    fun gridStartLabel(period: Int, config: PeriodScheduleConfig = currentConfig): String =
+        if (config.allowsJiaoSanEarly && period == 3) "10:10/10:20" else startTime(period, config)
+
+    fun range(block: CourseBlock, config: PeriodScheduleConfig = currentConfig): String =
+        if (isJiaoSanEarly(block, config)) "10:10–11:40" else range(block.start, block.end, config)
+
+    fun range(start: Int, end: Int, config: PeriodScheduleConfig = currentConfig): String {
+        val s = startTime(start, config)
+        val e = endTime(end, config)
+        if (s.isEmpty() || e.isEmpty()) return ""
         return "$s–$e"
     }
 }

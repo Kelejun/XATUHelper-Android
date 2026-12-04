@@ -57,6 +57,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.xatune.app.model.CourseBlock
 import com.xatune.app.model.PeerTimetable
+import com.xatune.app.model.PeriodScheduleConfig
 import com.xatune.app.model.Periods
 import com.xatune.app.model.weekdayLabelFor
 
@@ -187,6 +188,7 @@ fun ManualPeerCreateDialog(
 fun ManualPeerCourseManagerDialog(
     peer: PeerTimetable?,
     defaultWeek: Int,
+    periodSchedule: PeriodScheduleConfig = Periods.current,
     onDismiss: () -> Unit,
     onEditMeta: (PeerTimetable) -> Unit,
     onRequestQRUpdate: (PeerTimetable) -> Unit,
@@ -365,6 +367,7 @@ fun ManualPeerCourseManagerDialog(
             peer = peer,
             editingBlock = null,
             defaultWeek = defaultWeek,
+            periodSchedule = periodSchedule,
             onDismiss = { showAddCourse = false },
             onSave = { name, teacher, room, day, start, end, weeks ->
                 onAddCourse(name, teacher, room, day, start, end, weeks)
@@ -379,6 +382,7 @@ fun ManualPeerCourseManagerDialog(
                 peer = peer,
                 editingBlock = block,
                 defaultWeek = defaultWeek,
+                periodSchedule = periodSchedule,
                 onDismiss = { editingBlock = null },
                 onSave = { name, teacher, room, day, start, end, weeks ->
                     onUpdateCourse(block.occurrenceIds, name, teacher, room, day, start, end, weeks)
@@ -397,16 +401,18 @@ fun ManualPeerCourseEditorDialog(
     peer: PeerTimetable,
     editingBlock: CourseBlock?,
     defaultWeek: Int,
+    periodSchedule: PeriodScheduleConfig = Periods.current,
     onDismiss: () -> Unit,
     onSave: (name: String, teacher: String, room: String, day: Int, start: Int, end: Int, weeks: List<Int>) -> Unit,
     onDelete: (() -> Unit)?
 ) {
+    val maxPeriod = periodSchedule.periodCount.coerceIn(PeriodScheduleConfig.MIN_PERIOD_COUNT, PeriodScheduleConfig.MAX_PERIOD_COUNT)
     var name by remember(editingBlock) { mutableStateOf(editingBlock?.name.orEmpty()) }
     var room by remember(editingBlock) { mutableStateOf(editingBlock?.room.orEmpty()) }
     var teacher by remember(editingBlock) { mutableStateOf(editingBlock?.teacher.orEmpty()) }
     var day by remember(editingBlock) { mutableIntStateOf(editingBlock?.day ?: 1) }
-    var startPeriod by remember(editingBlock) { mutableIntStateOf(editingBlock?.start ?: 1) }
-    var endPeriod by remember(editingBlock) { mutableIntStateOf(editingBlock?.end ?: 2) }
+    var startPeriod by remember(editingBlock) { mutableIntStateOf((editingBlock?.start ?: 1).coerceIn(1, maxPeriod)) }
+    var endPeriod by remember(editingBlock) { mutableIntStateOf((editingBlock?.end ?: minOf(2, maxPeriod)).coerceIn(startPeriod, maxPeriod)) }
     var selectedWeeks by remember(editingBlock) {
         mutableStateOf(editingBlock?.weeks?.toSet() ?: (1..16).toSet())
     }
@@ -493,9 +499,9 @@ fun ManualPeerCourseEditorDialog(
                             Text("开始：第 $startPeriod 节")
                         }
                         DropdownMenu(expanded = startMenuOpen, onDismissRequest = { startMenuOpen = false }) {
-                            (1..12).forEach { p ->
+                            (1..maxPeriod).forEach { p ->
                                 DropdownMenuItem(
-                                    text = { Text("第 $p 节 (${Periods.starts.getOrElse(p - 1) { "" }})") },
+                                    text = { Text("第 $p 节 (${Periods.startTime(p, periodSchedule)})") },
                                     onClick = {
                                         startMenuOpen = false
                                         startPeriod = p
@@ -510,9 +516,9 @@ fun ManualPeerCourseEditorDialog(
                             Text("结束：第 $endPeriod 节")
                         }
                         DropdownMenu(expanded = endMenuOpen, onDismissRequest = { endMenuOpen = false }) {
-                            (startPeriod..12).forEach { p ->
+                            (startPeriod..maxPeriod).forEach { p ->
                                 DropdownMenuItem(
-                                    text = { Text("第 $p 节 (${Periods.ends.getOrElse(p - 1) { "" }})") },
+                                    text = { Text("第 $p 节 (${Periods.endTime(p, periodSchedule)})") },
                                     onClick = { endMenuOpen = false; endPeriod = p }
                                 )
                             }
