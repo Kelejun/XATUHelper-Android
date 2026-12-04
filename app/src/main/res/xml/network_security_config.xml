@@ -1,6 +1,28 @@
 <network-security-config>
     <base-config cleartextTrafficPermitted="false" />
     <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">edu.cn</domain>
+        <domain includeSubdomains="false">192.168.73.155</domain>
+        <domain includeSubdomains="false">202.115.194.60</domain>
+        <domain includeSubdomains="false">210.44.16.13</domain>
+        <domain includeSubdomains="false">211.64.47.165</domain>
+        <domain includeSubdomains="false">211.86.128.194</domain>
+        <domain includeSubdomains="false">219.148.95.56</domain>
+        <domain includeSubdomains="false">222.217.195.24</domain>
+        <domain includeSubdomains="false">39.164.230.243</domain>
+        <domain includeSubdomains="false">61.182.88.214</domain>
+        <domain includeSubdomains="false">dc.cqcivc.cn</domain>
+        <domain includeSubdomains="false">jw.cqepc.cn</domain>
+        <domain includeSubdomains="false">jw.huse.cn</domain>
+        <domain includeSubdomains="false">jx.hnxyjf.com</domain>
+        <domain includeSubdomains="false">oaa.fitedu.net</domain>
+        <domain includeSubdomains="false">tysf.qqhrit.com</domain>
+        <domain includeSubdomains="false">zf.scetop.com</domain>
+    </domain-config>
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">xatu.edu.cn</domain>
+    </domain-config>
+    <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="false">jwgl2018.xatu.edu.cn</domain>
         <!-- The self-service platform returns HTTP CAS callbacks and API URLs. -->
         <domain includeSubdomains="false">self.xatu.edu.cn</domain>

@@ -225,7 +225,19 @@ import java.time.format.DateTimeFormatter
                     }
                 }
                 if (BuildConfig.DEMO_ENABLED) onDemo?.let { demo -> TextButton(onClick = demo, enabled = !state.busy, modifier = Modifier.fillMaxWidth().testTag("demo")) { Text("体验校园助手 · 调试版") } }
-                TextButton(onClick = { privacy = true }, modifier = Modifier.fillMaxWidth()) { Text("隐私政策") }
+                var openSourceLicenses by remember { mutableStateOf(false) }
+                if (openSourceLicenses) {
+                    androidx.compose.ui.window.Dialog(
+                        onDismissRequest = { openSourceLicenses = false },
+                        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+                    ) {
+                        OpenSourceLicensesScreen(onBack = { openSourceLicenses = false })
+                    }
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                    TextButton(onClick = { privacy = true }) { Text("隐私政策") }
+                    TextButton(onClick = { openSourceLicenses = true }) { Text("开源许可与致谢") }
+                }
                 onBack?.let { TextButton(onClick = it, modifier = Modifier.fillMaxWidth()) { Text("返回离线课表") } }
             }
         }
@@ -320,6 +332,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
     var editingManualCourse by remember { mutableStateOf<Pair<String, CourseBlock>?>(null) }
     var showCommonFree by remember { mutableStateOf(false) }
     var crossSemesterSavedPeer by remember { mutableStateOf<PeerTimetable?>(null) }
+    var showUniversalImport by remember { mutableStateOf(false) }
     val canEdit = state.table != null && state.kind == TableKind.STUDENT && !state.busy
     val isViewingOnlySelf = state.selectedParticipantIds.size == 1 && state.selectedParticipantIds.first() == TimetableMemberID.SELF_ID
     val soleSelectedManualPeer = remember(state.selectedParticipantIds, state.peerTimetables) {
@@ -371,7 +384,9 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
         "timetableSettings" -> timetableSettingsReturn
         "notifications" -> remindersReturn
         "settings" -> if (state.isStandalone) null else parentPage(current)
-        else -> parentPage(current)
+        else -> parentPage(current)?.let { parent ->
+            if (state.isStandalone && parent == "settings") null else parent
+        }
     }
 
     val backModifier = Modifier.predictiveBack(enabled = page != null || tab != 0) {
@@ -411,7 +426,11 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
             onSupport = { page = "support" },
             onLoadProfile = { model.loadAcademic(AcademicKind.PLAN, "all") },
             showBack = !state.isStandalone,
-            onSwitchToCampusLogin = model::leaveStandaloneMode
+            onSwitchToCampusLogin = model::leaveStandaloneMode,
+            onOpenSourceLicenses = { page = "openSourceLicenses" }
+        )
+        "openSourceLicenses" -> OpenSourceLicensesScreen(
+            onBack = { page = if (state.isStandalone) null else "settings" }
         )
         "timetableSettings" -> TimetableSettingsScreen(
             state = state,
@@ -446,15 +465,15 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
         )
         "appUpdates" -> AppUpdatesScreen(
             update = update,
-            onBack = { page = "settings" },
+            onBack = { page = if (state.isStandalone) null else "settings" },
             onUpdateChannel = model::updateChannel,
             onUpdateServer = model::updateServer,
             onUpdateRepository = model::updateRepositoryUrl,
             onAutomaticUpdates = model::automaticUpdates,
             onCheckUpdates = { model.checkUpdates(manual = true) }
         )
-        "support" -> SupportScreen(onBack = { page = "settings" })
-        "announcementHistory" -> announcements?.let { AnnouncementHistoryScreen(it, { page = "settings" }, { selectedAnnouncement = it }) }
+        "support" -> SupportScreen(onBack = { page = if (state.isStandalone) null else "settings" })
+        "announcementHistory" -> announcements?.let { AnnouncementHistoryScreen(it, { page = if (state.isStandalone) null else "settings" }, { selectedAnnouncement = it }) }
         "electricity" -> model.campus?.let {
             ElectricityScreen(it, { page = null }, { page = "charge" }, onHistory = { page = "electricityHistory" }, showDiagnostics = state.showDiagnostics)
         }
@@ -464,7 +483,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
         "calendar" -> model.campus?.let { CalendarScreen(it, { page = null }, showDiagnostics = state.showDiagnostics) }
         "notifications" -> model.campus?.let { ReminderScreen(it, { page = remindersReturn }, isStandalone = state.isStandalone) }
         "checkinLocation" -> CheckinLocationPicker { page = "settings" }
-        "widgets" -> WidgetSettings({ page = "settings" }, campusState, isStandalone = state.isStandalone)
+        "widgets" -> WidgetSettings({ page = if (state.isStandalone) null else "settings" }, campusState, isStandalone = state.isStandalone)
         in CampusLinks.pages.keys -> CampusWeb(destination!!, { model.browserClosed(); page = parentPage(destination) }, onSessionExpired = model::webSessionExpired)
         "exams", "grades", "plan" -> AcademicScreen(when (destination) { "exams" -> AcademicKind.EXAMS; "grades" -> AcademicKind.GRADES; else -> AcademicKind.PLAN }, state, model, { page = null }, onRelogin, { page = if (destination == "plan") "planWeb" else "eams" }, initialScope = academicScope)
         else -> {
@@ -519,7 +538,8 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                                         onOpenTimetableSettings = {
                                             timetableSettingsReturn = null
                                             page = "timetableSettings"
-                                        }
+                                        },
+                                        onImportTimetable = { showUniversalImport = true }
                                     )
                                 }
                             } else {
@@ -573,6 +593,14 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                                                 }
                                                 HorizontalDivider()
                                                 DropdownMenuItem(
+                                                    text = { Text("从教务系统导入") },
+                                                    leadingIcon = { Icon(Icons.Default.Download, null, Modifier.size(20.dp)) },
+                                                    onClick = {
+                                                        timetableTitleMenu = false
+                                                        showUniversalImport = true
+                                                    }
+                                                )
+                                                DropdownMenuItem(
                                                     text = { Text("管理学期…") },
                                                     leadingIcon = { Icon(Icons.Default.EditCalendar, null, Modifier.size(20.dp)) },
                                                     onClick = {
@@ -599,6 +627,11 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                                     }
                                 },
                                 actions = {
+                                    if (state.isStandalone && isViewingOnlySelf) {
+                                        IconButton(onClick = { showUniversalImport = true }) {
+                                            Icon(Icons.Default.Download, "从教务系统导入")
+                                        }
+                                    }
                                     if (isViewingOnlySelf && canEdit) {
                                         IconButton(onClick = { editRequest = CourseEditRequest(EditKind.ADD) }) {
                                             Icon(Icons.Default.Add, "添加课程")
@@ -673,7 +706,9 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                                         onDualSelect = { dualSelection = it },
                                         onGroupSelect = { groupSelection = it },
                                         onOpenPeerSelector = { showPeerSelector = true },
-                                        onOpenCommonFree = { showCommonFree = true }
+                                        onOpenCommonFree = { showCommonFree = true },
+                                        onImportTimetable = { showUniversalImport = true },
+                                        onAddCourse = { editRequest = CourseEditRequest(EditKind.ADD) }
                                     )
                                 }
                             } else {
@@ -689,7 +724,9 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                                         onDualSelect = { dualSelection = it },
                                         onGroupSelect = { groupSelection = it },
                                         onOpenPeerSelector = { showPeerSelector = true },
-                                        onOpenCommonFree = { showCommonFree = true }
+                                        onOpenCommonFree = { showCommonFree = true },
+                                        onImportTimetable = { showUniversalImport = true },
+                                        onAddCourse = { editRequest = CourseEditRequest(EditKind.ADD) }
                                     )
                                 }
                             }
@@ -725,7 +762,8 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                                     onSupport = { page = "support" },
                                     onLoadProfile = null,
                                     showBack = false,
-                                    onSwitchToCampusLogin = model::leaveStandaloneMode
+                                    onSwitchToCampusLogin = model::leaveStandaloneMode,
+                                    onOpenSourceLicenses = { page = "openSourceLicenses" }
                                 )
                             } else {
                                 CampusScreen(
@@ -1067,6 +1105,15 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
         )
     }
 
+    if (showUniversalImport) {
+        UniversalImportDialog(
+            state = state,
+            onRememberSchool = model::saveLastImportedSchoolId,
+            onConfirmImport = model::applyStandaloneImport,
+            onDismiss = { showUniversalImport = false }
+        )
+    }
+
     editRequest?.let { request -> if (state.table != null) TimetableEditDialog(state, request, { editRequest = null }, model::saveEdits) }
     if (history) TimetableHistoryDialog(state, { history = false }, model::saveEdits)
 
@@ -1122,7 +1169,8 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
     onAcademic: (String) -> Unit,
     campus: CampusState,
     onAddCourse: (() -> Unit)? = null,
-    onOpenTimetableSettings: (() -> Unit)? = null
+    onOpenTimetableSettings: (() -> Unit)? = null,
+    onImportTimetable: (() -> Unit)? = null
 ) {
     var now by remember { mutableStateOf(ZonedDateTime.now(SchoolZone)) }
     LaunchedEffect(Unit) { while (true) { now = ZonedDateTime.now(SchoolZone); delay(30_000) } }
@@ -1170,17 +1218,22 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                             IconTile(Icons.Default.CalendarMonth, prominent = true)
                             Text("当前学期还没有课程", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                             Text(
-                                "手动添加课程或配置作息时间，即可在首页与周课表查看安排。",
+                                "支持从教务系统导入课表，或手动添加课程与自定义作息。",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
                             )
+                            onImportTimetable?.let { importAction ->
+                                Button(onClick = importAction, modifier = Modifier.fillMaxWidth()) {
+                                    Text("从教务系统导入")
+                                }
+                            }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 onAddCourse?.let { add ->
-                                    Button(onClick = add, modifier = Modifier.weight(1f)) {
+                                    OutlinedButton(onClick = add, modifier = Modifier.weight(1f)) {
                                         Text("手动添加课程")
                                     }
                                 }
@@ -1371,7 +1424,9 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
     onDualSelect: (DualSlotSelection) -> Unit,
     onGroupSelect: (GroupGridRun) -> Unit,
     onOpenPeerSelector: () -> Unit,
-    onOpenCommonFree: () -> Unit
+    onOpenCommonFree: () -> Unit,
+    onImportTimetable: (() -> Unit)? = null,
+    onAddCourse: (() -> Unit)? = null
 ) {
     val showWeekend = state.showWeekend
     var weeksOpen by remember { mutableStateOf(false) }
@@ -1531,9 +1586,39 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        val isViewingOnlySelf = state.selectedParticipantIds.size == 1 && state.selectedParticipantIds.first() == TimetableMemberID.SELF_ID
         if (state.table == null && state.peerTimetables.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Text(if (state.busy) "正在获取课表…" else "此学期尚无离线课表，请刷新或校准周次。", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        } else if (state.isStandalone && isViewingOnlySelf && state.table?.courses.isNullOrEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                ContentCard(Modifier.fillMaxWidth()) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        IconTile(Icons.Default.CalendarMonth, prominent = true)
+                        Text("当前学期还没有课程", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "可从学校教务网页直接导入课表，或手动添加课程。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                        onImportTimetable?.let { importAction ->
+                            Button(onClick = importAction, modifier = Modifier.fillMaxWidth()) {
+                                Text("从教务系统导入")
+                            }
+                        }
+                        onAddCourse?.let { addAction ->
+                            OutlinedButton(onClick = addAction, modifier = Modifier.fillMaxWidth()) {
+                                Text("手动添加课程")
+                            }
+                        }
+                    }
+                }
             }
         } else {
             val baseMonday = state.table?.let { LocalDate.parse(it.monday) } ?: mondayOf(schoolToday())

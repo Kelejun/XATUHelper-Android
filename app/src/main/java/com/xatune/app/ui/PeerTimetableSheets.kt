@@ -304,6 +304,12 @@ fun PeerSelectorSheet(
                     }
                 }
             }
+            Text(
+                text = "外校同学也可下载 XATune 使用单课表功能，直接通过二维码导入课表。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
         }
     }
 

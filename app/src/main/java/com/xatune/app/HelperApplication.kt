@@ -20,9 +20,16 @@ class HelperApplication : Application() {
     val standaloneStore by lazy { StandaloneTimetableStore(this) }
     override fun onCreate() {
         super.onCreate()
-        if (android.os.Build.VERSION.SDK_INT >= 28 && getProcessName().endsWith(":manual_web")) {
-            android.webkit.WebView.setDataDirectorySuffix("manual-campus")
-            return
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            val processName = getProcessName()
+            if (processName.endsWith(":manual_web")) {
+                android.webkit.WebView.setDataDirectorySuffix("manual-campus")
+                return
+            }
+            if (processName.endsWith(":universal_import")) {
+                android.webkit.WebView.setDataDirectorySuffix("universal-import")
+                return
+            }
         }
         if (BuildConfig.DEBUG) android.webkit.WebView.setWebContentsDebuggingEnabled(true)
         val vault = SecretVault(this)

@@ -70,7 +70,8 @@ fun SettingsScreen(
     onSupport: (() -> Unit)? = null,
     onLoadProfile: (() -> Unit)? = null,
     showBack: Boolean = true,
-    onSwitchToCampusLogin: () -> Unit = {}
+    onSwitchToCampusLogin: () -> Unit = {},
+    onOpenSourceLicenses: (() -> Unit)? = null
 ) {
     var confirmLogout by remember { mutableStateOf(false) }
     var privacy by remember { mutableStateOf(false) }
@@ -317,6 +318,16 @@ fun SettingsScreen(
                                 icon = Icons.Default.PrivacyTip,
                                 onClick = { privacy = true }
                             )
+                        }
+                        if (onOpenSourceLicenses != null) {
+                            item { shape ->
+                                GroupedNavigationRow(
+                                    shape = shape,
+                                    title = "开源许可与致谢",
+                                    icon = Icons.Default.Description,
+                                    onClick = onOpenSourceLicenses
+                                )
+                            }
                         }
                         if (onSupport != null) {
                             item { shape ->
