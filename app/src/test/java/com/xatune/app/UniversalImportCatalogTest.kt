@@ -3,6 +3,8 @@ package com.xatune.app
 import com.google.gson.Gson
 import com.xatune.app.data.UniversalImportCatalog
 import com.xatune.app.model.*
+import com.xatune.app.platform.UniversalImportWebActivity
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
@@ -122,5 +124,36 @@ class UniversalImportCatalogTest {
         assertTrue(script!!.contains("__XATUNE_EXTRACT__"))
         assertTrue(script.contains("\"termId\":\"2026-1\""))
         assertTrue(UniversalImportCatalog.buildPollResultScript("tok-1").contains("__XATUNE_RESULTS__"))
+    }
+
+    @Test
+    fun pollExtractionResultStopsImmediatelyAfterResultAndHandlesMissingAndTimeout() = runBlocking {
+        val sequence = listOf("PENDING", "{\"status\":\"ok\"}", "MISSING")
+        var calls = 0
+        val res = UniversalImportWebActivity.pollExtractionResult(maxAttempts = 10, pollDelayMs = 0L) {
+            sequence.getOrNull(calls++)
+        }
+        assertEquals("{\"status\":\"ok\"}", res)
+        assertEquals(2, calls)
+
+        val missingSeq = listOf("PENDING", "MISSING")
+        var missingCalls = 0
+        val missingError = assertThrows(IllegalStateException::class.java) {
+            runBlocking {
+                UniversalImportWebActivity.pollExtractionResult(maxAttempts = 10, pollDelayMs = 0L) {
+                    missingSeq.getOrNull(missingCalls++)
+                }
+            }
+        }
+        assertTrue(missingError.message.orEmpty().contains("页面已跳转或刷新"))
+
+        val timeoutError = assertThrows(IllegalStateException::class.java) {
+            runBlocking {
+                UniversalImportWebActivity.pollExtractionResult(maxAttempts = 3, pollDelayMs = 0L) {
+                    "PENDING"
+                }
+            }
+        }
+        assertTrue(timeoutError.message.orEmpty().contains("课表识别超时"))
     }
 }

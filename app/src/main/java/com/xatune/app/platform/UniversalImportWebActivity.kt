@@ -73,6 +73,24 @@ class UniversalImportWebActivity : ComponentActivity() {
 
         private const val DESKTOP_USER_AGENT =
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15"
+
+        internal suspend fun pollExtractionResult(
+            maxAttempts: Int = 150,
+            pollDelayMs: Long = 120L,
+            poll: suspend () -> String?
+        ): String {
+            for (attempt in 0 until maxAttempts) {
+                if (pollDelayMs > 0L) delay(pollDelayMs)
+                val polled = poll()
+                if (polled != null && polled != "PENDING" && polled != "MISSING") {
+                    return polled
+                }
+                if (polled == "MISSING") {
+                    throw IllegalStateException("页面已跳转或刷新，请重新点击导入。")
+                }
+            }
+            throw IllegalStateException("课表识别超时，请确认已打开课表页后重试。")
+        }
     }
 
     private var webView: WebView? = null
@@ -190,20 +208,7 @@ class UniversalImportWebActivity : ComponentActivity() {
         }
 
         val pollScript = UniversalImportCatalog.buildPollResultScript(token)
-        var rawResult: String? = null
-        repeat(150) {
-            delay(120)
-            val polled = evaluateJs(target, pollScript)
-            if (polled != null && polled != "PENDING" && polled != "MISSING") {
-                rawResult = polled
-                return@repeat
-            }
-            if (polled == "MISSING") {
-                throw IllegalStateException("页面已跳转或刷新，请重新点击导入。")
-            }
-        }
-
-        val jsonText = rawResult ?: throw IllegalStateException("课表识别超时，请确认已打开课表页后重试。")
+        val jsonText = pollExtractionResult { evaluateJs(target, pollScript) }
         val parsed = gson.fromJson(jsonText, UniversalImportResult::class.java)
             ?: throw IllegalStateException("未能读取网页解析结果，请确认已打开个人课表页。")
         return jsonText to parsed
