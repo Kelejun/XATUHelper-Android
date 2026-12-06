@@ -32,7 +32,8 @@ data class PeerTimetable(
     val isManual: Boolean? = null,
     val schoolName: String? = null,
     val weekOffset: Int? = null,
-    val weekOneMonday: String? = null
+    val weekOneMonday: String? = null,
+    val periodSchedule: PeriodScheduleConfig? = null
 ) {
     val isManualPeer: Boolean get() = isManual == true
     val effectiveWeekOffset: Int get() = weekOffset ?: 0

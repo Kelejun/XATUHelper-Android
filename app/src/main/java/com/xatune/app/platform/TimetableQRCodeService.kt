@@ -144,7 +144,7 @@ object TimetableQRCodeService {
             textSize = 24f
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText("使用 XATune（iOS 1.1.10 / Android 1.1.14 及以上）扫码或从相册导入", cardWidth / 2f, 1156f, footerPaint)
+        canvas.drawText("对方需更新至 App 1.2.0 或以上才能扫码导入此课表", cardWidth / 2f, 1156f, footerPaint)
 
         return bitmap
     }

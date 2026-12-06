@@ -14,7 +14,8 @@ import java.util.zip.Inflater
  */
 object TimetableShareCodec {
     const val PREFIX = "XATUNE1:"
-    const val CURRENT_VERSION = 1
+    const val CURRENT_VERSION = 2
+    val SUPPORTED_VERSIONS: IntRange = 1..2
     const val RECOMMENDED_QR_MAX_CHARACTERS = 1400
     const val HARD_QR_MAX_CHARACTERS = 2200
     private const val MAX_DECOMPRESSED_BYTES = 256 * 1024
@@ -30,7 +31,8 @@ object TimetableShareCodec {
         val mode: PeerShareMode,
         val courses: List<Course>,
         val weekOneMonday: String? = null,
-        val schoolName: String? = null
+        val schoolName: String? = null,
+        val periodSchedule: PeriodScheduleConfig? = null
     )
 
     data class EncodedResult(
@@ -101,7 +103,8 @@ object TimetableShareCodec {
         val c: List<List<String>>? = null,
         val b: List<List<Int>>? = null,
         val w: String? = null,
-        val sc: String? = null
+        val sc: String? = null,
+        val ts: List<List<String>>? = null
     )
 
     private data class CourseMetaKey(val name: String, val teacher: String, val room: String)
@@ -115,7 +118,8 @@ object TimetableShareCodec {
         options: ShareContentOptions = ShareContentOptions.FULL,
         excludeHiddenCourses: Boolean = true,
         weekOneMonday: String? = null,
-        schoolName: String? = null
+        schoolName: String? = null,
+        periodSchedule: PeriodScheduleConfig? = null
     ): EncodedResult {
         val filtered = courses.filter { item ->
             if (excludeHiddenCourses && (item.isRemote || item.isPlaceholder)) return@filter false
@@ -129,6 +133,7 @@ object TimetableShareCodec {
         val cleanSemesterName = sanitizeText(semesterName, 40)
         val normalizedWeekOneMonday = PeerTimetable.normalizeWeekOneMonday(weekOneMonday)
         val cleanSchoolName = schoolName?.let { sanitizeText(it, 24).ifEmpty { null } }
+        val encodedTimeSlots = encodePeriodSchedule(periodSchedule)
 
         val envelope: WireEnvelope = if (options.isBusyOnly) {
             val wireBlocks = mutableListOf<List<Int>>()
@@ -166,7 +171,8 @@ object TimetableShareCodec {
                 c = null,
                 b = wireBlocks,
                 w = normalizedWeekOneMonday,
-                sc = cleanSchoolName
+                sc = cleanSchoolName,
+                ts = encodedTimeSlots
             )
         } else {
             val blocks = courseBlocksFrom(filtered)
@@ -199,7 +205,8 @@ object TimetableShareCodec {
                 c = dict,
                 b = wireBlocks,
                 w = normalizedWeekOneMonday,
-                sc = cleanSchoolName
+                sc = cleanSchoolName,
+                ts = encodedTimeSlots
             )
         }
 
@@ -226,7 +233,8 @@ object TimetableShareCodec {
         includeTeachers: Boolean = true,
         excludeHiddenCourses: Boolean = true,
         weekOneMonday: String? = null,
-        schoolName: String? = null
+        schoolName: String? = null,
+        periodSchedule: PeriodScheduleConfig? = null
     ): EncodedResult {
         val options = if (mode == PeerShareMode.BUSY_ONLY) {
             ShareContentOptions.BUSY_ONLY
@@ -242,7 +250,8 @@ object TimetableShareCodec {
             options = options,
             excludeHiddenCourses = excludeHiddenCourses,
             weekOneMonday = weekOneMonday,
-            schoolName = schoolName
+            schoolName = schoolName,
+            periodSchedule = periodSchedule
         )
     }
 
@@ -258,7 +267,7 @@ object TimetableShareCodec {
         }.getOrNull() ?: throw ShareException(ShareError.CORRUPTED_PAYLOAD)
 
         val version = envelope.v ?: throw ShareException(ShareError.CORRUPTED_PAYLOAD)
-        if (version != CURRENT_VERSION) throw ShareException(ShareError.UNSUPPORTED_VERSION, unsupportedVersion = version)
+        if (version !in SUPPORTED_VERSIONS) throw ShareException(ShareError.UNSUPPORTED_VERSION, unsupportedVersion = version)
         val rawMode = envelope.m ?: throw ShareException(ShareError.CORRUPTED_PAYLOAD)
         val mode = PeerShareMode.fromRaw(rawMode) ?: throw ShareException(ShareError.CORRUPTED_PAYLOAD)
         val wireBlocks = envelope.b ?: throw ShareException(ShareError.CORRUPTED_PAYLOAD)
@@ -346,6 +355,7 @@ object TimetableShareCodec {
         if (courses.isEmpty()) throw ShareException(ShareError.EMPTY_SCHEDULE)
         val decodedWeekOneMonday = PeerTimetable.normalizeWeekOneMonday(envelope.w)
         val decodedSchoolName = envelope.sc?.let { sanitizeText(it, 24).ifEmpty { null } }
+        val decodedPeriodSchedule = decodePeriodSchedule(envelope.ts, decodedSchoolName)
         return Payload(
             version = version,
             memberId = cleanMemberId,
@@ -355,7 +365,53 @@ object TimetableShareCodec {
             mode = mode,
             courses = courses,
             weekOneMonday = decodedWeekOneMonday,
-            schoolName = decodedSchoolName
+            schoolName = decodedSchoolName,
+            periodSchedule = decodedPeriodSchedule
+        )
+    }
+
+    private fun encodePeriodSchedule(config: PeriodScheduleConfig?): List<List<String>>? {
+        if (config == null) return null
+        val sorted = config.slots.sortedBy { it.period }
+        if (sorted.size !in PeriodScheduleConfig.MIN_PERIOD_COUNT..PeriodScheduleConfig.MAX_PERIOD_COUNT) {
+            return null
+        }
+        val rows = ArrayList<List<String>>(sorted.size)
+        for (slot in sorted) {
+            val startMin = PeriodScheduleConfig.parseMinutes(slot.start) ?: return null
+            val endMin = PeriodScheduleConfig.parseMinutes(slot.end) ?: return null
+            if (endMin <= startMin) return null
+            rows.add(
+                listOf(
+                    PeriodScheduleConfig.formatMinutes(startMin),
+                    PeriodScheduleConfig.formatMinutes(endMin)
+                )
+            )
+        }
+        return rows
+    }
+
+    private fun decodePeriodSchedule(raw: List<List<String>>?, schoolName: String?): PeriodScheduleConfig? {
+        if (raw == null || raw.size !in PeriodScheduleConfig.MIN_PERIOD_COUNT..PeriodScheduleConfig.MAX_PERIOD_COUNT) {
+            return null
+        }
+        val slots = ArrayList<PeriodSlot>(raw.size)
+        raw.forEachIndexed { index, row ->
+            if (row.size != 2) return null
+            val startMin = PeriodScheduleConfig.parseMinutes(row[0]) ?: return null
+            val endMin = PeriodScheduleConfig.parseMinutes(row[1]) ?: return null
+            if (endMin <= startMin) return null
+            slots.add(
+                PeriodSlot(
+                    period = index + 1,
+                    start = PeriodScheduleConfig.formatMinutes(startMin),
+                    end = PeriodScheduleConfig.formatMinutes(endMin)
+                )
+            )
+        }
+        return PeriodScheduleConfig(
+            slots = slots,
+            allowsJiaoSanEarly = schoolName == "西安工业大学"
         )
     }
 

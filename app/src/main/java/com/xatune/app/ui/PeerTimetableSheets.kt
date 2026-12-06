@@ -483,7 +483,8 @@ fun PeerImportConfirmDialog(
                                     isManual = targetExisting?.isManual,
                                     schoolName = cleanSchool,
                                     weekOffset = clampedOffset,
-                                    weekOneMonday = payload.weekOneMonday
+                                    weekOneMonday = payload.weekOneMonday,
+                                    periodSchedule = payload.periodSchedule
                                 )
                                 onSave(peer, targetExisting?.id, isDifferentLocalSemester)
                                 onDismiss()
@@ -572,6 +573,13 @@ fun PeerImportConfirmDialog(
                         LabeledInfoRow("学期", payload.semesterName)
                         payload.weekOneMonday?.let { monday ->
                             LabeledInfoRow("第 1 周周一", monday)
+                        }
+                        payload.periodSchedule?.let { schedule ->
+                            val first = schedule.slots.firstOrNull()
+                            val last = schedule.slots.lastOrNull()
+                            if (first != null && last != null) {
+                                LabeledInfoRow("作息时间", "${schedule.periodCount} 节（${first.start}–${last.end}）")
+                            }
                         }
                         LabeledInfoRow("内容", PeerTimetable.describeContent(payload.mode, payload.courses))
                         LabeledInfoRow("课时块", "$blockCount 项")

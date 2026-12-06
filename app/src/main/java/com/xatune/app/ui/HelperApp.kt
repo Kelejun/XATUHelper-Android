@@ -972,6 +972,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
             courses = model.shareableSelfCourses(),
             weekOneMonday = localWeekOneMonday,
             schoolName = shareSchoolName,
+            periodSchedule = state.periodSchedule,
             onNicknameChange = model::saveSelfShareNickname,
             onDismiss = { showShareQr = false }
         )

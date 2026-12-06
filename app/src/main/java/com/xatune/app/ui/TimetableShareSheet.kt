@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.xatune.app.model.Course
+import com.xatune.app.model.PeriodScheduleConfig
 import com.xatune.app.model.TimetableShareCodec
 import com.xatune.app.platform.SaveRewardQrResult
 import com.xatune.app.platform.TimetableQRCodeService
@@ -83,6 +84,7 @@ fun TimetableShareDialog(
     courses: List<Course>,
     weekOneMonday: String? = null,
     schoolName: String? = null,
+    periodSchedule: PeriodScheduleConfig? = null,
     onNicknameChange: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -119,7 +121,7 @@ fun TimetableShareDialog(
         includeTeacher = includeTeacher
     )
 
-    val encodedResult = remember(memberId, nickname, semesterId, semesterName, courses, weekOneMonday, schoolName, options) {
+    val encodedResult = remember(memberId, nickname, semesterId, semesterName, courses, weekOneMonday, schoolName, periodSchedule, options) {
         runCatching {
             TimetableShareCodec.encode(
                 memberId = memberId,
@@ -130,7 +132,8 @@ fun TimetableShareDialog(
                 options = options,
                 excludeHiddenCourses = true,
                 weekOneMonday = weekOneMonday,
-                schoolName = schoolName
+                schoolName = schoolName,
+                periodSchedule = periodSchedule
             )
         }
     }
@@ -304,7 +307,7 @@ fun TimetableShareDialog(
                             }
 
                             Text(
-                                text = "对方需更新至 iOS 1.1.10 / Android 1.1.14 或以上版本才能扫码导入",
+                                text = "对方需更新至 App 1.2.0 或以上才能扫码导入此课表",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center

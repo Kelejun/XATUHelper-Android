@@ -411,6 +411,7 @@ class PeerTimetableTest {
     @Test
     fun shareCodecEncodesWeekOneMondaySchoolNameAndInteropsWithIos() {
         val extCourses = makeCourse("p15", "kp15", "晚间实验", "陈老师", "实验楼402", 4, listOf(13, 14, 15, 16), listOf(1, 2, 3))
+        val customSchedule = PeriodScheduleConfig.standaloneDefault.resized(16)
         val encoded = TimetableShareCodec.encode(
             memberId = "ext12345",
             nickname = "松田同学",
@@ -419,29 +420,64 @@ class PeerTimetableTest {
             courses = extCourses,
             options = TimetableShareCodec.ShareContentOptions.FULL,
             weekOneMonday = "2026-09-02",
-            schoolName = "  广州松田职业学院  "
+            schoolName = "  广州松田职业学院  ",
+            periodSchedule = customSchedule
         )
         val decoded = TimetableShareCodec.decode(encoded.text)
+        assertEquals(2, decoded.version)
         assertEquals("2026-08-31", decoded.weekOneMonday)
         assertEquals("广州松田职业学院", decoded.schoolName)
+        assertEquals(16, decoded.periodSchedule?.periodCount)
+        assertEquals("08:00", decoded.periodSchedule?.slots?.firstOrNull()?.start)
+        assertEquals(false, decoded.periodSchedule?.allowsJiaoSanEarly)
         val block = courseBlocksFrom(decoded.courses).single()
         assertEquals(13, block.start)
         assertEquals(16, block.end)
 
-        // iOS 导出的含 w / sc 字段二维码 JSON 互通
-        val iosWireJson = """{"v":1,"id":"ios999","n":"iOS同学","sid":"2026-2027-1","sn":"2026秋","m":0,"c":[["编译原理","张老师","A101"]],"b":[[0,2,13,16,7]],"w":"2026-08-31","sc":"广州松田职业学院"}"""
+        // 本校也统一生成 v2 且携带校名、开学周一与作息时间
+        val xatuEncoded = TimetableShareCodec.encode(
+            memberId = "xatu0001",
+            nickname = "本校同学",
+            semesterId = "2026-2027-1",
+            semesterName = "2026-2027-1",
+            courses = makeCourse("x1", "kx1", "高等数学", "张老师", "教3-201", 1, listOf(1, 2), listOf(1, 2, 3)),
+            options = TimetableShareCodec.ShareContentOptions.FULL,
+            weekOneMonday = "2026-08-31",
+            schoolName = "西安工业大学",
+            periodSchedule = PeriodScheduleConfig.xatuDefault
+        )
+        val xatuDecoded = TimetableShareCodec.decode(xatuEncoded.text)
+        assertEquals(2, xatuDecoded.version)
+        assertEquals("西安工业大学", xatuDecoded.schoolName)
+        assertEquals("2026-08-31", xatuDecoded.weekOneMonday)
+        assertEquals(12, xatuDecoded.periodSchedule?.periodCount)
+        assertEquals(true, xatuDecoded.periodSchedule?.allowsJiaoSanEarly)
+
+        // iOS 导出的含 w / sc / ts 字段 v2 二维码 JSON 互通
+        val iosWireJson = """{"v":2,"id":"ios999","n":"iOS同学","sid":"2026-2027-1","sn":"2026秋","m":0,"c":[["编译原理","张老师","A101"]],"b":[[0,2,13,16,7]],"w":"2026-08-31","sc":"广州松田职业学院","ts":[["08:00","08:45"],["08:55","09:40"],["10:00","10:45"],["10:55","11:40"],["14:00","14:45"],["14:55","15:40"]]}"""
         val iosCode = TimetableShareCodec.PREFIX + Base45.encode(TimetableShareCodec.rawDeflate(iosWireJson.toByteArray(Charsets.UTF_8)))
         val decodedIos = TimetableShareCodec.decode(iosCode)
+        assertEquals(2, decodedIos.version)
         assertEquals("2026-08-31", decodedIos.weekOneMonday)
         assertEquals("广州松田职业学院", decodedIos.schoolName)
+        assertEquals(6, decodedIos.periodSchedule?.periodCount)
         assertEquals(16, courseBlocksFrom(decodedIos.courses).single().end)
 
-        // 旧版 v1 二维码不含 w / sc 兼容
+        // 旧版 v1 二维码不含 w / sc / ts 兼容
         val legacyJson = """{"v":1,"id":"legacy01","n":"旧版同学","sid":"2026-2027-1","sn":"2026秋","m":1,"b":[[1,1,2,3]]}"""
         val legacyCode = TimetableShareCodec.PREFIX + Base45.encode(TimetableShareCodec.rawDeflate(legacyJson.toByteArray(Charsets.UTF_8)))
         val decodedLegacy = TimetableShareCodec.decode(legacyCode)
+        assertEquals(1, decodedLegacy.version)
         assertNull(decodedLegacy.weekOneMonday)
         assertNull(decodedLegacy.schoolName)
+        assertNull(decodedLegacy.periodSchedule)
+
+        // 未知更高版本 v3 拒绝并提示更新
+        val futureJson = """{"v":3,"id":"future01","n":"未来同学","sid":"2026-2027-1","sn":"2026秋","m":1,"b":[[1,1,2,3]]}"""
+        val futureCode = TimetableShareCodec.PREFIX + Base45.encode(TimetableShareCodec.rawDeflate(futureJson.toByteArray(Charsets.UTF_8)))
+        val err = runCatching { TimetableShareCodec.decode(futureCode) }.exceptionOrNull() as? TimetableShareCodec.ShareException
+        assertEquals(TimetableShareCodec.ShareError.UNSUPPORTED_VERSION, err?.error)
+        assertEquals(3, err?.unsupportedVersion)
 
         // 周次自动对齐计算与边界
         assertEquals(0, PeerTimetable.alignedWeekOffset("2026-09-07", "2026-09-07"))
