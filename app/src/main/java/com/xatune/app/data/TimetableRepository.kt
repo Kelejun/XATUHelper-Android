@@ -76,7 +76,11 @@ class TimetableRepository(val store: LocalStore, private val vault: SecretVault,
         network.login(account, password)
         checkSession(version)
         if (store.account() != account) store.clear()
-        val result = fetch(account, "", TableKind.STUDENT, firstMonday, version)
+        val result = try {
+            fetch(account, "", TableKind.STUDENT, firstMonday, version)
+        } catch (e: ParseFailure) {
+            throw PostAuthParseFailure(e.message ?: "教务页面结构发生变化，未覆盖本地课表。请稍后重试。")
+        }
         checkSession(version)
         cookies.persist(Credentials(account, password))
         result

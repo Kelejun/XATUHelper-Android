@@ -3,7 +3,8 @@ package com.xatune.app.data
 import com.xatune.app.model.*
 import org.jsoup.Jsoup
 
-class ParseFailure(message: String = "教务页面结构发生变化，未覆盖本地课表。请稍后重试。") : Exception(message)
+open class ParseFailure(message: String = "教务页面结构发生变化，未覆盖本地课表。请稍后重试。") : Exception(message)
+class PostAuthParseFailure(message: String = "教务页面结构发生变化，未覆盖本地课表。请稍后重试。") : ParseFailure(message)
 class SessionExpired : Exception("登录已过期，请重新登录")
 class WebLoginRequired : Exception("本次登录需要验证码或动态码，请使用网页登录")
 

@@ -25,7 +25,7 @@ class ReleaseLoginTest {
         compose.onNodeWithTag("account").assertIsDisplayed()
         compose.onNodeWithTag("password").assertIsDisplayed()
         compose.onNodeWithTag("login").assertIsDisplayed()
-        compose.onNodeWithText("使用网页登录").assertIsDisplayed()
+        compose.onNodeWithText("使用网页登录").assertDoesNotExist()
         compose.onNodeWithTag("demo").assertDoesNotExist()
         compose.onNodeWithText("周次校准（可选）").assertDoesNotExist()
         compose.onNodeWithText("第一周周一 · yyyy-MM-dd").assertDoesNotExist()

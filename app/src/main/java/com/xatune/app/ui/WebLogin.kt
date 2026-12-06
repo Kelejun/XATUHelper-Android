@@ -15,7 +15,7 @@ import com.xatune.app.data.SchoolUrls
 
 @SuppressLint("SetJavaScriptEnabled")
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun WebLogin(account: String, onClose: () -> Unit, onComplete: () -> Unit, onError: (String) -> Unit) {
+@Composable fun WebLogin(account: String, onClose: () -> Unit, onComplete: () -> Unit, onError: (String) -> Unit, notice: String? = null) {
     var web by remember { mutableStateOf<WebView?>(null) }
     var documents by remember { mutableStateOf<com.xatune.app.platform.CampusWebDocuments?>(null) }
     var diagnostics by remember { mutableStateOf<com.xatune.app.platform.WebDiagnostics?>(null) }
@@ -33,7 +33,12 @@ import com.xatune.app.data.SchoolUrls
             actions = { WebDiagnosticExport { diagnostics?.capture("export") }; TextButton(onClick = onComplete, enabled = landed && !loading) { Text("完成登录") } })
     }) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            Box(Modifier.padding(16.dp)) { InfoPanel("请使用学号 $account 登录；登录成功后点击右上角完成。") }
+            Box(Modifier.padding(16.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    notice?.let { ErrorCard(it) }
+                    InfoPanel("请使用学号 $account 登录；登录成功后点击右上角完成。")
+                }
+            }
             LoadingProgress(loading)
             error?.let { message ->
                 Text(message, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp))

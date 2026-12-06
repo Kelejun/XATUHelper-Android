@@ -63,11 +63,10 @@ import java.time.format.DateTimeFormatter
     }
     ScreenTransition(screen) { destination -> when (destination) {
         "starting" -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-        "webLogin" -> WebLogin(state.webAccount, model::closeWeb, model::finishWeb, model::webError)
+        "webLogin" -> WebLogin(state.webAccount, model::closeWeb, model::finishWeb, model::webError, state.webLoginNotice)
         "login" -> LoginScreen(
             state = state,
             onLogin = model::login,
-            onWeb = model::openWeb,
             onStandalone = model::enterStandaloneMode,
             onDemo = if (BuildConfig.DEMO_ENABLED) model::demo else null,
             onBack = if (!state.isStandalone && state.table != null) ({ relogin = false }) else null,
@@ -161,7 +160,6 @@ import java.time.format.DateTimeFormatter
 @Composable internal fun LoginScreen(
     state: UiState,
     onLogin: (String, String) -> Unit,
-    onWeb: (String) -> Unit,
     onStandalone: () -> Unit,
     onDemo: (() -> Unit)?,
     onBack: (() -> Unit)?,
@@ -194,8 +192,7 @@ import java.time.format.DateTimeFormatter
                 Button(onClick = { onLogin(account, password) }, enabled = !state.busy, modifier = Modifier.fillMaxWidth().height(52.dp).testTag("login")) {
                     if (state.busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary) else Text("登录")
                 }
-                OutlinedButton(onClick = { password = ""; onWeb(account) }, enabled = !state.busy, modifier = Modifier.fillMaxWidth().height(48.dp)) { Icon(Icons.Default.Language, null); Spacer(Modifier.width(8.dp)); Text("使用网页登录") }
-                InfoPanel("需要验证码或动态码时，可在学校网页完成认证。凭据仅加密保存在此设备，直接连接学校服务器。", Icons.Default.Lock)
+                InfoPanel("凭据仅加密保存在此设备，直接连接学校服务器。", Icons.Default.Lock)
                 Surface(
                     onClick = { if (!state.busy) onStandalone() },
                     enabled = !state.busy,
@@ -2013,5 +2010,5 @@ private data class CampusEntry(
     }
 }
 
-@Composable private fun ErrorCard(message: String) { Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.medium) { Text(message, Modifier.padding(14.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer) } }
+@Composable internal fun ErrorCard(message: String) { Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.medium) { Text(message, Modifier.padding(14.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer) } }
 @Composable private fun DetailRow(icon: ImageVector, text: String) { Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Icon(icon, null, tint = MaterialTheme.colorScheme.primary); Text(text) } }

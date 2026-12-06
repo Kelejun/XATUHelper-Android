@@ -9,6 +9,8 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import java.time.LocalDate
 
+private const val LOGIN_FAILURE_WEB_NOTICE = "登录失败：可能是因为密码错误、触发验证码等原因"
+
 data class AcademicUi(val data: AcademicSnapshot? = null, val loading: Boolean = false, val error: String? = null, val needsLogin: Boolean = false)
 fun academicKey(kind: AcademicKind, scope: String) = "${kind.name}:$scope"
 
@@ -19,7 +21,7 @@ data class UiState(
     val currentTable: Timetable? = null, val starting: Boolean = true, val account: String = "", val table: Timetable? = null,
     val semesters: List<Semester> = emptyList(), val selectedSemester: String = "", val kind: TableKind = TableKind.STUDENT,
     val week: Int = 1, val busy: Boolean = false, val error: String? = null,
-    val webAccount: String = "", val needsLogin: Boolean = false, val showWebLogin: Boolean = false, val demo: Boolean = false,
+    val webAccount: String = "", val needsLogin: Boolean = false, val showWebLogin: Boolean = false, val webLoginNotice: String? = null, val demo: Boolean = false,
     val peerTimetables: List<PeerTimetable> = emptyList(),
     val selectedParticipantIds: List<String> = listOf(TimetableMemberID.SELF_ID),
     val appMode: AppMode = AppMode.UNAUTHENTICATED,
@@ -271,7 +273,7 @@ class HelperViewModel(
         val version = uiEpoch
         request = viewModelScope.launch {
             try { block() } catch (e: CancellationException) { throw e }
-            catch (e: WebLoginRequired) { if (uiEpoch == version) mutable.update { it.copy(showWebLogin = true, webAccount = it.webAccount.ifBlank { it.account }) } }
+            catch (e: WebLoginRequired) { if (uiEpoch == version) mutable.update { it.copy(showWebLogin = true, webLoginNotice = null, webAccount = it.webAccount.ifBlank { it.account }) } }
             catch (e: SessionExpired) { if (uiEpoch == version) mutable.update { it.copy(needsLogin = true, error = message(e)) } }
             catch (e: Exception) { if (uiEpoch == version) mutable.update { it.copy(error = message(e)) } }
             finally { if (uiEpoch == version) mutable.update { it.copy(busy = false) } }
@@ -286,23 +288,60 @@ class HelperViewModel(
         academicJobs.values.forEach { it.cancel() }
         academicJobs.clear()
     }
+    private suspend fun openWebAfterLoginFailure(account: String, version: Long) {
+        runCatching { repository.beginWebLogin() }
+        if (uiEpoch == version) {
+            mutable.update {
+                it.copy(
+                    showWebLogin = true,
+                    webAccount = account.ifBlank { it.webAccount.ifBlank { it.account } },
+                    webLoginNotice = LOGIN_FAILURE_WEB_NOTICE,
+                    error = null
+                )
+            }
+        }
+    }
     fun login(account: String, password: String) {
         if (account.isBlank() || password.isEmpty()) { mutable.update { it.copy(error = "请填写学号和密码") }; return }
         resetSessionWork()
-        mutable.update { it.copy(webAccount = account.trim()) }
-        action { accept(repository.login(account.trim(), password)) }
+        val trimmed = account.trim()
+        mutable.update { it.copy(webAccount = trimmed, webLoginNotice = null, busy = true, error = null) }
+        val version = uiEpoch
+        request = viewModelScope.launch {
+            try {
+                accept(repository.login(trimmed, password))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: PostAuthParseFailure) {
+                if (uiEpoch == version) mutable.update { it.copy(showWebLogin = false, webLoginNotice = null, error = message(e)) }
+            } catch (e: Exception) {
+                openWebAfterLoginFailure(trimmed, version)
+            } finally {
+                if (uiEpoch == version) mutable.update { it.copy(busy = false) }
+            }
+        }
     }
     private fun parseMonday(text: String): LocalDate? = if (text.isBlank()) null else runCatching { LocalDate.parse(text) }.getOrElse { throw IllegalArgumentException("日期格式应为 yyyy-MM-dd，例如 2026-09-07") }
-    fun openWeb(account: String) {
-        if (account.isBlank()) { mutable.update { it.copy(error = "请先填写学号，用于区分本地课表") }; return }
-        resetSessionWork()
-        action { repository.beginWebLogin(); mutable.update { it.copy(webAccount = account.trim(), showWebLogin = true, error = null) } }
-    }
     fun finishWeb() {
-        mutable.update { it.copy(showWebLogin = false) }
-        action { accept(repository.completeWebLogin(mutable.value.webAccount)) }
+        if (mutable.value.busy) return
+        val account = mutable.value.webAccount
+        mutable.update { it.copy(showWebLogin = false, webLoginNotice = null, busy = true, error = null) }
+        val version = uiEpoch
+        request = viewModelScope.launch {
+            try {
+                accept(repository.completeWebLogin(account))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ParseFailure) {
+                if (uiEpoch == version) mutable.update { it.copy(showWebLogin = false, webLoginNotice = null, error = message(e)) }
+            } catch (e: Exception) {
+                openWebAfterLoginFailure(account, version)
+            } finally {
+                if (uiEpoch == version) mutable.update { it.copy(busy = false) }
+            }
+        }
     }
-    fun closeWeb() { mutable.update { it.copy(showWebLogin = false) } }
+    fun closeWeb() { mutable.update { it.copy(showWebLogin = false, webLoginNotice = null) } }
     fun webError(message: String) { mutable.update { it.copy(error = message) } }
     private suspend fun loadOrCreateStandaloneWorkspace(): StandaloneWorkspace = withContext(Dispatchers.IO) {
         val loaded = standaloneStore.load()
@@ -346,6 +385,7 @@ class HelperViewModel(
                 demo = false,
                 needsLogin = false,
                 showWebLogin = false,
+                webLoginNotice = null,
                 error = null,
                 notice = null,
                 academic = emptyMap(),
@@ -548,6 +588,8 @@ class HelperViewModel(
                 selectedSemester = table.semester.id,
                 kind = table.kind,
                 needsLogin = false,
+                showWebLogin = false,
+                webLoginNotice = null,
                 demo = isDemo,
                 week = weekOf(LocalDate.parse(table.monday), schoolToday()),
                 peerTimetables = nextPeers,
