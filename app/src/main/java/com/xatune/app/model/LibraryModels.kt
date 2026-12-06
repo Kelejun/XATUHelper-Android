@@ -6,7 +6,7 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 
 object LibraryConstants {
-    const val HOME_URL = "https://space.xatu.edu.cn/mspace/#/index"
+    const val HOME_URL = "https://space.xatu.edu.cn/mspace/index"
     const val BASE_API_URL = "https://space.xatu.edu.cn/meta-local"
     const val CAS_ENTRY_URL =
         "https://authserver.xatu.edu.cn/authserver/login?service=https%3A%2F%2Fspace.xatu.edu.cn%2Fmeta-local%2Fopac%2Fcas%2Frosetta"
@@ -14,7 +14,7 @@ object LibraryConstants {
 
     fun webUrl(hashPath: String): String {
         val normalized = if (hashPath.startsWith("/")) hashPath else "/$hashPath"
-        return "https://space.xatu.edu.cn/mspace/#$normalized"
+        return "https://space.xatu.edu.cn/mspace$normalized"
     }
 }
 
