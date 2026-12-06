@@ -1764,11 +1764,27 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(Modifier.width(gutter).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                    Text("节次", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier.semantics { contentDescription = "${monday.monthValue}月" }
+                    ) {
+                        Text(
+                            "${monday.monthValue}",
+                            style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, platformStyle = compactText),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            "月",
+                            style = TextStyle(fontSize = 9.5.sp, fontWeight = FontWeight.Normal, platformStyle = compactText),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
                 repeat(days) { day ->
                     val date = monday.plusDays(day.toLong())
                     val today = date == schoolToday()
+                    val isCrossMonthFirstDay = date.dayOfMonth == 1 && date.monthValue != monday.monthValue
                     Column(
                         Modifier.width(dayWidth).fillMaxHeight(),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1781,8 +1797,18 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                         )
                         Spacer(Modifier.height(1.dp))
                         Text(
-                            "${date.dayOfMonth}",
-                            style = TextStyle(fontSize = 14.sp, fontWeight = if (today) FontWeight.Bold else FontWeight.Normal, platformStyle = compactText),
+                            if (isCrossMonthFirstDay) "${date.monthValue}月" else "${date.dayOfMonth}",
+                            style = TextStyle(
+                                fontSize = if (isCrossMonthFirstDay) 11.5.sp else 14.sp,
+                                fontWeight = when {
+                                    today -> FontWeight.Bold
+                                    isCrossMonthFirstDay -> FontWeight.SemiBold
+                                    else -> FontWeight.Normal
+                                },
+                                platformStyle = compactText
+                            ),
+                            maxLines = 1,
+                            softWrap = false,
                             color = if (today) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                         )
                     }
