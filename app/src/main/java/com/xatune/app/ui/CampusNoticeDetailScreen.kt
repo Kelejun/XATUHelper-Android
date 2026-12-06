@@ -536,7 +536,7 @@ private fun NoticeFallbackCard(
                 ) {
                     Icon(Icons.Default.Language, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("查看原文网页")
+                    Text("查看原文")
                 }
             }
         }
