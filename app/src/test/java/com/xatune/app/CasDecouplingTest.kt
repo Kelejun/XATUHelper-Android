@@ -17,6 +17,10 @@ class CasDecouplingTest {
             "http://jwgl2018.xatu.edu.cn/eams/homeExt.action",
             SchoolUrls.eamsLogin.toHttpUrl().queryParameter("service")
         )
+        assertEquals(
+            "http://jwgl2018.xatu.edu.cn/eams/homeExt.action",
+            com.xatune.app.data.CasHttps.upgrade("https://jwgl2018.xatu.edu.cn/eams/homeExt.action")
+        )
     }
 
     @Test

@@ -74,7 +74,10 @@ class SchoolCookies(private val manager: CookieManager, private val vault: Secre
         }
         manager.flush()
     }
-    override fun loadForRequest(url: HttpUrl): List<Cookie> = manager.getCookie(url.toString()).orEmpty().split(';').mapNotNull { Cookie.parse(url, it.trim()) }
+    override fun loadForRequest(url: HttpUrl): List<Cookie> =
+        manager.getCookie(url.toString()).orEmpty().split(';')
+            .mapNotNull { Cookie.parse(url, it.trim()) }
+            .filter { it.value.isNotEmpty() }
     @Synchronized fun snapshot(): List<CookieRecord> {
         manager.flush()
         val records = if (WebViewFeature.isFeatureSupported(WebViewFeature.GET_COOKIE_INFO)) {
@@ -108,9 +111,9 @@ class SchoolCookies(private val manager: CookieManager, private val vault: Secre
             }
         }.distinct()
         names.forEach { name ->
-            onMainAndWait { done -> manager.setCookie("http://jwgl2018.xatu.edu.cn/", "$name=; Path=/; Max-Age=0") { done.countDown() } }
-            onMainAndWait { done -> manager.setCookie(SchoolUrls.eams, "$name=; Path=/eams; Max-Age=0") { done.countDown() } }
-            onMainAndWait { done -> manager.setCookie(SchoolUrls.eams, "$name=; Path=/eams/; Max-Age=0") { done.countDown() } }
+            onMainAndWait { done -> manager.setCookie("http://jwgl2018.xatu.edu.cn/", "$name=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT") { done.countDown() } }
+            onMainAndWait { done -> manager.setCookie(SchoolUrls.eams, "$name=; Path=/eams; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT") { done.countDown() } }
+            onMainAndWait { done -> manager.setCookie(SchoolUrls.eams, "$name=; Path=/eams/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT") { done.countDown() } }
         }
         captured?.keys?.removeAll { it.contains("jwgl2018.xatu.edu.cn", ignoreCase = true) }
         manager.flush()
@@ -154,11 +157,30 @@ class SchoolNetwork(
             if (!allowed) throw java.io.IOException("认证跳转到了未支持的地址，请使用网页登录")
             chain.proceed(request.newBuilder().header("User-Agent", "Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36 XATUHelper/0.1").build())
         }.build()
+    private fun isUnexpectedEndOfStream(e: java.io.IOException): Boolean =
+        e is java.io.EOFException || e.message?.contains("unexpected end of stream", ignoreCase = true) == true
     private fun request(url: String, form: Map<String, String>? = null, auth: Boolean = true): Pair<String, String> {
         sessionCheck()
-        val builder = Request.Builder().url(CasHttps.upgrade(url))
-        form?.let { values -> builder.post(FormBody.Builder().apply { values.forEach { (k, v) -> add(k, v) } }.build()) }
-        val response = try { client.newCall(builder.build()).execute() } catch (e: java.net.ProtocolException) { throw SessionExpired() }
+        fun execute(closeConnection: Boolean): Response {
+            val builder = Request.Builder().url(CasHttps.upgrade(url))
+            if (closeConnection) builder.header("Connection", "close")
+            form?.let { values -> builder.post(FormBody.Builder().apply { values.forEach { (k, v) -> add(k, v) } }.build()) }
+            return client.newCall(builder.build()).execute()
+        }
+        val response = try {
+            execute(closeConnection = false)
+        } catch (e: java.net.ProtocolException) {
+            throw SessionExpired()
+        } catch (e: java.io.IOException) {
+            if (!isUnexpectedEndOfStream(e)) throw e
+            sessionCheck()
+            client.connectionPool.evictAll()
+            try {
+                execute(closeConnection = true)
+            } catch (retryError: java.net.ProtocolException) {
+                throw SessionExpired()
+            }
+        }
         response.use {
             sessionCheck()
             if (!it.isSuccessful) throw java.io.IOException("学校服务返回 HTTP ${it.code}，请稍后重试")
