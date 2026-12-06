@@ -61,11 +61,44 @@ data class SchoolAdapterEntry(
     val name: String,
     val category: SchoolAdapterCategory,
     val url: String,
-    val engine: TimetableEngineID,
+    val engine: TimetableEngineID? = null,
+    val hasDedicatedScript: Boolean? = null,
     val maintainer: String,
     val sourcePath: String,
     val description: String
-)
+) {
+    val hasDedicatedAdapter: Boolean
+        get() = (hasDedicatedScript ?: sourcePath.isNotBlank()) && sourcePath.isNotBlank()
+
+    val summaryShortName: String
+        get() = if (hasDedicatedAdapter) {
+            engine?.let { "专属适配（${it.shortName}）" } ?: "专属适配"
+        } else {
+            engine?.shortName ?: "通用教务"
+        }
+
+    val summaryDisplayName: String
+        get() = if (hasDedicatedAdapter) {
+            engine?.let { "本校专属适配 · ${it.displayName}" } ?: "本校专属适配"
+        } else {
+            engine?.displayName ?: "通用教务"
+        }
+}
+
+sealed interface UniversalImportMode {
+    val shortName: String
+    val displayName: String
+
+    data class Dedicated(val sourcePath: String) : UniversalImportMode {
+        override val shortName: String = "专属适配"
+        override val displayName: String = "本校专属适配"
+    }
+
+    data class Universal(val engine: TimetableEngineID) : UniversalImportMode {
+        override val shortName: String get() = engine.shortName
+        override val displayName: String get() = engine.displayName
+    }
+}
 
 data class SchoolEntry(
     val id: String,
@@ -109,7 +142,17 @@ data class UniversalEngineEntry(
 data class UniversalEngineBundle(
     val schemaVersion: Int,
     val common: String,
+    val shiguangShim: String? = null,
     val engines: List<UniversalEngineEntry>
+)
+
+data class SchoolScriptsBundle(
+    val schemaVersion: Int,
+    val sourceRepository: String? = null,
+    val sourceCommit: String? = null,
+    val generatedAt: String? = null,
+    val scriptCount: Int? = null,
+    val scripts: Map<String, String> = emptyMap()
 )
 
 data class ContributorAttribution(
@@ -235,7 +278,15 @@ data class UniversalImportTarget(
     val displayTitle: String,
     val adapterName: String,
     val urlString: String,
-    val engine: TimetableEngineID,
+    val engine: TimetableEngineID? = null,
+    val hasDedicatedScript: Boolean = false,
     val maintainer: String? = null,
     val sourcePath: String? = null
-)
+) {
+    val defaultMode: UniversalImportMode
+        get() = if (hasDedicatedScript && !sourcePath.isNullOrBlank()) {
+            UniversalImportMode.Dedicated(sourcePath)
+        } else {
+            UniversalImportMode.Universal(engine ?: TimetableEngineID.ZF_NEW)
+        }
+}

@@ -13,17 +13,25 @@ import java.util.zip.Inflater
 object UniversalImportCatalog {
     private const val INDEX_ASSET_PATH = "universal/school-index.json.zlib"
     private const val ENGINES_ASSET_PATH = "universal/universal-engines.json.zlib"
+    private const val SCRIPTS_ASSET_PATH = "universal/school-scripts.json.zlib"
     private const val LICENSE_ASSET_PATH = "universal/shiguang-warehouse-LICENSE.txt"
-    private const val MAX_DECOMPRESSED_BYTES = 8 * 1024 * 1024
+    private const val MAX_DECOMPRESSED_BYTES = 16 * 1024 * 1024
 
     private val gson = Gson()
     private val maintainerSeparators = Regex("[、,，;；]+")
+    private val promptValidatorRegex = Regex(
+        """showPrompt\s*\([^;]*?,\s*["']([A-Za-z_${'$'}][A-Za-z0-9_${'$'}]*)["']\s*\)""",
+        setOf(RegexOption.DOT_MATCHES_ALL)
+    )
 
     @Volatile
     private var cachedIndex: SchoolIndexDocument? = null
 
     @Volatile
     private var cachedEngines: UniversalEngineBundle? = null
+
+    @Volatile
+    private var cachedScripts: SchoolScriptsBundle? = null
 
     @Volatile
     private var cachedLicense: String? = null
@@ -75,6 +83,17 @@ object UniversalImportCatalog {
         cachedEngines?.let { return it }
         val bytes = context.assets.open(ENGINES_ASSET_PATH).use { it.readBytes() }
         return loadEngines(bytes).also { cachedEngines = it }
+    }
+
+    fun loadScripts(compressed: ByteArray): SchoolScriptsBundle {
+        val raw = String(decompressRawDeflate(compressed), Charsets.UTF_8)
+        return gson.fromJson(raw, SchoolScriptsBundle::class.java)
+    }
+
+    fun loadBundledScripts(context: Context): SchoolScriptsBundle {
+        cachedScripts?.let { return it }
+        val bytes = context.assets.open(SCRIPTS_ASSET_PATH).use { it.readBytes() }
+        return loadScripts(bytes).also { cachedScripts = it }
     }
 
     fun loadBundledUpstreamLicense(context: Context): String {
@@ -200,6 +219,82 @@ object UniversalImportCatalog {
                         ${bundle.common}
                         ${target.script}
                         const result = await window.__XATUNE_EXTRACT__($optionsJson);
+                        window.__XATUNE_RESULTS__[$tokenJson] = { __pending: false, json: JSON.stringify(result) };
+                    } catch (e) {
+                        const msg = (e && e.message) ? String(e.message) : String(e || "提取失败");
+                        window.__XATUNE_RESULTS__[$tokenJson] = {
+                            __pending: false,
+                            json: JSON.stringify({ status: "error", message: msg, terms: [], courses: [], timeSlots: [] })
+                        };
+                    }
+                })();
+                return "started";
+            })();
+        """.trimIndent()
+    }
+
+    fun extractPromptValidatorNames(schoolScript: String): List<String> {
+        val seen = LinkedHashSet<String>()
+        promptValidatorRegex.findAll(schoolScript).forEach { match ->
+            val name = match.groupValues.getOrNull(1)?.trim().orEmpty()
+            if (name.isNotEmpty()) seen.add(name)
+        }
+        return seen.toList()
+    }
+
+    fun buildDedicatedAsyncExtractionScript(
+        bundle: UniversalEngineBundle,
+        schoolScript: String,
+        token: String
+    ): String? {
+        val shim = bundle.shiguangShim?.takeIf { it.isNotBlank() } ?: return null
+        val tokenJson = gson.toJson(token)
+        val validatorExports = extractPromptValidatorNames(schoolScript).joinToString("\n") { name ->
+            "try { if (typeof $name === 'function') { window.__xatuneValidators['$name'] = $name; } } catch (_) {}"
+        }
+        return """
+            (function() {
+                window.__XATUNE_RESULTS__ = window.__XATUNE_RESULTS__ || {};
+                window.__XATUNE_RESULTS__[$tokenJson] = { __pending: true };
+                window.__XATUNE_BRIDGE_CALLBACKS__ = window.__XATUNE_BRIDGE_CALLBACKS__ || Object.create(null);
+                window.__XATUNE_BRIDGE_SEQ__ = window.__XATUNE_BRIDGE_SEQ__ || 0;
+                window.__XATUNE_NATIVE_RESOLVE__ = function(reqId, value) {
+                    const cb = window.__XATUNE_BRIDGE_CALLBACKS__[reqId];
+                    if (cb) {
+                        delete window.__XATUNE_BRIDGE_CALLBACKS__[reqId];
+                        cb(value);
+                    }
+                };
+                window.__XATUNE_NATIVE_BRIDGE__ = {
+                    postMessage: function(payload) {
+                        return new Promise(function(resolve) {
+                            const bridge = window.__XATUNE_ANDROID_UI__;
+                            if (!bridge || typeof bridge.postMessage !== 'function') {
+                                resolve(null);
+                                return;
+                            }
+                            const reqId = 'req_' + (++window.__XATUNE_BRIDGE_SEQ__);
+                            if (payload && payload.type === 'toast') {
+                                bridge.postMessage(reqId, JSON.stringify(payload));
+                                resolve(null);
+                                return;
+                            }
+                            window.__XATUNE_BRIDGE_CALLBACKS__[reqId] = resolve;
+                            bridge.postMessage(reqId, JSON.stringify(payload));
+                        });
+                    }
+                };
+                (async function() {
+                    try {
+                        ${bundle.common}
+                        $shim
+                        window.__xatuneValidators = Object.create(null);
+                        const result = await window.__XATUNE_SHIGUANG_RUN__(function() {
+                            $validatorExports
+                            $schoolScript
+                            ;
+                            $validatorExports
+                        });
                         window.__XATUNE_RESULTS__[$tokenJson] = { __pending: false, json: JSON.stringify(result) };
                     } catch (e) {
                         const msg = (e && e.message) ? String(e.message) : String(e || "提取失败");

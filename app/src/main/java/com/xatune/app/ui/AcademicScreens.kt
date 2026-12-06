@@ -149,8 +149,10 @@ fun AcademicScreen(
                             }
                         }
                     }
-                    Box(Modifier.padding(horizontal = 20.dp)) {
-                        DiagnosticExport(kind.title) { diagnosticSummary(state) }
+                    if (state.showDiagnostics) {
+                        Box(Modifier.padding(horizontal = 20.dp)) {
+                            DiagnosticExport(kind.title) { diagnosticSummary(state) }
+                        }
                     }
                     val data = reading.data
                     if (data == null) {

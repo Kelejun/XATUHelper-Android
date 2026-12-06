@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.os.Message
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
 import android.webkit.SslErrorHandler
@@ -27,6 +28,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -47,10 +49,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.google.gson.Gson
+import com.google.gson.JsonParser
 import com.xatune.app.data.UniversalImportCatalog
 import com.xatune.app.model.ImportedTermOption
 import com.xatune.app.model.TimetableEngineID
 import com.xatune.app.model.UniversalEngineBundle
+import com.xatune.app.model.UniversalImportMode
 import com.xatune.app.model.UniversalImportResult
 import com.xatune.app.model.UniversalImportStatus
 import com.xatune.app.ui.HelperTheme
@@ -66,20 +70,25 @@ class UniversalImportWebActivity : ComponentActivity() {
         const val EXTRA_URL = "url"
         const val EXTRA_DISPLAY_TITLE = "display_title"
         const val EXTRA_ENGINE = "engine"
+        const val EXTRA_SOURCE_PATH = "source_path"
+        const val EXTRA_HAS_DEDICATED_SCRIPT = "has_dedicated_script"
         const val EXTRA_MAINTAINER = "maintainer"
         const val EXTRA_RESULT_JSON = "result_json"
         const val EXTRA_RESULT_FILE = "result_file"
         const val EXTRA_EFFECTIVE_ENGINE = "effective_engine"
 
+        private const val BRIDGE_INTERFACE_NAME = "__XATUNE_ANDROID_UI__"
         private const val DESKTOP_USER_AGENT =
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15"
 
         internal suspend fun pollExtractionResult(
             maxAttempts: Int = 150,
             pollDelayMs: Long = 120L,
+            isPaused: () -> Boolean = { false },
             poll: suspend () -> String?
         ): String {
-            for (attempt in 0 until maxAttempts) {
+            var attempts = 0
+            while (attempts < maxAttempts) {
                 if (pollDelayMs > 0L) delay(pollDelayMs)
                 val polled = poll()
                 if (polled != null && polled != "PENDING" && polled != "MISSING") {
@@ -88,8 +97,42 @@ class UniversalImportWebActivity : ComponentActivity() {
                 if (polled == "MISSING") {
                     throw IllegalStateException("页面已跳转或刷新，请重新点击导入。")
                 }
+                if (!isPaused()) {
+                    attempts++
+                }
             }
             throw IllegalStateException("课表识别超时，请确认已打开课表页后重试。")
+        }
+    }
+
+    private data class BridgeAlertRequest(
+        val requestId: String,
+        val title: String,
+        val content: String,
+        val confirmText: String
+    )
+
+    private data class BridgeSelectionRequest(
+        val requestId: String,
+        val title: String,
+        val items: List<String>,
+        val defaultIndex: Int
+    )
+
+    private data class BridgePromptRequest(
+        val requestId: String,
+        val title: String,
+        val tip: String,
+        val defaultText: String,
+        val validatorFnName: String
+    )
+
+    private class XatuneUiBridge(
+        private val onMessage: (requestId: String, payloadJson: String) -> Unit
+    ) {
+        @JavascriptInterface
+        fun postMessage(requestId: String, payloadJson: String) {
+            onMessage(requestId, payloadJson)
         }
     }
 
@@ -107,7 +150,9 @@ class UniversalImportWebActivity : ComponentActivity() {
             return
         }
         val displayTitle = intent.getStringExtra(EXTRA_DISPLAY_TITLE).orEmpty().ifBlank { "教务系统导入" }
-        val initialEngine = TimetableEngineID.fromWire(intent.getStringExtra(EXTRA_ENGINE)) ?: TimetableEngineID.ZF_NEW
+        val initialEngine = TimetableEngineID.fromWire(intent.getStringExtra(EXTRA_ENGINE))
+        val sourcePath = intent.getStringExtra(EXTRA_SOURCE_PATH).orEmpty()
+        val hasDedicatedScript = intent.getBooleanExtra(EXTRA_HAS_DEDICATED_SCRIPT, false) && sourcePath.isNotBlank()
         val maintainer = intent.getStringExtra(EXTRA_MAINTAINER).orEmpty()
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -129,12 +174,15 @@ class UniversalImportWebActivity : ComponentActivity() {
                     initialUrl = initialUrl,
                     displayTitle = displayTitle,
                     initialEngine = initialEngine,
+                    sourcePath = sourcePath,
+                    hasDedicatedScript = hasDedicatedScript,
                     maintainer = maintainer,
                     bundle = bundle,
                     onBindWebView = { webView = it },
                     onClose = { finish() },
                     onCompleted = { resultJson, effectiveEngine ->
-                        val data = Intent().putExtra(EXTRA_EFFECTIVE_ENGINE, effectiveEngine.wireId)
+                        val data = Intent()
+                        effectiveEngine?.let { data.putExtra(EXTRA_EFFECTIVE_ENGINE, it.wireId) }
                         if (resultJson.length > 100_000) {
                             val file = File(cacheDir, "universal-import-${UUID.randomUUID()}.json")
                             file.writeText(resultJson, Charsets.UTF_8)
@@ -153,6 +201,7 @@ class UniversalImportWebActivity : ComponentActivity() {
     override fun onDestroy() {
         clearEphemeralWebData(webView)
         webView?.apply {
+            removeJavascriptInterface(BRIDGE_INTERFACE_NAME)
             stopLoading()
             webViewClient = WebViewClient()
             webChromeClient = null
@@ -188,6 +237,34 @@ class UniversalImportWebActivity : ComponentActivity() {
             }
         }
 
+    private fun resolveNativeBridge(target: WebView?, requestId: String, valueJsLiteral: String) {
+        val idJson = gson.toJson(requestId)
+        target?.evaluateJavascript(
+            "window.__XATUNE_NATIVE_RESOLVE__ && window.__XATUNE_NATIVE_RESOLVE__($idJson, $valueJsLiteral);",
+            null
+        )
+    }
+
+    private suspend fun validatePromptInput(target: WebView, text: String, validatorFnName: String): String? {
+        val cleanFn = validatorFnName.trim()
+        if (cleanFn.isEmpty()) return null
+        val fnJson = gson.toJson(cleanFn)
+        val textJson = gson.toJson(text)
+        val script = """
+            (function() {
+                try {
+                    const fn = (window.__xatuneValidators && window.__xatuneValidators[$fnJson]) || window[$fnJson];
+                    if (typeof fn !== 'function') return '';
+                    const res = fn($textJson);
+                    return (typeof res === 'string' && res.trim().length > 0) ? res : '';
+                } catch (_) {
+                    return '';
+                }
+            })();
+        """.trimIndent()
+        return evaluateJs(target, script)?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
     private suspend fun extractFromPage(
         target: WebView,
         bundle: UniversalEngineBundle,
@@ -214,16 +291,50 @@ class UniversalImportWebActivity : ComponentActivity() {
         return jsonText to parsed
     }
 
+    private suspend fun extractDedicatedFromPage(
+        target: WebView,
+        bundle: UniversalEngineBundle,
+        sourcePath: String,
+        isDialogOpen: () -> Boolean
+    ): Pair<String, UniversalImportResult> {
+        val scriptsBundle = UniversalImportCatalog.loadBundledScripts(this)
+        val schoolScript = scriptsBundle.scripts[sourcePath]
+            ?: throw IllegalStateException("未找到该校的专属适配脚本，可在右上角菜单切换通用引擎重试。")
+        val token = UUID.randomUUID().toString()
+        val startScript = UniversalImportCatalog.buildDedicatedAsyncExtractionScript(
+            bundle = bundle,
+            schoolScript = schoolScript,
+            token = token
+        ) ?: throw IllegalStateException("未找到专属脚本兼容垫片，请尝试切换通用引擎。")
+
+        val started = evaluateJs(target, startScript)
+        if (started != "started") {
+            throw IllegalStateException("专属脚本启动失败，请确认网页已加载完成。")
+        }
+
+        val pollScript = UniversalImportCatalog.buildPollResultScript(token)
+        val jsonText = pollExtractionResult(
+            maxAttempts = 400,
+            pollDelayMs = 120L,
+            isPaused = isDialogOpen
+        ) { evaluateJs(target, pollScript) }
+        val parsed = gson.fromJson(jsonText, UniversalImportResult::class.java)
+            ?: throw IllegalStateException("未能读取网页解析结果，请确认已打开个人课表页。")
+        return jsonText to parsed
+    }
+
     @Composable
     private fun UniversalImportWebScreen(
         initialUrl: String,
         displayTitle: String,
-        initialEngine: TimetableEngineID,
+        initialEngine: TimetableEngineID?,
+        sourcePath: String,
+        hasDedicatedScript: Boolean,
         maintainer: String,
         bundle: UniversalEngineBundle?,
         onBindWebView: (WebView) -> Unit,
         onClose: () -> Unit,
-        onCompleted: (String, TimetableEngineID) -> Unit
+        onCompleted: (String, TimetableEngineID?) -> Unit
     ) {
         val scope = rememberCoroutineScope()
         var currentUrl by remember { mutableStateOf(initialUrl) }
@@ -233,12 +344,24 @@ class UniversalImportWebActivity : ComponentActivity() {
         var loadError by remember { mutableStateOf<String?>(null) }
         var prefersDesktopUa by remember { mutableStateOf(false) }
         var defaultUa by remember { mutableStateOf<String?>(null) }
-        var activeEngine by remember { mutableStateOf(initialEngine) }
+        var activeMode by remember {
+            mutableStateOf<UniversalImportMode>(
+                if (hasDedicatedScript && sourcePath.isNotBlank()) {
+                    UniversalImportMode.Dedicated(sourcePath)
+                } else {
+                    UniversalImportMode.Universal(initialEngine ?: TimetableEngineID.ZF_NEW)
+                }
+            )
+        }
 
         var isExtracting by remember { mutableStateOf(false) }
+        var liveToastMessage by remember { mutableStateOf<String?>(null) }
         var statusMessage by remember { mutableStateOf<String?>(null) }
         var statusIsError by remember { mutableStateOf(false) }
         var pendingTerms by remember { mutableStateOf<List<ImportedTermOption>?>(null) }
+        var pendingAlert by remember { mutableStateOf<BridgeAlertRequest?>(null) }
+        var pendingSelection by remember { mutableStateOf<BridgeSelectionRequest?>(null) }
+        var pendingPrompt by remember { mutableStateOf<BridgePromptRequest?>(null) }
 
         var menuOpen by remember { mutableStateOf(false) }
         var showEngineDialog by remember { mutableStateOf(false) }
@@ -251,9 +374,43 @@ class UniversalImportWebActivity : ComponentActivity() {
         }
 
         val hintText = when {
+            isExtracting && !liveToastMessage.isNullOrBlank() -> liveToastMessage!!
             !statusMessage.isNullOrBlank() -> statusMessage!!
             !loadError.isNullOrBlank() -> "页面加载异常：$loadError"
             else -> "登录教务系统并打开个人课表页后点击导入"
+        }
+
+        fun handleBridgeMessage(requestId: String, payloadJson: String) {
+            runOnUiThread {
+                val obj = runCatching { JsonParser.parseString(payloadJson).asJsonObject }.getOrNull()
+                val type = obj?.get("type")?.asString.orEmpty()
+                when (type) {
+                    "toast" -> {
+                        val msg = obj?.get("message")?.asString.orEmpty().trim()
+                        if (msg.isNotEmpty()) liveToastMessage = msg
+                    }
+                    "alert" -> {
+                        val title = obj?.get("title")?.asString?.takeIf { it.isNotBlank() } ?: "提示"
+                        val content = obj?.get("content")?.asString.orEmpty()
+                        val confirmText = obj?.get("confirmText")?.asString?.takeIf { it.isNotBlank() } ?: "确定"
+                        pendingAlert = BridgeAlertRequest(requestId, title, content, confirmText)
+                    }
+                    "singleSelection" -> {
+                        val title = obj?.get("title")?.asString?.takeIf { it.isNotBlank() } ?: "请选择"
+                        val items = obj?.getAsJsonArray("items")?.map { it.asString }.orEmpty()
+                        val defaultIndex = obj?.get("defaultIndex")?.asInt ?: 0
+                        pendingSelection = BridgeSelectionRequest(requestId, title, items, defaultIndex)
+                    }
+                    "prompt" -> {
+                        val title = obj?.get("title")?.asString?.takeIf { it.isNotBlank() } ?: "请输入"
+                        val tip = obj?.get("tip")?.asString.orEmpty()
+                        val defaultText = obj?.get("defaultText")?.asString.orEmpty()
+                        val validatorFnName = obj?.get("validatorFnName")?.asString.orEmpty()
+                        pendingPrompt = BridgePromptRequest(requestId, title, tip, defaultText, validatorFnName)
+                    }
+                    else -> resolveNativeBridge(localWebView, requestId, "null")
+                }
+            }
         }
 
         fun runExtraction(termId: String?) {
@@ -270,11 +427,20 @@ class UniversalImportWebActivity : ComponentActivity() {
             }
             if (isExtracting) return
             isExtracting = true
+            liveToastMessage = null
             statusMessage = "正在识别课表…"
             statusIsError = false
             scope.launch {
                 try {
-                    val (jsonText, parsed) = extractFromPage(view, bundle, activeEngine, termId)
+                    val (jsonText, parsed) = when (val mode = activeMode) {
+                        is UniversalImportMode.Dedicated -> extractDedicatedFromPage(
+                            target = view,
+                            bundle = bundle,
+                            sourcePath = mode.sourcePath,
+                            isDialogOpen = { pendingAlert != null || pendingSelection != null || pendingPrompt != null }
+                        )
+                        is UniversalImportMode.Universal -> extractFromPage(view, bundle, mode.engine, termId)
+                    }
                     when (parsed.status) {
                         UniversalImportStatus.OK -> {
                             if (parsed.toCourses().isEmpty()) {
@@ -283,7 +449,8 @@ class UniversalImportWebActivity : ComponentActivity() {
                             } else {
                                 statusMessage = null
                                 statusIsError = false
-                                onCompleted(jsonText, activeEngine)
+                                val effectiveEngine = (activeMode as? UniversalImportMode.Universal)?.engine ?: initialEngine
+                                onCompleted(jsonText, effectiveEngine)
                             }
                         }
                         UniversalImportStatus.NEED_TERM -> {
@@ -298,7 +465,7 @@ class UniversalImportWebActivity : ComponentActivity() {
                         }
                         UniversalImportStatus.ERROR -> {
                             statusMessage = parsed.message.ifBlank {
-                                "暂未识别到课表，请确认已在个人课表页或切换教务类型。"
+                                "暂未识别到课表，请确认已在个人课表页或在右上角菜单切换解析方式。"
                             }
                             statusIsError = true
                         }
@@ -325,7 +492,7 @@ class UniversalImportWebActivity : ComponentActivity() {
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = activeEngine.displayName,
+                                text = activeMode.displayName,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -403,7 +570,7 @@ class UniversalImportWebActivity : ComponentActivity() {
                                     }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("教务类型：${activeEngine.shortName}") },
+                                    text = { Text("解析方式：${activeMode.shortName}") },
                                     leadingIcon = { Icon(Icons.Default.Tune, null) },
                                     onClick = {
                                         menuOpen = false
@@ -415,7 +582,7 @@ class UniversalImportWebActivity : ComponentActivity() {
                                     text = {
                                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                             Text(
-                                                "引擎：${activeEngine.displayName}",
+                                                "方式：${activeMode.displayName}",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -449,7 +616,7 @@ class UniversalImportWebActivity : ComponentActivity() {
                         ) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
-                                    text = activeEngine.displayName,
+                                    text = activeMode.displayName,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -503,6 +670,10 @@ class UniversalImportWebActivity : ComponentActivity() {
                             settings.javaScriptCanOpenWindowsAutomatically = true
                             settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                             settings.cacheMode = WebSettings.LOAD_NO_CACHE
+                            addJavascriptInterface(
+                                XatuneUiBridge(::handleBridgeMessage),
+                                BRIDGE_INTERFACE_NAME
+                            )
 
                             webChromeClient = object : WebChromeClient() {
                                 override fun onCreateWindow(
@@ -666,17 +837,34 @@ class UniversalImportWebActivity : ComponentActivity() {
         if (showEngineDialog) {
             AlertDialog(
                 onDismissRequest = { showEngineDialog = false },
-                title = { Text("切换教务类型") },
+                title = { Text("切换解析方式") },
                 text = {
-                    LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+                    LazyColumn(modifier = Modifier.heightIn(max = 380.dp)) {
+                        if (hasDedicatedScript && sourcePath.isNotBlank()) {
+                            item {
+                                val dedicatedMode = UniversalImportMode.Dedicated(sourcePath)
+                                ListItem(
+                                    headlineContent = { Text("本校专属适配（推荐）") },
+                                    trailingContent = if (activeMode == dedicatedMode) {
+                                        { Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary) }
+                                    } else null,
+                                    modifier = Modifier.clickable {
+                                        activeMode = dedicatedMode
+                                        showEngineDialog = false
+                                    }
+                                )
+                                HorizontalDivider()
+                            }
+                        }
                         items(TimetableEngineID.entries) { engine ->
+                            val universalMode = UniversalImportMode.Universal(engine)
                             ListItem(
                                 headlineContent = { Text(engine.displayName) },
-                                trailingContent = if (engine == activeEngine) {
+                                trailingContent = if (activeMode == universalMode) {
                                     { Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary) }
                                 } else null,
                                 modifier = Modifier.clickable {
-                                    activeEngine = engine
+                                    activeMode = universalMode
                                     showEngineDialog = false
                                 }
                             )
@@ -685,6 +873,141 @@ class UniversalImportWebActivity : ComponentActivity() {
                 },
                 confirmButton = {
                     TextButton(onClick = { showEngineDialog = false }) { Text("关闭") }
+                }
+            )
+        }
+
+        pendingAlert?.let { req ->
+            AlertDialog(
+                onDismissRequest = {
+                    pendingAlert = null
+                    resolveNativeBridge(localWebView, req.requestId, "false")
+                },
+                title = { Text(req.title) },
+                text = { Text(req.content) },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            pendingAlert = null
+                            resolveNativeBridge(localWebView, req.requestId, "true")
+                        }
+                    ) { Text(req.confirmText) }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            pendingAlert = null
+                            resolveNativeBridge(localWebView, req.requestId, "false")
+                        }
+                    ) { Text("取消") }
+                }
+            )
+        }
+
+        pendingSelection?.let { req ->
+            ModalBottomSheet(
+                onDismissRequest = {
+                    pendingSelection = null
+                    resolveNativeBridge(localWebView, req.requestId, "null")
+                }
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(req.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                    LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+                        itemsIndexed(req.items) { index, item ->
+                            ListItem(
+                                headlineContent = { Text(item) },
+                                trailingContent = if (index == req.defaultIndex) {
+                                    { Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary) }
+                                } else null,
+                                modifier = Modifier.clickable {
+                                    pendingSelection = null
+                                    resolveNativeBridge(localWebView, req.requestId, index.toString())
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        pendingPrompt?.let { req ->
+            var inputText by remember(req.requestId) { mutableStateOf(req.defaultText) }
+            var promptError by remember(req.requestId) { mutableStateOf<String?>(null) }
+            var validating by remember(req.requestId) { mutableStateOf(false) }
+
+            AlertDialog(
+                onDismissRequest = {
+                    pendingPrompt = null
+                    resolveNativeBridge(localWebView, req.requestId, "null")
+                },
+                title = { Text(req.title) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (req.tip.isNotBlank()) {
+                            Text(
+                                req.tip,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        OutlinedTextField(
+                            value = inputText,
+                            onValueChange = {
+                                inputText = it
+                                promptError = null
+                            },
+                            singleLine = true,
+                            isError = !promptError.isNullOrBlank(),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (!promptError.isNullOrBlank()) {
+                            Text(
+                                promptError!!,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = !validating,
+                        onClick = {
+                            val view = localWebView
+                            val candidate = inputText
+                            if (view == null || req.validatorFnName.isBlank()) {
+                                pendingPrompt = null
+                                resolveNativeBridge(view, req.requestId, gson.toJson(candidate))
+                            } else {
+                                validating = true
+                                scope.launch {
+                                    val err = validatePromptInput(view, candidate, req.validatorFnName)
+                                    validating = false
+                                    if (err != null) {
+                                        promptError = err
+                                    } else {
+                                        pendingPrompt = null
+                                        resolveNativeBridge(view, req.requestId, gson.toJson(candidate))
+                                    }
+                                }
+                            }
+                        }
+                    ) { Text("确定") }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            pendingPrompt = null
+                            resolveNativeBridge(localWebView, req.requestId, "null")
+                        }
+                    ) { Text("取消") }
                 }
             )
         }

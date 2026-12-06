@@ -103,7 +103,9 @@ fun UniversalImportDialog(
         val intent = Intent(context, UniversalImportWebActivity::class.java)
             .putExtra(UniversalImportWebActivity.EXTRA_URL, target.urlString)
             .putExtra(UniversalImportWebActivity.EXTRA_DISPLAY_TITLE, target.displayTitle)
-            .putExtra(UniversalImportWebActivity.EXTRA_ENGINE, target.engine.wireId)
+            .putExtra(UniversalImportWebActivity.EXTRA_ENGINE, target.engine?.wireId.orEmpty())
+            .putExtra(UniversalImportWebActivity.EXTRA_SOURCE_PATH, target.sourcePath.orEmpty())
+            .putExtra(UniversalImportWebActivity.EXTRA_HAS_DEDICATED_SCRIPT, target.hasDedicatedScript)
             .putExtra(UniversalImportWebActivity.EXTRA_MAINTAINER, target.maintainer.orEmpty())
         webLauncher.launch(intent)
     }
@@ -180,6 +182,7 @@ private fun makeTarget(school: SchoolEntry, adapter: SchoolAdapterEntry): Univer
         adapterName = adapter.name,
         urlString = adapter.url,
         engine = adapter.engine,
+        hasDedicatedScript = adapter.hasDedicatedAdapter,
         maintainer = adapter.maintainer,
         sourcePath = adapter.sourcePath
     )
@@ -352,7 +355,7 @@ private fun SchoolRow(
 ) {
     val subtitle = if (school.adapters.size == 1) {
         val adapter = school.adapters.first()
-        "${adapter.engine.shortName} · 贡献者：${adapter.maintainer}"
+        "${adapter.summaryShortName} · 贡献者：${adapter.maintainer}"
     } else {
         "${school.adapters.size} 个教务入口"
     }
@@ -423,7 +426,7 @@ private fun SchoolAdapterPickerStep(
                                                 }
                                             }
                                             Text(
-                                                "${adapter.engine.displayName} · 贡献者：${adapter.maintainer}",
+                                                "${adapter.summaryDisplayName} · 贡献者：${adapter.maintainer}",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )

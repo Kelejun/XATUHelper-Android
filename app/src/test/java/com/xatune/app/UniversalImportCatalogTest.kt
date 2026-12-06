@@ -21,26 +21,35 @@ class UniversalImportCatalogTest {
     }
 
     @Test
-    fun bundledIndexEnginesAndLicenseDecodeAndMatchContract() {
+    fun bundledIndexEnginesScriptsAndLicenseDecodeAndMatchContract() {
         val index = UniversalImportCatalog.loadIndex(assetFile("school-index.json.zlib").readBytes())
-        assertEquals(1, index.metadata.schemaVersion)
+        assertEquals(2, index.metadata.schemaVersion)
         assertEquals("https://github.com/ShiGuangSchedule/shiguang_warehouse", index.metadata.sourceRepository)
         assertEquals("MIT", index.metadata.sourceLicense)
-        assertEquals(232, index.metadata.schoolCount)
-        assertEquals(246, index.metadata.adapterCount)
-        assertEquals(232, index.schools.size)
-        assertEquals(246, index.schools.sumOf { it.adapters.size })
+        assertEquals(282, index.metadata.schoolCount)
+        assertEquals(310, index.metadata.adapterCount)
+        assertEquals(282, index.schools.size)
+        assertEquals(310, index.schools.sumOf { it.adapters.size })
         assertEquals(4, index.genericTemplates.size)
 
         val bundle = UniversalImportCatalog.loadEngines(assetFile("universal-engines.json.zlib").readBytes())
-        assertEquals(1, bundle.schemaVersion)
+        assertEquals(2, bundle.schemaVersion)
         assertEquals(TimetableEngineID.entries.size, bundle.engines.size)
         assertEquals(TimetableEngineID.entries.toSet(), bundle.engines.map { it.id }.toSet())
-        val allScripts = listOf(bundle.common) + bundle.engines.map { it.script }
-        allScripts.forEach { script ->
+        assertTrue(bundle.shiguangShim.orEmpty().contains("__XATUNE_SHIGUANG_RUN__"))
+        val universalScripts = listOf(bundle.common) + bundle.engines.map { it.script }
+        universalScripts.forEach { script ->
             assertFalse(script.contains("AndroidBridge"))
             assertFalse(script.contains("eval("))
             assertFalse(script.contains("new Function"))
+        }
+
+        val scriptsBundle = UniversalImportCatalog.loadScripts(assetFile("school-scripts.json.zlib").readBytes())
+        assertEquals(1, scriptsBundle.schemaVersion)
+        assertEquals(299, scriptsBundle.scripts.size)
+        index.schools.flatMap { it.adapters }.forEach { adapter ->
+            assertTrue("Adapter ${adapter.adapterId} should have dedicated script", adapter.hasDedicatedAdapter)
+            assertNotNull("Missing script for ${adapter.sourcePath}", scriptsBundle.scripts[adapter.sourcePath])
         }
 
         val licenseText = assetFile("shiguang-warehouse-LICENSE.txt").readText(Charsets.UTF_8)
@@ -124,6 +133,20 @@ class UniversalImportCatalogTest {
         assertTrue(script!!.contains("__XATUNE_EXTRACT__"))
         assertTrue(script.contains("\"termId\":\"2026-1\""))
         assertTrue(UniversalImportCatalog.buildPollResultScript("tok-1").contains("__XATUNE_RESULTS__"))
+
+        val sampleSchoolScript = """
+            function validateYear(v) { return false; }
+            async function run() {
+                await window.shiguangBridgePromise.showPrompt("学年", "提示", "", "validateYear");
+            }
+            run();
+        """.trimIndent()
+        assertEquals(listOf("validateYear"), UniversalImportCatalog.extractPromptValidatorNames(sampleSchoolScript))
+        val dedicated = UniversalImportCatalog.buildDedicatedAsyncExtractionScript(bundle, sampleSchoolScript, "tok-2")
+        assertNotNull(dedicated)
+        assertTrue(dedicated!!.contains("__XATUNE_SHIGUANG_RUN__"))
+        assertTrue(dedicated.contains("__XATUNE_ANDROID_UI__"))
+        assertTrue(dedicated.contains("window.__xatuneValidators['validateYear']"))
     }
 
     @Test
@@ -155,5 +178,17 @@ class UniversalImportCatalogTest {
             }
         }
         assertTrue(timeoutError.message.orEmpty().contains("课表识别超时"))
+
+        var pausedChecks = 0
+        val pausedRes = UniversalImportWebActivity.pollExtractionResult(
+            maxAttempts = 2,
+            pollDelayMs = 0L,
+            isPaused = { pausedChecks < 4 }
+        ) {
+            pausedChecks++
+            if (pausedChecks >= 5) "{\"status\":\"ok\"}" else "PENDING"
+        }
+        assertEquals("{\"status\":\"ok\"}", pausedRes)
+        assertEquals(5, pausedChecks)
     }
 }
