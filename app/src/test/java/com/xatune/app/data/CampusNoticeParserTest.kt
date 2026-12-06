@@ -168,5 +168,32 @@ class CampusNoticeParserTest {
 
         assertEquals("需校园网访问", CampusNoticeService.friendlyErrorMessage(UnknownHostException("sam.xatu.edu.cn")))
         assertEquals("请求超时", CampusNoticeService.friendlyErrorMessage(SocketTimeoutException("timeout")))
+        assertEquals("需校园网或无权访问", CampusNoticeService.friendlyErrorMessage(CampusNoticeAccessRestrictedException()))
+    }
+
+    @Test
+    fun parseDetailDetectsAccessRestrictedPage() {
+        val pageURL = "https://office.xatu.edu.cn/info/1001/1234.htm"
+        val bareHtml = "<html><body><div>无权访问此页面</div></body></html>"
+        val bareDetail = CampusNoticeParser.parseDetail(
+            html = bareHtml,
+            pageURL = pageURL,
+            fallbackTitle = "校内通知",
+            fallbackDate = "2026-12-06",
+            sourceName = "党政办公室"
+        )
+        assertTrue(bareDetail.isAccessRestricted)
+        assertTrue(bareDetail.blocks.isEmpty())
+
+        val wrappedHtml = """<html><body><div class="v_news_content"><p>无权访问此页面</p></div></body></html>"""
+        val wrappedDetail = CampusNoticeParser.parseDetail(
+            html = wrappedHtml,
+            pageURL = pageURL,
+            fallbackTitle = "校内通知",
+            fallbackDate = "2026-12-06",
+            sourceName = "党政办公室"
+        )
+        assertTrue(wrappedDetail.isAccessRestricted)
+        assertTrue(wrappedDetail.blocks.isEmpty())
     }
 }

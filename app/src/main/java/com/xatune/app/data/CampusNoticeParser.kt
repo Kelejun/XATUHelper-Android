@@ -245,15 +245,31 @@ object CampusNoticeParser {
             }
         }
 
+        val isAccessRestricted = isAccessRestrictedHTML(html, blocks)
         return CampusNoticeDetail(
             id = pageURL,
             title = fallbackTitle,
             sourceName = sourceName,
             publishedDate = fallbackDate,
             originalURLString = pageURL,
-            blocks = blocks,
-            fetchedAtMillis = System.currentTimeMillis()
+            blocks = if (isAccessRestricted) emptyList() else blocks,
+            fetchedAtMillis = System.currentTimeMillis(),
+            isAccessRestricted = isAccessRestricted
         )
+    }
+
+    fun isAccessRestrictedHTML(html: String, blocks: List<CampusNoticeBlock> = emptyList()): Boolean {
+        if (!html.contains("无权访问此页面")) return false
+        if (blocks.isEmpty()) return true
+        val hasRichBlock = blocks.any {
+            it is CampusNoticeBlock.Image || it is CampusNoticeBlock.Table || it is CampusNoticeBlock.Attachment
+        }
+        if (hasRichBlock) return false
+        val combinedText = blocks
+            .filterIsInstance<CampusNoticeBlock.Paragraph>()
+            .joinToString(" ") { it.text }
+            .trim()
+        return combinedText.isEmpty() || (combinedText.contains("无权访问此页面") && combinedText.length <= 120)
     }
 
     fun extractVSBContentHTML(html: String): String? {

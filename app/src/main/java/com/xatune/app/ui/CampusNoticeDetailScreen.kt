@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -46,6 +47,7 @@ import com.xatune.app.model.CampusNoticeBlock
 import com.xatune.app.model.CampusNoticeDetail
 import com.xatune.app.model.CampusNoticeItem
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -69,10 +71,24 @@ fun CampusNoticeDetailScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var detail by remember(item.id) { mutableStateOf<CampusNoticeDetail?>(null) }
     var isLoading by remember(item.id) { mutableStateOf(true) }
     var errorMessage by remember(item.id) { mutableStateOf<String?>(null) }
     var showsOriginalWeb by remember(item.id) { mutableStateOf(false) }
+
+    fun load(forceRefresh: Boolean = false) {
+        scope.launch {
+            isLoading = true
+            errorMessage = null
+            runCatching { service.loadDetail(item, forceRefresh = forceRefresh) }
+                .onSuccess { detail = it }
+                .onFailure { err ->
+                    errorMessage = "正文解析失败（${err.message ?: "网络异常"}），可直接查看原文。"
+                }
+            isLoading = false
+        }
+    }
 
     if (showsOriginalWeb) {
         CampusNoticeWebScreen(
@@ -87,14 +103,7 @@ fun CampusNoticeDetailScreen(
 
     LaunchedEffect(item.id) {
         service.markRead(item.id)
-        isLoading = true
-        errorMessage = null
-        runCatching { service.loadDetail(item) }
-            .onSuccess { detail = it }
-            .onFailure { err ->
-                errorMessage = "正文解析失败（${err.message ?: "网络异常"}），可直接查看原文。"
-            }
-        isLoading = false
+        load()
     }
 
     Scaffold(
@@ -170,6 +179,16 @@ fun CampusNoticeDetailScreen(
                     errorMessage != null -> {
                         NoticeFallbackCard(
                             message = errorMessage.orEmpty(),
+                            onRetry = { load(forceRefresh = true) },
+                            onOpenOriginal = { showsOriginalWeb = true }
+                        )
+                    }
+
+                    detail?.isAccessRestricted == true -> {
+                        NoticeFallbackCard(
+                            title = "暂时无法查看此页面",
+                            message = "该通知可能需要连接校园网后才能查看；如果您当前已连接校园网，则说明该页面确实无访问权限。",
+                            onRetry = { load(forceRefresh = true) },
                             onOpenOriginal = { showsOriginalWeb = true }
                         )
                     }
@@ -330,6 +349,7 @@ private fun NoticeRemoteImage(urlString: String, alt: String?) {
 @Composable
 private fun NoticeTableView(rows: List<List<String>>) {
     val colCount = rows.maxOfOrNull { it.size } ?: 1
+    val colWidths = remember(rows, colCount) { computeTableColumnWidths(rows, colCount) }
     val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
     val headerBg = MaterialTheme.colorScheme.surfaceContainerHighest
     val bodyBg = MaterialTheme.colorScheme.surfaceContainerLow
@@ -354,7 +374,7 @@ private fun NoticeTableView(rows: List<List<String>>) {
                         val cellText = row.getOrElse(colIndex) { "" }
                         Box(
                             modifier = Modifier
-                                .widthIn(min = 84.dp, max = 220.dp)
+                                .width(colWidths[colIndex])
                                 .fillMaxHeight()
                                 .border(0.5.dp, borderColor.copy(alpha = 0.5f))
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -374,6 +394,28 @@ private fun NoticeTableView(rows: List<List<String>>) {
             }
         }
     }
+}
+
+private fun computeTableColumnWidths(rows: List<List<String>>, colCount: Int): List<Dp> =
+    List(colCount) { colIndex ->
+        var maxWidthDp = 64f
+        for (row in rows) {
+            val text = row.getOrElse(colIndex) { "" }
+            val longestLine = text.lineSequence().maxOfOrNull { estimateTextWidthDp(it) } ?: 0f
+            val candidate = longestLine + 24f
+            if (candidate > maxWidthDp) {
+                maxWidthDp = candidate
+            }
+        }
+        maxWidthDp.coerceIn(64f, 220f).dp
+    }
+
+private fun estimateTextWidthDp(text: String): Float {
+    var width = 0f
+    for (ch in text) {
+        width += if (ch.code > 0x7F) 13.5f else 7.8f
+    }
+    return width
 }
 
 @Composable
@@ -450,6 +492,8 @@ private fun attachmentIcon(ext: String?): ImageVector = when (ext?.lowercase(Loc
 @Composable
 private fun NoticeFallbackCard(
     message: String,
+    title: String? = null,
+    onRetry: (() -> Unit)? = null,
     onOpenOriginal: () -> Unit
 ) {
     Surface(
@@ -461,18 +505,39 @@ private fun NoticeFallbackCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            if (!title.isNullOrBlank()) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Button(
-                onClick = onOpenOriginal,
-                modifier = Modifier.fillMaxWidth()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Icon(Icons.Default.Language, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("查看原文网页")
+                if (onRetry != null) {
+                    OutlinedButton(
+                        onClick = onRetry,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("重试")
+                    }
+                }
+                Button(
+                    onClick = onOpenOriginal,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.Language, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("查看原文网页")
+                }
             }
         }
     }

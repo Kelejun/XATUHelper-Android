@@ -51,7 +51,8 @@ data class CampusNoticeDetail(
     val publishedDate: String,
     val originalURLString: String,
     val blocks: List<CampusNoticeBlock>,
-    val fetchedAtMillis: Long
+    val fetchedAtMillis: Long,
+    val isAccessRestricted: Boolean = false
 )
 
 data class CampusNoticeSourceFailure(

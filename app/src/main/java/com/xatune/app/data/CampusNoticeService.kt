@@ -34,6 +34,8 @@ import java.nio.charset.CodingErrorAction
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
+class CampusNoticeAccessRestrictedException : IOException("无权访问此页面")
+
 class CampusNoticeService(
     private val context: Context,
     private val client: OkHttpClient = defaultClient()
@@ -276,6 +278,9 @@ class CampusNoticeService(
             fallbackDate = item.publishedDate,
             sourceName = item.sourceName
         )
+        if (detail.isAccessRestricted) {
+            return detail
+        }
         detailCache[item.id] = detail
         if (detailCache.size > 100) {
             val trimmed = detailCache.entries
@@ -295,7 +300,11 @@ class CampusNoticeService(
         urlString: String
     ): Result<CampusNoticeListPage> = runCatching {
         val html = fetchHTML(urlString)
-        CampusNoticeParser.parseListPage(html = html, baseURL = urlString, source = source)
+        val page = CampusNoticeParser.parseListPage(html = html, baseURL = urlString, source = source)
+        if (page.items.isEmpty() && html.contains("无权访问此页面")) {
+            throw CampusNoticeAccessRestrictedException()
+        }
+        page
     }
 
     private fun fetchHTML(urlString: String): String {
@@ -368,6 +377,7 @@ class CampusNoticeService(
         }
 
         internal fun friendlyErrorMessage(error: Throwable): String = when (error) {
+            is CampusNoticeAccessRestrictedException -> "需校园网或无权访问"
             is UnknownHostException -> "需校园网访问"
             is SocketTimeoutException, is InterruptedIOException -> "请求超时"
             is NoRouteToHostException, is ConnectException -> "无网络连接"
