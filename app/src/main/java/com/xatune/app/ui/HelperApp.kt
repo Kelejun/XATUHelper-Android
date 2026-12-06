@@ -500,6 +500,13 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                 onBack = { page = null }
             )
         }
+        "campusNotices" -> {
+            val noticeService = (LocalContext.current.applicationContext as com.xatune.app.HelperApplication).campusNoticeService
+            CampusNoticesScreen(
+                service = noticeService,
+                onBack = { page = null }
+            )
+        }
         in CampusLinks.pages.keys -> CampusWeb(destination!!, { model.browserClosed(); page = parentPage(destination) }, onSessionExpired = model::webSessionExpired)
         "exams", "grades", "plan" -> AcademicScreen(when (destination) { "exams" -> AcademicKind.EXAMS; "grades" -> AcademicKind.GRADES; else -> AcademicKind.PLAN }, state, model, { page = null }, onRelogin, { page = if (destination == "plan") "planWeb" else "eams" }, initialScope = academicScope)
         else -> {
@@ -1970,6 +1977,7 @@ private data class CampusEntry(
             CampusEntry("leave", "请销假", "请假、销假都在这里", Icons.Default.Description)
         )),
         Triple("课外", 2, listOf(
+            CampusEntry("campusNotices", "通知公告", "教务处、各学院公告聚合", Icons.Default.Newspaper),
             CampusEntry("library", "图书馆", "馆藏检索、借阅与续借", Icons.Default.LocalLibrary),
             CampusEntry("xgyj", "西工印迹", "第二课堂、活动与学分", Icons.Default.EmojiEvents)
         )),
