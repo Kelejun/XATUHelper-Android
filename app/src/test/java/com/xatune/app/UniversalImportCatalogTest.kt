@@ -26,10 +26,10 @@ class UniversalImportCatalogTest {
         assertEquals(2, index.metadata.schemaVersion)
         assertEquals("https://github.com/ShiGuangSchedule/shiguang_warehouse", index.metadata.sourceRepository)
         assertEquals("MIT", index.metadata.sourceLicense)
-        assertEquals(282, index.metadata.schoolCount)
-        assertEquals(310, index.metadata.adapterCount)
-        assertEquals(282, index.schools.size)
-        assertEquals(310, index.schools.sumOf { it.adapters.size })
+        assertEquals(283, index.metadata.schoolCount)
+        assertEquals(311, index.metadata.adapterCount)
+        assertEquals(283, index.schools.size)
+        assertEquals(311, index.schools.sumOf { it.adapters.size })
         assertEquals(4, index.genericTemplates.size)
 
         val bundle = UniversalImportCatalog.loadEngines(assetFile("universal-engines.json.zlib").readBytes())
@@ -48,9 +48,17 @@ class UniversalImportCatalogTest {
         assertEquals(1, scriptsBundle.schemaVersion)
         assertEquals(299, scriptsBundle.scripts.size)
         index.schools.flatMap { it.adapters }.forEach { adapter ->
-            assertTrue("Adapter ${adapter.adapterId} should have dedicated script", adapter.hasDedicatedAdapter)
-            assertNotNull("Missing script for ${adapter.sourcePath}", scriptsBundle.scripts[adapter.sourcePath])
+            if (adapter.hasDedicatedAdapter) {
+                assertNotNull("Missing script for ${adapter.sourcePath}", scriptsBundle.scripts[adapter.sourcePath])
+            } else {
+                assertNotNull("Universal adapter ${adapter.adapterId} must specify engine", adapter.engine)
+            }
         }
+        val zcst = index.schools.firstOrNull { it.id == "ZCST" }
+        assertNotNull("ZCST should be included in school index", zcst)
+        assertEquals("珠海科技学院", zcst!!.name)
+        assertEquals(TimetableEngineID.ZF_NEW, zcst.adapters.single().engine)
+        assertFalse(zcst.adapters.single().hasDedicatedAdapter)
 
         val licenseText = assetFile("shiguang-warehouse-LICENSE.txt").readText(Charsets.UTF_8)
         assertTrue(licenseText.contains("MIT License"))
