@@ -18,6 +18,8 @@ class HelperApplication : Application() {
     val updates by lazy { AppUpdateRepository(UpdatePreferences(this)) }
     val peerStore by lazy { PeerTimetableStore(this) }
     val standaloneStore by lazy { StandaloneTimetableStore(this) }
+    val xgYjService by lazy { XgYjService(this) }
+    val libraryService by lazy { LibraryService(this, cookies, store, SecretVault(this)) }
     override fun onCreate() {
         super.onCreate()
         if (android.os.Build.VERSION.SDK_INT >= 28) {

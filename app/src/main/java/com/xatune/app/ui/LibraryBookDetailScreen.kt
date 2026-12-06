@@ -1,0 +1,228 @@
+package com.xatune.app.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.xatune.app.data.LibraryService
+import com.xatune.app.model.LibraryBookDetail
+import com.xatune.app.model.LibraryConstants
+import com.xatune.app.model.LibraryHoldingItem
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LibraryBookDetailScreen(
+    bibId: String,
+    initialTitle: String,
+    service: LibraryService,
+    onBack: () -> Unit,
+    onOpenWeb: (String, String) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var detail by remember { mutableStateOf<LibraryBookDetail?>(null) }
+    var holdings by remember { mutableStateOf<List<LibraryHoldingItem>>(emptyList()) }
+    var isLoading by remember { mutableStateOf(true) }
+    var errorText by remember { mutableStateOf<String?>(null) }
+
+    fun load() {
+        scope.launch {
+            isLoading = true
+            errorText = null
+            runCatching {
+                val d = async { service.fetchBookDetail(bibId) }
+                val h = async { service.fetchBookHoldings(bibId) }
+                d.await() to h.await()
+            }.onSuccess { (d, h) ->
+                detail = d
+                holdings = h
+            }.onFailure { err ->
+                errorText = err.message ?: "加载失败"
+            }
+            isLoading = false
+        }
+    }
+
+    LaunchedEffect(bibId) { load() }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        detail?.title ?: initialTitle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                    }
+                },
+                actions = {
+                    TextButton(onClick = {
+                        scope.launch {
+                            runCatching { service.ensureSession() }
+                            onOpenWeb(
+                                detail?.title ?: initialTitle,
+                                LibraryConstants.webUrl("/searchDetailLocal/$bibId")
+                            )
+                        }
+                    }) {
+                        Icon(Icons.Default.Language, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("网页版")
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        when {
+            isLoading && detail == null -> {
+                Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            }
+            errorText != null && detail == null -> {
+                Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(errorText ?: "加载失败", color = MaterialTheme.colorScheme.error)
+                        Spacer(Modifier.height(12.dp))
+                        Button(onClick = { load() }) { Text("重试") }
+                    }
+                }
+            }
+            else -> {
+                val d = detail
+                val availableCount = holdings.count { it.isAvailable }
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize().padding(padding),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (d != null) {
+                        item {
+                            Card(shape = RoundedCornerShape(16.dp)) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(d.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                                    if (d.author.isNotEmpty()) {
+                                        Text(d.author, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    val pub = listOf(d.publisher, d.pubYear).filter { it.isNotEmpty() }.joinToString(" · ")
+                                    if (pub.isNotEmpty()) {
+                                        Text(pub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    HorizontalDivider()
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Column {
+                                            if (d.callNo.isNotEmpty()) {
+                                                Text("索书号：${d.callNo}", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                                            }
+                                            if (d.isbn.isNotEmpty()) {
+                                                Text("ISBN：${d.isbn}", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                                            }
+                                        }
+                                        Text(
+                                            "可借 $availableCount / ${holdings.size}",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = if (availableCount > 0) Color(0xFF16A34A) else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    item {
+                        Text("馆藏分布（${holdings.size}）", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    }
+
+                    if (holdings.isEmpty()) {
+                        item {
+                            Card(shape = RoundedCornerShape(12.dp)) {
+                                Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
+                                    Text("暂无馆藏复本信息", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    } else {
+                        items(holdings, key = { it.itemId.ifBlank { it.barCode } }) { item ->
+                            Card(shape = RoundedCornerShape(12.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text(
+                                            item.locationName.ifBlank { item.library },
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                        Text(
+                                            listOfNotNull(
+                                                item.callNo.takeIf { it.isNotEmpty() }?.let { "索书号：$it" },
+                                                item.barCode.takeIf { it.isNotEmpty() }?.let { "条码：$it" }
+                                            ).joinToString("  "),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        if (item.vol.isNotEmpty()) {
+                                            Text("卷期：${item.vol}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                    val statusText = item.status.ifBlank { if (item.isAvailable) "可借" else "不可借" }
+                                    Surface(
+                                        color = if (item.isAvailable) Color(0xFF16A34A).copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant,
+                                        shape = RoundedCornerShape(50)
+                                    ) {
+                                        Text(
+                                            statusText,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (item.isAvailable) Color(0xFF16A34A) else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (d != null && d.detailEntries.isNotEmpty()) {
+                        item {
+                            Text("编目详情", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        }
+                        item {
+                            Card(shape = RoundedCornerShape(14.dp)) {
+                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    d.detailEntries.forEachIndexed { idx, (k, v) ->
+                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(k, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(v, style = MaterialTheme.typography.bodySmall)
+                                        }
+                                        if (idx < d.detailEntries.lastIndex) HorizontalDivider()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

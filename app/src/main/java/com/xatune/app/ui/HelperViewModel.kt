@@ -42,6 +42,7 @@ class HelperViewModel(
     private val peerStore: PeerTimetableStorage = InMemoryPeerTimetableStore(),
     private val updateSchedule: suspend () -> Unit = {},
     private val standaloneStore: StandaloneTimetableStorage = InMemoryStandaloneTimetableStore(),
+    private val onLogoutCleanup: () -> Unit = {},
     private val syncSystems: suspend () -> Unit = {}
 ) : ViewModel() {
     val updateState = updates?.state ?: MutableStateFlow(UpdateUi()).asStateFlow()
@@ -936,6 +937,7 @@ class HelperViewModel(
     } }
     fun logout() {
         resetSessionWork()
+        onLogoutCleanup()
         Periods.current = PeriodScheduleConfig.xatuDefault
         mutable.value = UiState(starting = false, appMode = AppMode.UNAUTHENTICATED, periodSchedule = PeriodScheduleConfig.xatuDefault)
         action {

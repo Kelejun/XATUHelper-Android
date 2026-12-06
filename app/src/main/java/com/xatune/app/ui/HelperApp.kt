@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -481,6 +482,24 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
         "notifications" -> model.campus?.let { ReminderScreen(it, { page = remindersReturn }, isStandalone = state.isStandalone) }
         "checkinLocation" -> CheckinLocationPicker { page = "settings" }
         "widgets" -> WidgetSettings({ page = if (state.isStandalone) null else "settings" }, campusState, isStandalone = state.isStandalone)
+        "xgyj" -> {
+            val xgYjService = (LocalContext.current.applicationContext as com.xatune.app.HelperApplication).xgYjService
+            val prefill = state.account.takeIf { it.isNotBlank() && it != "__demo__" && it != STANDALONE_ACCOUNT_ID }.orEmpty()
+            XgYjScreen(
+                service = xgYjService,
+                defaultAccount = prefill,
+                onBack = { page = null }
+            )
+        }
+        "library" -> {
+            val libraryService = (LocalContext.current.applicationContext as com.xatune.app.HelperApplication).libraryService
+            val prefill = state.account.takeIf { it.isNotBlank() && it != "__demo__" && it != STANDALONE_ACCOUNT_ID }.orEmpty()
+            LibraryScreen(
+                service = libraryService,
+                defaultAccount = prefill,
+                onBack = { page = null }
+            )
+        }
         in CampusLinks.pages.keys -> CampusWeb(destination!!, { model.browserClosed(); page = parentPage(destination) }, onSessionExpired = model::webSessionExpired)
         "exams", "grades", "plan" -> AcademicScreen(when (destination) { "exams" -> AcademicKind.EXAMS; "grades" -> AcademicKind.GRADES; else -> AcademicKind.PLAN }, state, model, { page = null }, onRelogin, { page = if (destination == "plan") "planWeb" else "eams" }, initialScope = academicScope)
         else -> {
@@ -1951,6 +1970,8 @@ private data class CampusEntry(
             CampusEntry("leave", "请销假", "请假、销假都在这里", Icons.Default.Description)
         )),
         Triple("杂项", 2, listOf(
+            CampusEntry("xgyj", "西工印迹", "第二课堂、活动与学分", Icons.Default.EmojiEvents),
+            CampusEntry("library", "图书馆", "馆藏检索、借阅与续借", Icons.Default.LocalLibrary),
             CampusEntry("ehall", "一网通办", "更多校园线上服务", Icons.Default.Apps),
             CampusEntry("eams", "教务系统", "进入学校教务网页", Icons.Default.Language)
         ))

@@ -45,6 +45,11 @@ class MainActivity : ComponentActivity() {
                 updates = (application as HelperApplication).updates,
                 peerStore = (application as HelperApplication).peerStore,
                 standaloneStore = (application as HelperApplication).standaloneStore,
+                onLogoutCleanup = {
+                    val app = application as HelperApplication
+                    app.xgYjService.clearSession(clearWebStorage = true)
+                    app.libraryService.clearSession()
+                },
                 updateSchedule = { com.xatune.app.platform.UpdateScheduler.synchronize(application) }
             ) { com.xatune.app.platform.SystemCoordinator.synchronize(application) } as T
         })[HelperViewModel::class.java]
