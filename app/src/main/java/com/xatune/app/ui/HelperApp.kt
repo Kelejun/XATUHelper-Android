@@ -54,13 +54,15 @@ import java.time.format.DateTimeFormatter
     val state by model.state.collectAsStateWithLifecycle()
     val update by model.updateState.collectAsStateWithLifecycle()
     var relogin by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(state.table?.fetchedAt) { if (state.table != null && !state.needsLogin) relogin = false }
+    LaunchedEffect(state.account, state.appMode, state.table?.fetchedAt, state.needsLogin) {
+        if (state.appMode == AppMode.CAMPUS && state.account.isNotEmpty() && !state.needsLogin) relogin = false
+    }
     val screen = when {
         state.starting -> "starting"
         state.showWebLogin -> "webLogin"
         state.isStandalone && !relogin -> "main"
-        state.account.isEmpty() || state.table == null && state.selectedSemester.isEmpty() || relogin -> "login"
-        else -> "main"
+        state.appMode == AppMode.CAMPUS && state.account.isNotEmpty() && !relogin -> "main"
+        else -> "login"
     }
     ScreenTransition(screen) { destination -> when (destination) {
         "starting" -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -535,7 +537,33 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                 ) { activeTab ->
                     when (activeTab) {
                         0 -> Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                            LoadingProgress(state.busy)
+                            LoadingProgress(state.busy || state.probingAcademic)
+                            if (state.isAcademicUnsupported) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            "暂未适配研究生教务，当前仅支持本地排课或导入",
+                                            modifier = Modifier.weight(1f),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                                        )
+                                        TextButton(
+                                            onClick = model::retryAcademicDetection,
+                                            enabled = !state.probingAcademic,
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                        ) {
+                                            Text("重新检测", style = MaterialTheme.typography.labelMedium)
+                                        }
+                                    }
+                                }
+                            }
                             if (state.demo) Text("示例数据 · 未连接学校账号", Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium)
                             Reveal(state.error != null) { state.error?.let { error ->
                                 ElevatedCard(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
@@ -549,7 +577,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                                     }
                                 }
                             } }
-                            if (state.isStandalone) {
+                            if (state.isStandalone || state.isAcademicUnsupported) {
                                 Box(Modifier.weight(1f).fillMaxWidth()) {
                                     HomeScreen(
                                         state = state,
@@ -565,9 +593,21 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                                         onImportTimetable = { showUniversalImport = true }
                                     )
                                 }
+                            } else if (state.isAcademicUnsupported) {
+                                Box(Modifier.weight(1f).fillMaxWidth()) {
+                                    HomeScreen(
+                                        state = state,
+                                        onTable = { tab = 1 },
+                                        onCourse = { courseDetail = CourseDetailTarget(it) },
+                                        onAcademic = { model.campus?.dismissError(); page = it },
+                                        campus = campusState,
+                                        onAddCourse = { editRequest = CourseEditRequest(EditKind.ADD) },
+                                        onImportTimetable = { showUniversalImport = true }
+                                    )
+                                }
                             } else {
                                 androidx.compose.material3.pulltorefresh.PullToRefreshBox(
-                                    isRefreshing = state.busy,
+                                    isRefreshing = state.busy || state.probingAcademic,
                                     onRefresh = model::refresh,
                                     modifier = Modifier.weight(1f).fillMaxWidth()
                                 ) {
@@ -598,7 +638,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                                                 Icon(Icons.Default.ArrowDropDown, "切换学期", Modifier.size(20.dp))
                                             }
                                         }
-                                        if (state.isStandalone) {
+                                        if (state.isStandalone || state.isAcademicUnsupported) {
                                             DropdownMenu(
                                                 expanded = timetableTitleMenu,
                                                 onDismissRequest = { timetableTitleMenu = false }
@@ -633,6 +673,29 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                                                     }
                                                 )
                                             }
+                                        } else if (state.isAcademicUnsupported) {
+                                            DropdownMenu(
+                                                expanded = timetableTitleMenu,
+                                                onDismissRequest = { timetableTitleMenu = false }
+                                            ) {
+                                                DropdownMenuItem(
+                                                    text = { Text("导入课表") },
+                                                    leadingIcon = { Icon(Icons.Default.Download, null, Modifier.size(20.dp)) },
+                                                    onClick = {
+                                                        timetableTitleMenu = false
+                                                        showUniversalImport = true
+                                                    }
+                                                )
+                                                DropdownMenuItem(
+                                                    text = { Text("重新检测教务适配") },
+                                                    leadingIcon = { Icon(Icons.Default.Refresh, null, Modifier.size(20.dp)) },
+                                                    enabled = !state.probingAcademic,
+                                                    onClick = {
+                                                        timetableTitleMenu = false
+                                                        model.retryAcademicDetection()
+                                                    }
+                                                )
+                                            }
                                         } else {
                                             SemesterSplitMenu(
                                                 expanded = timetableTitleMenu,
@@ -650,9 +713,9 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                                     }
                                 },
                                 actions = {
-                                    if (state.isStandalone && isViewingOnlySelf) {
+                                    if (state.canUseLocalTimetableImport && isViewingOnlySelf) {
                                         IconButton(onClick = { showUniversalImport = true }) {
-                                            Icon(Icons.Default.Download, "从教务系统导入")
+                                            Icon(Icons.Default.Download, "导入课表")
                                         }
                                     }
                                     if (isViewingOnlySelf && canEdit) {
@@ -685,7 +748,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                                                     onClick = { timetableOverflow = false; history = true }
                                                 )
                                             }
-                                            if (!state.demo && !state.isStandalone && TimetableMemberID.SELF_ID in state.selectedParticipantIds) {
+                                            if (!state.demo && !state.isStandalone && !state.isAcademicUnsupported && TimetableMemberID.SELF_ID in state.selectedParticipantIds) {
                                                 DropdownMenuItem(
                                                     text = { Text("刷新课表") },
                                                     leadingIcon = { Icon(Icons.Default.Refresh, null, Modifier.size(20.dp)) },
@@ -706,7 +769,33 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                                     }
                                 }
                             )
-                            LoadingProgress(state.busy)
+                            LoadingProgress(state.busy || state.probingAcademic)
+                            if (state.isAcademicUnsupported) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            "暂未适配研究生教务，当前仅支持本地排课或导入",
+                                            modifier = Modifier.weight(1f),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                                        )
+                                        TextButton(
+                                            onClick = model::retryAcademicDetection,
+                                            enabled = !state.probingAcademic,
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                        ) {
+                                            Text("重新检测", style = MaterialTheme.typography.labelMedium)
+                                        }
+                                    }
+                                }
+                            }
                             if (state.demo) Text("示例数据 · 未连接学校账号", Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium)
                             Reveal(state.error != null) { state.error?.let { error ->
                                 ElevatedCard(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
@@ -720,7 +809,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                                     }
                                 }
                             } }
-                            if (state.isStandalone) {
+                            if (state.isStandalone || state.isAcademicUnsupported) {
                                 Box(Modifier.weight(1f).fillMaxWidth()) {
                                     TimetableScreen(
                                         state = state,
@@ -755,7 +844,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                             }
                         }
                         else -> {
-                            if (state.isStandalone) {
+                            if (state.isStandalone || state.isAcademicUnsupported) {
                                 SettingsScreen(
                                     state = state,
                                     onBack = { page = null },
@@ -870,6 +959,15 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
             model.openDestination("${if (notice.kind == AcademicKind.EXAMS) "exams" else "grades"}:${notice.scope}")
             model.dismissNotice()
         }, onDismiss = model::dismissNotice)
+    } ?: state.academicUnsupportedBanner?.let { banner ->
+        LaunchedEffect(banner) { delay(6000); model.dismissAcademicUnsupportedBanner() }
+        InAppNoticeBanner(
+            title = "暂未适配研究生教务",
+            message = banner,
+            action = "知道了",
+            onAction = model::dismissAcademicUnsupportedBanner,
+            onDismiss = model::dismissAcademicUnsupportedBanner
+        )
     }
     courseDetail?.let { detail ->
         val manualPeer = detail.manualPeerId?.let { id -> state.peerTimetables.firstOrNull { it.id == id } }
@@ -1165,6 +1263,10 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
             state = state,
             onRememberSchool = model::saveLastImportedSchoolId,
             onConfirmImport = model::applyStandaloneImport,
+            onGoAppLogin = {
+                showUniversalImport = false
+                model.leaveStandaloneMode()
+            },
             onDismiss = { showUniversalImport = false }
         )
     }
@@ -1239,7 +1341,9 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
         ?.sortedWith(compareBy({ it.startAt(anchor) }, { it.time }))?.firstOrNull()
     val examDays = nextExam?.date(anchor)?.let { java.time.temporal.ChronoUnit.DAYS.between(now.toLocalDate(), it) }
     val hasCourses = table?.courses?.isNotEmpty() == true
-    val status = buildList {
+    val status = if (state.isAcademicUnsupported && !hasCourses) {
+        "暂未适配研究生教务 · 校园服务可正常使用"
+    } else buildList {
         if (current && week > 0) add("第 $week 周")
         if (state.isStandalone && !hasCourses) {
             add("暂无课程")
@@ -1262,7 +1366,36 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                     Text(status, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            if (state.isStandalone && !hasCourses) {
+            if (state.isAcademicUnsupported && !hasCourses) {
+                item {
+                    ContentCard(Modifier.fillMaxWidth()) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            IconTile(Icons.Default.School, prominent = true)
+                            Text("暂未适配研究生教务", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "课表、考试和成绩暂不支持自动同步；可导入或手动添加课程，电费、图书馆等功能正常可用。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                            onImportTimetable?.let { importAction ->
+                                Button(onClick = importAction, modifier = Modifier.fillMaxWidth()) {
+                                    Text("导入课表")
+                                }
+                            }
+                            onAddCourse?.let { add ->
+                                OutlinedButton(onClick = add, modifier = Modifier.fillMaxWidth()) {
+                                    Text("手动添加课程")
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if (state.isStandalone && !hasCourses) {
                 item {
                     ContentCard(Modifier.fillMaxWidth()) {
                         Column(
@@ -1373,7 +1506,9 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                                     }
                                 }
                             }
-                            if (nextExam != null) {
+                            if (state.isAcademicUnsupported) {
+                                Text("暂未适配研究生教务", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            } else if (nextExam != null) {
                                 Text(nextExam.course, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
                                 if (nextExam.time.isNotBlank()) Text(nextExam.time, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 val place = listOf(nextExam.room, nextExam.seat.takeIf { it.isNotBlank() }?.let { "座位 $it" }.orEmpty()).filter(String::isNotBlank).joinToString(" · ")
@@ -1644,9 +1779,9 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
         val isViewingOnlySelf = state.selectedParticipantIds.size == 1 && state.selectedParticipantIds.first() == TimetableMemberID.SELF_ID
         if (state.table == null && state.peerTimetables.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text(if (state.busy) "正在获取课表…" else "此学期尚无离线课表，请刷新或校准周次。", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (state.busy || state.probingAcademic) "正在获取课表…" else "此学期尚无离线课表，请刷新或校准周次。", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        } else if (state.isStandalone && isViewingOnlySelf && state.table?.courses.isNullOrEmpty()) {
+        } else if (state.canUseLocalTimetableImport && isViewingOnlySelf && state.table?.courses.isNullOrEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                 ContentCard(Modifier.fillMaxWidth()) {
                     Column(
@@ -1654,17 +1789,22 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        IconTile(Icons.Default.CalendarMonth, prominent = true)
-                        Text("当前学期还没有课程", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        IconTile(if (state.isAcademicUnsupported) Icons.Default.School else Icons.Default.CalendarMonth, prominent = true)
                         Text(
-                            "可从学校教务网页直接导入课表，或手动添加课程。",
+                            if (state.isAcademicUnsupported) "暂未适配研究生教务" else "当前学期还没有课程",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            if (state.isAcademicUnsupported) "当前账号暂不支持自动同步课表，可导入课表或手动添加课程。"
+                            else "可从学校教务网页直接导入课表，或手动添加课程。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center
                         )
                         onImportTimetable?.let { importAction ->
                             Button(onClick = importAction, modifier = Modifier.fillMaxWidth()) {
-                                Text("从教务系统导入")
+                                Text(if (state.isAcademicUnsupported) "导入课表" else "从教务系统导入")
                             }
                         }
                         onAddCourse?.let { addAction ->

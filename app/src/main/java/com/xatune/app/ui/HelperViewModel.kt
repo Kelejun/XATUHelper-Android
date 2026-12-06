@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.*
 import java.time.LocalDate
 
 private const val LOGIN_FAILURE_WEB_NOTICE = "登录失败：可能是因为密码错误、触发验证码等原因"
+private const val LOCAL_DEFAULT_SEMESTER_ID = "local-default"
 
 data class AcademicUi(val data: AcademicSnapshot? = null, val loading: Boolean = false, val error: String? = null, val needsLogin: Boolean = false)
 fun academicKey(kind: AcademicKind, scope: String) = "${kind.name}:$scope"
@@ -25,12 +26,19 @@ data class UiState(
     val peerTimetables: List<PeerTimetable> = emptyList(),
     val selectedParticipantIds: List<String> = listOf(TimetableMemberID.SELF_ID),
     val appMode: AppMode = AppMode.UNAUTHENTICATED,
+    val academicSupportStatus: AcademicSupportStatus = AcademicSupportStatus.UNKNOWN,
+    val probingAcademic: Boolean = false,
+    val academicUnsupportedBanner: String? = null,
     val periodSchedule: PeriodScheduleConfig = PeriodScheduleConfig.xatuDefault,
     val standaloneSchoolName: String? = null,
     val standaloneSemesters: List<StandaloneSemester> = emptyList(),
     val lastImportedSchoolId: String? = null
 ) {
     val isStandalone: Boolean get() = appMode == AppMode.STANDALONE
+    val isAcademicUnsupported: Boolean get() = appMode == AppMode.CAMPUS && !demo && academicSupportStatus == AcademicSupportStatus.UNSUPPORTED
+    val canUseLocalTimetableImport: Boolean get() = isStandalone || isAcademicUnsupported
+    val hasOfficialAcademicData: Boolean
+        get() = semesters.any { !it.id.startsWith("local-") } || (selectedSemester.isNotBlank() && !selectedSemester.startsWith("local-"))
 }
 
 typealias UpdateUi = AppUpdateState
@@ -107,6 +115,25 @@ class HelperViewModel(
         automaticJob = viewModelScope.launch {
             automaticFlow = true; planAttemptedInFlow = false
             try {
+                if (state.value.isAcademicUnsupported) {
+                    if (!state.value.reducedInformationUpdates && campusRepository.shouldRefreshCalendar()) {
+                        InformationRefreshGate.waitForSlot()
+                        runCatching { campusRepository.automaticCalendar() }.onFailure { if (it is CancellationException) throw it }
+                        campus?.load(); syncSystems()
+                    }
+                    return@launch
+                }
+                if (state.value.academicSupportStatus == AcademicSupportStatus.UNKNOWN && state.value.table == null && !state.value.probingAcademic) {
+                    probeAcademicNow(s.account, uiEpoch, notifyIfUnsupported = true)
+                    if (state.value.isAcademicUnsupported) {
+                        if (!state.value.reducedInformationUpdates && campusRepository.shouldRefreshCalendar()) {
+                            InformationRefreshGate.waitForSlot()
+                            runCatching { campusRepository.automaticCalendar() }.onFailure { if (it is CancellationException) throw it }
+                            campus?.load(); syncSystems()
+                        }
+                        return@launch
+                    }
+                }
                 val account = s.account
                 val term = s.currentSemester.ifBlank { repository.store.currentSemester(account) }
                 val gradeScope = if (s.allGrades) "all" else term
@@ -150,7 +177,7 @@ class HelperViewModel(
     }
     private suspend fun syncPendingPlan() {
         val s = state.value
-        if (!automaticForeground || s.isStandalone || s.demo || s.reducedInformationUpdates || planAttemptedInFlow || repository.store.extra("academic.pendingPlan:${s.account}", Boolean::class.javaObjectType) != true) return
+        if (!automaticForeground || s.isStandalone || s.isAcademicUnsupported || s.demo || s.reducedInformationUpdates || planAttemptedInFlow || repository.store.extra("academic.pendingPlan:${s.account}", Boolean::class.javaObjectType) != true) return
         planAttemptedInFlow = true
         InformationRefreshGate.waitForSlot()
         if (!automaticForeground || state.value.account != s.account || state.value.reducedInformationUpdates) return
@@ -163,12 +190,15 @@ class HelperViewModel(
         planSyncJob = viewModelScope.launch { syncPendingPlan() }
     }
     private var uiEpoch = 0L
+    private var academicProbeJob: Job? = null
     private fun resetSessionWork() {
         uiEpoch++
         repository.invalidateSession()
         request?.cancel()
+        academicProbeJob?.cancel()
+        academicProbeJob = null
         cancelAcademic()
-        mutable.update { it.copy(busy = false, notice = null) }
+        mutable.update { it.copy(busy = false, probingAcademic = false, notice = null, academicUnsupportedBanner = null) }
     }
     private var request: Job? = null
     private val academicJobs = mutableMapOf<String, Job>()
@@ -217,17 +247,39 @@ class HelperViewModel(
                 }
 
                 val account = repository.store.account()
+                val savedAcademicStatus = repository.store.academicSupportStatus()
                 val (semester, kind) = repository.store.selection()
-                val base = repository.store.baseTable(account, semester, kind)
-                val edits = if (kind == TableKind.STUDENT) repository.store.edits(account, semester) else emptyList()
-                val edited = base?.let { editTimetable(it, edits) }
-                val table = edited?.table
+                val storedSemesters = repository.store.semesters()
+                val hasOfficialTable = storedSemesters.any { !it.id.startsWith("local-") } || (semester.isNotBlank() && !semester.startsWith("local-"))
+                var resolvedAcademicStatus = if (hasOfficialTable && savedAcademicStatus != AcademicSupportStatus.SUPPORTED) {
+                    repository.store.setAcademicSupportStatus(AcademicSupportStatus.SUPPORTED)
+                    AcademicSupportStatus.SUPPORTED
+                } else {
+                    savedAcademicStatus
+                }
+                var effectiveSemester = semester
+                var effectiveSemesters = storedSemesters
+                var base = repository.store.baseTable(account, effectiveSemester, kind)
                 val demo = account == "__demo__" && BuildConfig.DEMO_ENABLED
-                val resolvedMode = if (account.isNotBlank() && (table != null || semester.isNotBlank())) AppMode.CAMPUS else AppMode.UNAUTHENTICATED
+                val hasCampusSession = account.isNotBlank() && (
+                    base != null ||
+                        effectiveSemester.isNotBlank() ||
+                        (savedMode == AppMode.CAMPUS && (repository.hasSavedSession(account) || resolvedAcademicStatus == AcademicSupportStatus.UNSUPPORTED))
+                    )
+                val resolvedMode = if (hasCampusSession) AppMode.CAMPUS else AppMode.UNAUTHENTICATED
                 if (resolvedMode == AppMode.CAMPUS && savedMode == null) {
                     repository.store.setAppMode(AppMode.CAMPUS)
                 }
-                val peers = if (demo || account.isBlank() || semester.isBlank()) emptyList() else withContext(Dispatchers.IO) { peerStore.peers(account, semester) }
+                if (resolvedMode == AppMode.CAMPUS && resolvedAcademicStatus == AcademicSupportStatus.UNSUPPORTED && base == null) {
+                    val localTable = ensureLocalDefaultTimetable(account)
+                    base = localTable
+                    effectiveSemester = localTable.semester.id
+                    effectiveSemesters = repository.store.semesters()
+                }
+                val edits = if (kind == TableKind.STUDENT && effectiveSemester.isNotBlank()) repository.store.edits(account, effectiveSemester) else emptyList()
+                val edited = base?.let { editTimetable(it, edits) }
+                val table = edited?.table
+                val peers = if (demo || account.isBlank() || effectiveSemester.isBlank()) emptyList() else withContext(Dispatchers.IO) { peerStore.peers(account, effectiveSemester) }
                 mutable.value = UiState(
                     starting = false,
                     account = account,
@@ -235,12 +287,12 @@ class HelperViewModel(
                     baseTable = base,
                     edits = edits,
                     pendingEdits = edited?.pending.orEmpty(),
-                    semesters = repository.store.semesters(),
-                    selectedSemester = semester,
+                    semesters = effectiveSemesters,
+                    selectedSemester = effectiveSemester,
                     kind = kind,
                     week = table?.let { weekOf(LocalDate.parse(it.monday), schoolToday()) } ?: 1,
                     demo = demo,
-                    currentSemester = repository.store.currentSemester(account),
+                    currentSemester = repository.store.currentSemester(account).ifBlank { effectiveSemester },
                     reducedInformationUpdates = reducedUpdates,
                     showWeekend = showWeekend,
                     hideRemoteCourses = hideRemoteCourses,
@@ -248,6 +300,7 @@ class HelperViewModel(
                     peerTimetables = peers,
                     selectedParticipantIds = listOf(TimetableMemberID.SELF_ID),
                     appMode = resolvedMode,
+                    academicSupportStatus = resolvedAcademicStatus,
                     periodSchedule = PeriodScheduleConfig.xatuDefault,
                     lastImportedSchoolId = lastSchoolId
                 )
@@ -274,6 +327,9 @@ class HelperViewModel(
         val version = uiEpoch
         request = viewModelScope.launch {
             try { block() } catch (e: CancellationException) { throw e }
+            catch (e: AcademicUnsupported) {
+                if (uiEpoch == version) handleAcademicUnsupportedError(mutable.value.account, notify = true)
+            }
             catch (e: WebLoginRequired) { if (uiEpoch == version) mutable.update { it.copy(showWebLogin = true, webLoginNotice = null, webAccount = it.webAccount.ifBlank { it.account }) } }
             catch (e: SessionExpired) { if (uiEpoch == version) mutable.update { it.copy(needsLogin = true, error = message(e)) } }
             catch (e: Exception) { if (uiEpoch == version) mutable.update { it.copy(error = message(e)) } }
@@ -310,7 +366,9 @@ class HelperViewModel(
         val version = uiEpoch
         request = viewModelScope.launch {
             try {
-                accept(repository.login(trimmed, password))
+                repository.login(trimmed, password)
+                if (uiEpoch != version) return@launch
+                enterCampusAfterCasLogin(trimmed, version)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: PostAuthParseFailure) {
@@ -325,12 +383,15 @@ class HelperViewModel(
     private fun parseMonday(text: String): LocalDate? = if (text.isBlank()) null else runCatching { LocalDate.parse(text) }.getOrElse { throw IllegalArgumentException("日期格式应为 yyyy-MM-dd，例如 2026-09-07") }
     fun finishWeb() {
         if (mutable.value.busy) return
-        val account = mutable.value.webAccount
+        val account = mutable.value.webAccount.trim().ifBlank { mutable.value.account }
         mutable.update { it.copy(showWebLogin = false, webLoginNotice = null, busy = true, error = null) }
         val version = uiEpoch
         request = viewModelScope.launch {
             try {
-                accept(repository.completeWebLogin(account))
+                repository.completeWebLogin(account)
+                if (uiEpoch != version) return@launch
+                val resolvedAccount = account.ifBlank { repository.store.account() }
+                enterCampusAfterCasLogin(resolvedAccount, version)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ParseFailure) {
@@ -341,6 +402,174 @@ class HelperViewModel(
                 if (uiEpoch == version) mutable.update { it.copy(busy = false) }
             }
         }
+    }
+
+    private suspend fun enterCampusAfterCasLogin(account: String, version: Long) {
+        currentCoroutineContext().ensureActive()
+        Periods.current = PeriodScheduleConfig.xatuDefault
+        val (semester, kind) = repository.store.selection()
+        val base = if (semester.isNotBlank()) repository.store.baseTable(account, semester, kind) else null
+        val edits = if (kind == TableKind.STUDENT && semester.isNotBlank()) repository.store.edits(account, semester) else emptyList()
+        val edited = base?.let { editTimetable(it, edits) }
+        val table = edited?.table
+        val semesters = repository.store.semesters()
+        val currentSemester = repository.store.currentSemester(account).ifBlank { semester }
+        val peers = if (account.isBlank() || semester.isBlank()) emptyList() else withContext(Dispatchers.IO) { peerStore.peers(account, semester) }
+        mutable.update { prev ->
+            val sameAccount = prev.account == account
+            prev.copy(
+                starting = false,
+                appMode = AppMode.CAMPUS,
+                academicSupportStatus = AcademicSupportStatus.UNKNOWN,
+                probingAcademic = false,
+                academicUnsupportedBanner = null,
+                account = account,
+                webAccount = account,
+                table = table,
+                baseTable = base,
+                currentTable = if (sameAccount) prev.currentTable else table,
+                edits = edits,
+                pendingEdits = edited?.pending.orEmpty(),
+                semesters = semesters,
+                selectedSemester = semester,
+                currentSemester = currentSemester,
+                kind = kind,
+                week = table?.let { weekOf(LocalDate.parse(it.monday), schoolToday()) } ?: 1,
+                needsLogin = false,
+                showWebLogin = false,
+                webLoginNotice = null,
+                error = null,
+                demo = false,
+                academic = if (sameAccount) prev.academic else emptyMap(),
+                allGrades = if (sameAccount) prev.allGrades else false,
+                peerTimetables = peers,
+                selectedParticipantIds = listOf(TimetableMemberID.SELF_ID),
+                periodSchedule = PeriodScheduleConfig.xatuDefault,
+                standaloneSchoolName = null,
+                standaloneSemesters = emptyList()
+            )
+        }
+        campus?.load()
+        runCatching { syncSystems() }
+        startAcademicProbe(account, version, notifyIfUnsupported = true)
+    }
+
+    private fun startAcademicProbe(account: String, version: Long, notifyIfUnsupported: Boolean) {
+        academicProbeJob?.cancel()
+        academicProbeJob = viewModelScope.launch {
+            probeAcademicNow(account, version, notifyIfUnsupported)
+        }
+    }
+
+    fun retryAcademicDetection() {
+        val s = state.value
+        if (s.demo || s.isStandalone || s.account.isBlank() || s.probingAcademic) return
+        val version = uiEpoch
+        val account = s.account
+        mutable.update { it.copy(academicSupportStatus = AcademicSupportStatus.UNKNOWN, academicUnsupportedBanner = null, error = null) }
+        viewModelScope.launch {
+            repository.store.setAcademicSupportStatus(AcademicSupportStatus.UNKNOWN)
+            probeAcademicNow(account, version, notifyIfUnsupported = true)
+        }
+    }
+
+    private suspend fun probeAcademicNow(account: String, version: Long, notifyIfUnsupported: Boolean) {
+        if (account.isBlank() || uiEpoch != version || state.value.probingAcademic) return
+        mutable.update { it.copy(probingAcademic = true, error = null) }
+        try {
+            val table = repository.probeAcademic(account)
+            if (uiEpoch != version || state.value.account != account) return
+            accept(table, academicStatus = AcademicSupportStatus.SUPPORTED)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: AcademicUnsupported) {
+            if (uiEpoch != version || state.value.account != account) return
+            handleAcademicUnsupportedError(account, notify = notifyIfUnsupported)
+        } catch (e: ParseFailure) {
+            if (uiEpoch != version || state.value.account != account) return
+            if (state.value.hasOfficialAcademicData) {
+                mutable.update { it.copy(error = message(e)) }
+            } else {
+                handleAcademicUnsupportedError(account, notify = notifyIfUnsupported)
+            }
+        } catch (e: Exception) {
+            if (uiEpoch != version || state.value.account != account) return
+            if (!state.value.isAcademicUnsupported) {
+                mutable.update { it.copy(error = message(e)) }
+            }
+        } finally {
+            if (uiEpoch == version) mutable.update { it.copy(probingAcademic = false) }
+        }
+    }
+
+    private suspend fun handleAcademicUnsupportedError(account: String, notify: Boolean) {
+        if (state.value.hasOfficialAcademicData) {
+            mutable.update { it.copy(error = "本科教务暂时无法访问，请稍后重试") }
+            return
+        }
+        val wasUnsupported = state.value.academicSupportStatus == AcademicSupportStatus.UNSUPPORTED
+        repository.store.setAcademicSupportStatus(AcademicSupportStatus.UNSUPPORTED)
+        val localTable = ensureLocalDefaultTimetable(account)
+        val edits = repository.store.edits(account, localTable.semester.id)
+        val edited = editTimetable(localTable, edits)
+        val semesters = repository.store.semesters()
+        val peers = withContext(Dispatchers.IO) { peerStore.peers(account, localTable.semester.id) }
+        mutable.update { prev ->
+            prev.copy(
+                academicSupportStatus = AcademicSupportStatus.UNSUPPORTED,
+                academicUnsupportedBanner = if (notify && !wasUnsupported) {
+                    "课表、考试和成绩暂未适配研究生教务，电费、图书馆等功能可正常使用"
+                } else prev.academicUnsupportedBanner,
+                error = null,
+                table = edited.table,
+                baseTable = localTable,
+                currentTable = edited.table,
+                edits = edits,
+                pendingEdits = edited.pending,
+                semesters = semesters,
+                selectedSemester = localTable.semester.id,
+                currentSemester = localTable.semester.id,
+                kind = TableKind.STUDENT,
+                week = weekOf(LocalDate.parse(edited.table.monday), schoolToday()),
+                peerTimetables = peers,
+                selectedParticipantIds = normalizeParticipants(peers, prev.selectedParticipantIds)
+            )
+        }
+        runCatching { syncSystems() }
+    }
+
+    private suspend fun ensureLocalDefaultTimetable(account: String): Timetable {
+        val (selectedId, _) = repository.store.selection()
+        val targetId = selectedId.ifBlank { LOCAL_DEFAULT_SEMESTER_ID }
+        repository.store.baseTable(account, targetId, TableKind.STUDENT)?.let { existing ->
+            if (repository.store.semesters().isEmpty()) {
+                repository.store.semesters(listOf(existing.semester))
+            }
+            return existing
+        }
+        val semester = Semester(targetId, "当前学期")
+        val monday = mondayOf(schoolToday()).toString()
+        val table = Timetable(
+            account = account,
+            semester = semester,
+            kind = TableKind.STUDENT,
+            courses = emptyList(),
+            unitCount = PeriodScheduleConfig.xatuDefault.periodCount,
+            monday = monday,
+            fetchedAt = System.currentTimeMillis(),
+            includesHiddenCourses = true
+        )
+        repository.store.save(table)
+        repository.store.extra("current:$account", semester.id)
+        if (repository.store.semesters().isEmpty()) {
+            repository.store.semesters(listOf(semester))
+        }
+        repository.store.select(account, semester.id, TableKind.STUDENT)
+        return table
+    }
+
+    fun dismissAcademicUnsupportedBanner() {
+        mutable.update { it.copy(academicUnsupportedBanner = null) }
     }
     fun closeWeb() { mutable.update { it.copy(showWebLogin = false, webLoginNotice = null) } }
     fun webError(message: String) { mutable.update { it.copy(error = message) } }
@@ -526,37 +755,69 @@ class HelperViewModel(
         periodSchedule: PeriodScheduleConfig?,
         schoolId: String? = null
     ) {
-        if (!state.value.isStandalone) return
+        if (!state.value.canUseLocalTimetableImport) return
         action {
             val cleanSchoolId = schoolId?.trim()?.ifEmpty { null }
             if (cleanSchoolId != null) {
                 repository.store.extra("universal.lastImportedSchoolId", cleanSchoolId)
             }
-            val current = loadOrCreateStandaloneWorkspace()
-            val (imported, targetSemesterId) = current.withImport(
-                schoolName = schoolName,
-                semesterName = semesterName,
-                mode = mode,
-                weekOneMonday = weekOneMonday,
-                courses = courses,
-                periodSchedule = periodSchedule
-            )
-            if (mode == StandaloneImportMode.OVERWRITE_CURRENT) {
-                repository.store.edits(STANDALONE_ACCOUNT_ID, targetSemesterId, emptyList())
+            if (state.value.isStandalone) {
+                val current = loadOrCreateStandaloneWorkspace()
+                val (imported, targetSemesterId) = current.withImport(
+                    schoolName = schoolName,
+                    semesterName = semesterName,
+                    mode = mode,
+                    weekOneMonday = weekOneMonday,
+                    courses = courses,
+                    periodSchedule = periodSchedule
+                )
+                if (mode == StandaloneImportMode.OVERWRITE_CURRENT) {
+                    repository.store.edits(STANDALONE_ACCOUNT_ID, targetSemesterId, emptyList())
+                }
+                val normalized = imported.normalized()
+                withContext(Dispatchers.IO) { standaloneStore.save(normalized) }
+                publishStandaloneWorkspace(
+                    workspace = normalized,
+                    lastImportedSchoolId = cleanSchoolId ?: state.value.lastImportedSchoolId
+                )
+                runCatching { syncSystems() }
+                return@action
             }
-            val normalized = imported.normalized()
-            withContext(Dispatchers.IO) { standaloneStore.save(normalized) }
-            publishStandaloneWorkspace(
-                workspace = normalized,
-                lastImportedSchoolId = cleanSchoolId ?: state.value.lastImportedSchoolId
+
+            // 未适配教务的校园账号（如研究生）：覆盖当前本地课表，保持 UNSUPPORTED 状态
+            val account = state.value.account
+            val targetId = state.value.selectedSemester.ifBlank { LOCAL_DEFAULT_SEMESTER_ID }
+            val displayName = semesterName.trim().ifBlank { "当前学期" }
+            val semester = Semester(targetId, displayName)
+            val monday = mondayOf(weekOneMonday).toString()
+            val maxPeriod = courses.maxOfOrNull { it.period } ?: 0
+            val table = Timetable(
+                account = account,
+                semester = semester,
+                kind = TableKind.STUDENT,
+                courses = courses,
+                unitCount = maxOf(PeriodScheduleConfig.xatuDefault.periodCount, maxPeriod),
+                monday = monday,
+                fetchedAt = System.currentTimeMillis(),
+                includesHiddenCourses = true
             )
-            runCatching { syncSystems() }
+            repository.store.edits(account, targetId, emptyList())
+            repository.store.save(table)
+            repository.store.extra("current:$account", targetId)
+            repository.store.semesters(listOf(semester))
+            repository.store.select(account, targetId, TableKind.STUDENT)
+            accept(table, academicStatus = AcademicSupportStatus.UNSUPPORTED)
         }
     }
 
-    private suspend fun accept(incoming: Timetable) {
+    private suspend fun accept(incoming: Timetable, academicStatus: AcademicSupportStatus? = null) {
         currentCoroutineContext().ensureActive()
         repository.store.setAppMode(AppMode.CAMPUS)
+        val resolvedStatus = academicStatus
+            ?: if (!incoming.semester.id.startsWith("local-")) AcademicSupportStatus.SUPPORTED else state.value.academicSupportStatus
+        if (resolvedStatus != AcademicSupportStatus.UNKNOWN) {
+            repository.store.setAcademicSupportStatus(resolvedStatus)
+        }
         Periods.current = PeriodScheduleConfig.xatuDefault
         val base = repository.store.baseTable(incoming.account, incoming.semester.id, incoming.kind) ?: incoming
         val edits = if (base.kind == TableKind.STUDENT) repository.store.edits(base.account, base.semester.id) else emptyList()
@@ -596,6 +857,7 @@ class HelperViewModel(
                 peerTimetables = nextPeers,
                 selectedParticipantIds = nextSelected,
                 appMode = AppMode.CAMPUS,
+                academicSupportStatus = resolvedStatus,
                 periodSchedule = PeriodScheduleConfig.xatuDefault,
                 standaloneSchoolName = null,
                 standaloneSemesters = emptyList()
@@ -863,7 +1125,7 @@ class HelperViewModel(
         return s.table?.courses.orEmpty()
     }
     fun refresh() {
-        if (state.value.demo || state.value.isStandalone) return
+        if (state.value.demo || state.value.isStandalone || state.value.isAcademicUnsupported) return
         action { val s = state.value; accept(repository.refresh(s.account, s.selectedSemester, s.kind)) }
     }
     fun showWeekend(value: Boolean) {
@@ -876,7 +1138,7 @@ class HelperViewModel(
             repository.store.extra("hideRemoteCourses", value)
             runCatching { syncSystems() }
             val current = state.value
-            val needsBackfill = !value && !current.isStandalone && !current.demo && current.account.isNotBlank() &&
+            val needsBackfill = !value && !current.isStandalone && !current.isAcademicUnsupported && !current.demo && current.account.isNotBlank() &&
                 current.selectedSemester.isNotBlank() && current.baseTable?.includesHiddenCourses != true
             if (needsBackfill) refresh()
         }
@@ -970,7 +1232,7 @@ class HelperViewModel(
         }
     }
     fun loadAcademic(kind: AcademicKind, scope: String, force: Boolean = false, forceCatalog: Boolean = force) {
-        if (state.value.isStandalone) return
+        if (state.value.isStandalone || state.value.isAcademicUnsupported) return
         val account = state.value.account
         val version = uiEpoch
         val key = academicKey(kind, scope)
@@ -1008,6 +1270,12 @@ class HelperViewModel(
                 runCatching { syncSystems() }
                 if (notice != null && state.value.account == account && uiEpoch == version) mutable.update { it.copy(notice = notice) }
             } catch (e: CancellationException) { publish(AcademicUi(cached)); throw e }
+            catch (e: AcademicUnsupported) {
+                publish(AcademicUi(cached))
+                if (state.value.account == account && uiEpoch == version) {
+                    handleAcademicUnsupportedError(account, notify = true)
+                }
+            }
             catch (e: Exception) { publish(AcademicUi(cached, error = message(e), needsLogin = e is SessionExpired || e is WebLoginRequired)) }
             finally { automaticAcademicKeys.remove(key) }
         }

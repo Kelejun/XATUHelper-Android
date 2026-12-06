@@ -72,7 +72,21 @@ import com.xatune.app.data.SchoolUrls
                         override fun onPageFinished(view: WebView, url: String) {
                             diagnostics?.finished(url)
                             loading = false
-                            landed = android.net.Uri.parse(url).host == "jwgl2018.xatu.edu.cn" && !url.contains("login", ignoreCase = true)
+                            val uri = android.net.Uri.parse(url)
+                            val host = uri.host?.lowercase().orEmpty()
+                            val path = uri.path?.lowercase().orEmpty()
+                            val isCampusHost = host == "xatu.edu.cn" || host.endsWith(".xatu.edu.cn")
+                            val casCookies = CookieManager.getInstance().getCookie("https://authserver.xatu.edu.cn/").orEmpty()
+                            val hasCasTicket = casCookies.split(';').any { part ->
+                                val trimmed = part.trim()
+                                val name = trimmed.substringBefore('=').trim().uppercase()
+                                val value = trimmed.substringAfter('=', "").trim()
+                                (name == "CASTGC" || name == "IPLANETDIRECTORYPRO") && value.isNotEmpty()
+                            }
+                            landed = isCampusHost && (
+                                (!host.contains("authserver") && !url.contains("login", ignoreCase = true)) ||
+                                    (host.contains("authserver") && !path.contains("/login") && hasCasTicket)
+                            )
                             CookieManager.getInstance().flush()
                         }
                         override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, sslError: android.net.http.SslError) {

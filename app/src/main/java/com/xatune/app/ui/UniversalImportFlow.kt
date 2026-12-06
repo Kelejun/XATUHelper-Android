@@ -62,6 +62,8 @@ private sealed interface ImportRoute {
     data object Licenses : ImportRoute
 }
 
+private fun SchoolEntry.isSelfSchool(): Boolean = id.equals("XATU", ignoreCase = true)
+
 @Composable
 fun UniversalImportDialog(
     state: UiState,
@@ -75,6 +77,7 @@ fun UniversalImportDialog(
         periodSchedule: PeriodScheduleConfig?,
         schoolId: String?
     ) -> Unit,
+    onGoAppLogin: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -82,7 +85,10 @@ fun UniversalImportDialog(
     val indexDocument = remember(context) {
         runCatching { UniversalImportCatalog.loadBundledIndex(context) }.getOrNull()
     }
-    val schools = remember(indexDocument) { indexDocument?.schools.orEmpty() }
+    val schools = remember(indexDocument, state.isStandalone) {
+        val all = indexDocument?.schools.orEmpty()
+        if (state.isStandalone) all else all.filterNot { it.isSelfSchool() }
+    }
     val genericTemplates = remember(indexDocument) { indexDocument?.genericTemplates.orEmpty() }
 
     val backStack = remember { mutableStateListOf<ImportRoute>(ImportRoute.SchoolPicker) }
@@ -146,6 +152,10 @@ fun UniversalImportDialog(
                     onOpenAIImport = { backStack.add(ImportRoute.AIImport) },
                     onOpenLicenses = { backStack.add(ImportRoute.Licenses) },
                     onSelectSchool = { school ->
+                        if (school.isSelfSchool()) {
+                            onGoAppLogin?.invoke() ?: onDismiss()
+                            return@SchoolPickerStep
+                        }
                         onRememberSchool(school.id)
                         if (school.adapters.size == 1) {
                             launchPortal(makeTarget(school, school.adapters.first()))
@@ -175,6 +185,7 @@ fun UniversalImportDialog(
                     target = route.target,
                     result = route.result,
                     currentSemesterHasCourses = state.table?.courses?.isNotEmpty() == true,
+                    allowNewSemester = state.isStandalone,
                     onBack = ::popOrDismiss,
                     onTryAIImport = if (route.target.id == "ai-import") null else {
                         { backStack.add(ImportRoute.AIImport) }
@@ -396,7 +407,9 @@ private fun SchoolRow(
     school: SchoolEntry,
     onClick: () -> Unit
 ) {
-    val subtitle = if (school.adapters.size == 1) {
+    val subtitle = if (school.isSelfSchool()) {
+        "本校账号 · 前往 App 登录页"
+    } else if (school.adapters.size == 1) {
         val adapter = school.adapters.first()
         "${adapter.summaryShortName} · 贡献者：${adapter.maintainer}"
     } else {
@@ -982,6 +995,7 @@ private fun UniversalImportPreviewStep(
     target: UniversalImportTarget,
     result: UniversalImportResult,
     currentSemesterHasCourses: Boolean,
+    allowNewSemester: Boolean = true,
     onBack: () -> Unit,
     onTryAIImport: (() -> Unit)? = null,
     onConfirm: (
@@ -1005,9 +1019,9 @@ private fun UniversalImportPreviewStep(
                 ?: StandaloneWorkspace.defaultSemesterName(defaultMonday)
         )
     }
-    var importMode by remember(currentSemesterHasCourses) {
+    var importMode by remember(currentSemesterHasCourses, allowNewSemester) {
         mutableStateOf(
-            if (currentSemesterHasCourses) StandaloneImportMode.NEW_SEMESTER
+            if (allowNewSemester && currentSemesterHasCourses) StandaloneImportMode.NEW_SEMESTER
             else StandaloneImportMode.OVERWRITE_CURRENT
         )
     }
@@ -1128,26 +1142,28 @@ private fun UniversalImportPreviewStep(
                                 )
                             }
                         }
-                        item { shape ->
-                            Surface(
-                                shape = shape,
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        if (allowNewSemester) {
+                            item { shape ->
+                                Surface(
+                                    shape = shape,
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    FilterChip(
-                                        selected = importMode == StandaloneImportMode.NEW_SEMESTER,
-                                        onClick = { importMode = StandaloneImportMode.NEW_SEMESTER },
-                                        label = { Text("新建本地学期") }
-                                    )
-                                    FilterChip(
-                                        selected = importMode == StandaloneImportMode.OVERWRITE_CURRENT,
-                                        onClick = { importMode = StandaloneImportMode.OVERWRITE_CURRENT },
-                                        label = { Text("覆盖当前学期") }
-                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        FilterChip(
+                                            selected = importMode == StandaloneImportMode.NEW_SEMESTER,
+                                            onClick = { importMode = StandaloneImportMode.NEW_SEMESTER },
+                                            label = { Text("新建本地学期") }
+                                        )
+                                        FilterChip(
+                                            selected = importMode == StandaloneImportMode.OVERWRITE_CURRENT,
+                                            onClick = { importMode = StandaloneImportMode.OVERWRITE_CURRENT },
+                                            label = { Text("覆盖当前学期") }
+                                        )
+                                    }
                                 }
                             }
                         }

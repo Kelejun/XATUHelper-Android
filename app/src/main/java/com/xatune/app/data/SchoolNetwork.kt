@@ -19,7 +19,8 @@ import java.util.Base64
 
 object SchoolUrls {
     const val eams = "http://jwgl2018.xatu.edu.cn/eams/"
-    val login = "https://authserver.xatu.edu.cn/authserver/login".toHttpUrl().newBuilder().addQueryParameter("service", eams + "homeExt.action").build().toString()
+    const val login = "https://authserver.xatu.edu.cn/authserver/login"
+    val eamsLogin = login.toHttpUrl().newBuilder().addQueryParameter("service", eams + "homeExt.action").build().toString()
     fun trusted(url: String): Boolean = runCatching {
         val uri = url.toHttpUrl()
         (uri.scheme == "https" && (uri.host == "xatu.edu.cn" || uri.host.endsWith(".xatu.edu.cn"))) ||
@@ -90,6 +91,30 @@ class SchoolCookies(private val manager: CookieManager, private val vault: Secre
         return records
     }
     @Synchronized fun persist(credentials: Credentials? = vault.load().credentials) { vault.save(Secrets(credentials, snapshot())) }
+    @Synchronized fun hasActiveCasSession(): Boolean {
+        val cookieHeader = manager.getCookie("https://authserver.xatu.edu.cn/").orEmpty()
+        return cookieHeader.split(';').any { part ->
+            val trimmed = part.trim()
+            val name = trimmed.substringBefore('=').trim().uppercase()
+            val value = trimmed.substringAfter('=', "").trim()
+            (name == "CASTGC" || name == "IPLANETDIRECTORYPRO") && value.isNotEmpty()
+        }
+    }
+    @Synchronized fun clearEamsCookies() {
+        val eamsUrls = listOf("http://jwgl2018.xatu.edu.cn/", SchoolUrls.eams, SchoolUrls.eams + "homeExt.action", SchoolUrls.eams + "courseTableForStd.action")
+        val names = eamsUrls.flatMap { url ->
+            manager.getCookie(url).orEmpty().split(';').mapNotNull { part ->
+                part.trim().substringBefore('=').trim().takeIf { it.isNotEmpty() }
+            }
+        }.distinct()
+        names.forEach { name ->
+            onMainAndWait { done -> manager.setCookie("http://jwgl2018.xatu.edu.cn/", "$name=; Path=/; Max-Age=0") { done.countDown() } }
+            onMainAndWait { done -> manager.setCookie(SchoolUrls.eams, "$name=; Path=/eams; Max-Age=0") { done.countDown() } }
+            onMainAndWait { done -> manager.setCookie(SchoolUrls.eams, "$name=; Path=/eams/; Max-Age=0") { done.countDown() } }
+        }
+        captured?.keys?.removeAll { it.contains("jwgl2018.xatu.edu.cn", ignoreCase = true) }
+        manager.flush()
+    }
     @Synchronized fun clear() {
         captured = linkedMapOf()
         onMainAndWait { done -> manager.removeAllCookies { done.countDown() } }
@@ -110,14 +135,23 @@ object CasCrypto {
     }
 }
 
-class SchoolNetwork(cookies: CookieJar, private val base: String = SchoolUrls.eams, private val loginUrl: String = SchoolUrls.login) {
+class SchoolNetwork(
+    private val cookies: CookieJar,
+    private val base: String = SchoolUrls.eams,
+    private val loginUrl: String = SchoolUrls.login,
+    private val eamsLoginUrl: String = SchoolUrls.eamsLogin
+) {
     @Volatile internal var sessionCheck: () -> Unit = {}
     private val client = OkHttpClient.Builder().cookieJar(cookies).connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS).callTimeout(45, TimeUnit.SECONDS)
         .addNetworkInterceptor(CasHttps)
         .addNetworkInterceptor { chain ->
             val request = chain.request()
-            if (request.url.host !in setOf(loginUrl.toHttpUrl().host, base.toHttpUrl().host)) throw java.io.IOException("认证跳转到了未支持的地址，请使用网页登录")
+            val host = request.url.host.lowercase()
+            val allowed = host == loginUrl.toHttpUrl().host.lowercase() ||
+                host == base.toHttpUrl().host.lowercase() ||
+                host == "xatu.edu.cn" || host.endsWith(".xatu.edu.cn")
+            if (!allowed) throw java.io.IOException("认证跳转到了未支持的地址，请使用网页登录")
             chain.proceed(request.newBuilder().header("User-Agent", "Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36 XATUHelper/0.1").build())
         }.build()
     private fun request(url: String, form: Map<String, String>? = null, auth: Boolean = true): Pair<String, String> {
@@ -135,9 +169,14 @@ class SchoolNetwork(cookies: CookieJar, private val base: String = SchoolUrls.ea
             return html to finalUrl
         }
     }
+    private fun hasActiveCasCookie(): Boolean =
+        cookies.loadForRequest(loginUrl.toHttpUrl()).any { cookie ->
+            val name = cookie.name.uppercase()
+            (name == "CASTGC" || name == "IPLANETDIRECTORYPRO") && cookie.value.isNotBlank()
+        }
     fun login(account: String, password: String) {
         val (html, landed) = request(loginUrl, auth = false)
-        if (landed.toHttpUrl().host == base.toHttpUrl().host && !EamsParser.isLogin(html) && !html.contains("execution")) return
+        if (isAuthenticatedLanding(landed, html, hasActiveCasCookie())) return
         if (captchaRequired(html)) throw WebLoginRequired()
         val document = Jsoup.parse(html)
         // The live CAS page has QR, FIDO, SMS and password forms, with duplicate IDs.
@@ -148,7 +187,7 @@ class SchoolNetwork(cookies: CookieJar, private val base: String = SchoolUrls.ea
         doc.select("input[type=hidden][name]").forEach { fields[it.attr("name")] = it.attr("value") }
         fields.putAll(mapOf("username" to account, "password" to CasCrypto.encrypt(password, salt), "passwordText" to "", "captcha" to "", "_eventId" to "submit", "cllt" to "userNameLogin", "dllt" to "generalLogin", "execution" to execution, "rmShown" to "1"))
         val (result, finalUrl) = request(loginUrl, fields, auth = false)
-        if (finalUrl.toHttpUrl().host != base.toHttpUrl().host || EamsParser.isLogin(result)) {
+        if (!isAuthenticatedLanding(finalUrl, result, hasActiveCasCookie())) {
             if (captchaRequired(result)) throw WebLoginRequired()
             val message = Jsoup.parse(result).select("#msg, .auth_error, #errorMsg").text().ifEmpty { "登录未成功，请检查账号密码或使用网页登录" }
             if ("验证码" in message || "动态码" in message) throw WebLoginRequired()
@@ -157,8 +196,19 @@ class SchoolNetwork(cookies: CookieJar, private val base: String = SchoolUrls.ea
     }
     fun renew(): Boolean = try {
         val (html, url) = request(loginUrl, auth = false)
-        url.toHttpUrl().host == base.toHttpUrl().host && !EamsParser.isLogin(html) && !html.contains("execution")
-    } catch (_: java.io.IOException) { false }
+        isAuthenticatedLanding(url, html, hasActiveCasCookie())
+    } catch (_: Exception) { false }
+    /** 借现有 CAS 会话换取本科教务会话；只有统一认证明确提示无应用权限时才抛 AcademicUnsupported。 */
+    fun establishEamsSession() {
+        val (html, finalUrl) = request(eamsLoginUrl, auth = false)
+        if (isApplicationAccessDenied(html)) throw AcademicUnsupported()
+        val parsedUrl = finalUrl.toHttpUrlOrNull()
+        val host = parsedUrl?.host?.lowercase().orEmpty()
+        if (host.contains("authserver") || EamsParser.isLogin(html) || html.contains("pwdEncryptSalt")) throw SessionExpired()
+        if (host != base.toHttpUrl().host.lowercase() || (html.contains("loginExt.action") && html.contains("password"))) {
+            throw SessionExpired()
+        }
+    }
     private fun resolveUrl(raw: String, currentUrl: String): HttpUrl? {
         val cleaned = raw.trim().trim('?', '&')
         if (cleaned.isEmpty()) return null
@@ -277,5 +327,26 @@ class SchoolNetwork(cookies: CookieJar, private val base: String = SchoolUrls.ea
     fun catalog() = AcademicParser.catalog(page("myPlan.action"))
     companion object {
         fun captchaRequired(html: String): Boolean = Regex("""captchaSwitch\s*=\s*["']?(1|true)\b""", RegexOption.IGNORE_CASE).containsMatchIn(html)
+        fun isAuthenticatedLanding(url: String, html: String, hasCasCookie: Boolean): Boolean {
+            if (EamsParser.isLogin(html) || html.contains("pwdEncryptSalt")) return false
+            val parsed = url.toHttpUrlOrNull() ?: return false
+            val host = parsed.host.lowercase()
+            if (!host.contains("authserver")) return true
+            val path = parsed.encodedPath.lowercase()
+            if (path.contains("/login")) return false
+            return hasCasCookie || html.contains("logout", ignoreCase = true)
+        }
+        fun isApplicationAccessDenied(html: String): Boolean {
+            val text = Jsoup.parse(html).text()
+            val hints = listOf(
+                "无权限访问该应用", "无权限访问此应用", "无权访问该应用", "无权访问此应用",
+                "没有权限访问该应用", "没有访问该应用的权限", "无权限访问该服务", "无权访问该服务",
+                "未被授权访问该应用", "应用未授权", "您没有访问权限", "无访问权限"
+            )
+            if (hints.any { it in text || it in html }) return true
+            val mentionsTarget = "应用" in text || "服务" in text
+            val mentionsDenied = "无权" in text || "没有权限" in text || "未授权" in text
+            return mentionsTarget && mentionsDenied && "访问" in text
+        }
     }
 }
