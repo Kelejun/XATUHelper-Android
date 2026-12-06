@@ -114,6 +114,16 @@ object CampusWidgets {
                         manager.updateAppWidget(id, loggedOut)
                         continue
                     }
+                    if (isStandalone && type != "course") {
+                        val openTimetable = PendingIntent.getActivity(
+                            context,
+                            id,
+                            SystemCoordinator.launchIntent(context, "timetable").setData(Uri.parse("xatu://widget/$id")),
+                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                        )
+                        manager.updateAppWidget(id, buildStandaloneUnsupported(context, type, backgroundRes, openTimetable))
+                        continue
+                    }
                     val widgetOptions = manager.getAppWidgetOptions(id)
                     val minWidth = widgetOptions.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
                     val minHeight = widgetOptions.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
@@ -175,6 +185,27 @@ object CampusWidgets {
         if (scheduleRefresh) {
             runCatching { schedule(context, snapshot, examSnapshot, now) }
                 .onFailure { Log.w(TAG, "Failed to schedule widget refresh alarm", it) }
+        }
+    }
+
+    private fun buildStandaloneUnsupported(
+        context: Context,
+        type: String,
+        backgroundRes: Int,
+        open: PendingIntent
+    ): RemoteViews {
+        val (iconRes, title) = when (type) {
+            "electricity" -> R.drawable.ic_widget_bolt to "宿舍电费"
+            "exam" -> R.drawable.ic_widget_exam to "考试倒计时"
+            else -> R.drawable.ic_widget_holiday to "假期倒计时"
+        }
+        return RemoteViews(context.packageName, R.layout.widget_unsupported).apply {
+            setInt(R.id.widget_root, "setBackgroundResource", backgroundRes)
+            setImageViewResource(R.id.widget_header_icon, iconRes)
+            setTextViewText(R.id.widget_header, title)
+            setTextViewText(R.id.widget_body, "暂不支持")
+            setTextViewText(R.id.widget_footer, "仅限西安工大")
+            setOnClickPendingIntent(R.id.widget_root, open)
         }
     }
 
