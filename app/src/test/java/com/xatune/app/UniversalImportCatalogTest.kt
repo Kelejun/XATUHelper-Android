@@ -46,7 +46,7 @@ class UniversalImportCatalogTest {
 
         val scriptsBundle = UniversalImportCatalog.loadScripts(assetFile("school-scripts.json.zlib").readBytes())
         assertEquals(1, scriptsBundle.schemaVersion)
-        assertEquals(299, scriptsBundle.scripts.size)
+        assertEquals(300, scriptsBundle.scripts.size)
         index.schools.flatMap { it.adapters }.forEach { adapter ->
             if (adapter.hasDedicatedAdapter) {
                 assertNotNull("Missing script for ${adapter.sourcePath}", scriptsBundle.scripts[adapter.sourcePath])
@@ -57,8 +57,16 @@ class UniversalImportCatalogTest {
         val zcst = index.schools.firstOrNull { it.id == "ZCST" }
         assertNotNull("ZCST should be included in school index", zcst)
         assertEquals("珠海科技学院", zcst!!.name)
-        assertEquals(TimetableEngineID.ZF_NEW, zcst.adapters.single().engine)
-        assertFalse(zcst.adapters.single().hasDedicatedAdapter)
+        val zcstAdapter = zcst.adapters.single()
+        assertEquals(TimetableEngineID.ZF_NEW, zcstAdapter.engine)
+        assertTrue(zcstAdapter.hasDedicatedAdapter)
+        assertEquals("resources/ZCST/zcst.js", zcstAdapter.sourcePath)
+        val zcstScript = scriptsBundle.scripts[zcstAdapter.sourcePath]
+        assertNotNull("Dedicated ZCST script must be bundled", zcstScript)
+        assertFalse(zcstScript!!.contains("AndroidBridge"))
+        assertFalse(zcstScript.contains("eval("))
+        assertFalse(zcstScript.contains("new Function"))
+        assertNotNull(UniversalImportCatalog.buildDedicatedAsyncExtractionScript(bundle, zcstScript, "tok-zcst"))
 
         val licenseText = assetFile("shiguang-warehouse-LICENSE.txt").readText(Charsets.UTF_8)
         assertTrue(licenseText.contains("MIT License"))
