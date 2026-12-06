@@ -217,7 +217,7 @@ fun XgYjScreen(
                         TextButton(onClick = {
                             webDest = XgYjWebDest("西工印迹", XgYjConstants.HOME_URL)
                         }) {
-                            Text("完整版")
+                            Text("原网页")
                         }
                         Box {
                             IconButton(onClick = { showOverflow = true }) {

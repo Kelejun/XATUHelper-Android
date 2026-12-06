@@ -1969,9 +1969,11 @@ private data class CampusEntry(
             CampusEntry("checkin", "签到", "按时点一下，别断签", Icons.Default.Verified),
             CampusEntry("leave", "请销假", "请假、销假都在这里", Icons.Default.Description)
         )),
-        Triple("杂项", 2, listOf(
-            CampusEntry("xgyj", "西工印迹", "第二课堂、活动与学分", Icons.Default.EmojiEvents),
+        Triple("课外", 2, listOf(
             CampusEntry("library", "图书馆", "馆藏检索、借阅与续借", Icons.Default.LocalLibrary),
+            CampusEntry("xgyj", "西工印迹", "第二课堂、活动与学分", Icons.Default.EmojiEvents)
+        )),
+        Triple("杂项", 3, listOf(
             CampusEntry("ehall", "一网通办", "更多校园线上服务", Icons.Default.Apps),
             CampusEntry("eams", "教务系统", "进入学校教务网页", Icons.Default.Language)
         ))
@@ -2002,12 +2004,14 @@ private data class CampusEntry(
                         val iconBg = when (tone) {
                             0 -> MaterialTheme.colorScheme.primaryContainer
                             1 -> MaterialTheme.colorScheme.secondaryContainer
-                            else -> MaterialTheme.colorScheme.tertiaryContainer
+                            2 -> MaterialTheme.colorScheme.tertiaryContainer
+                            else -> MaterialTheme.colorScheme.surfaceVariant
                         }
                         val iconFg = when (tone) {
                             0 -> MaterialTheme.colorScheme.onPrimaryContainer
                             1 -> MaterialTheme.colorScheme.onSecondaryContainer
-                            else -> MaterialTheme.colorScheme.onTertiaryContainer
+                            2 -> MaterialTheme.colorScheme.onTertiaryContainer
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
                         }
                         GroupedSection(title = title) {
                             entries.forEach { entry ->
