@@ -167,21 +167,31 @@ class SchoolNetwork(
             form?.let { values -> builder.post(FormBody.Builder().apply { values.forEach { (k, v) -> add(k, v) } }.build()) }
             return client.newCall(builder.build()).execute()
         }
-        val response = try {
-            execute(closeConnection = false)
-        } catch (e: java.net.ProtocolException) {
-            throw SessionExpired()
-        } catch (e: java.io.IOException) {
-            if (!isUnexpectedEndOfStream(e)) throw e
-            sessionCheck()
-            client.connectionPool.evictAll()
+        val retryBackoffMs = longArrayOf(1200L, 2200L)
+        var lastStreamError: java.io.IOException? = null
+        var response: Response? = null
+        for (attempt in 0..retryBackoffMs.size) {
             try {
-                execute(closeConnection = true)
-            } catch (retryError: java.net.ProtocolException) {
+                response = execute(closeConnection = attempt > 0)
+                break
+            } catch (e: java.net.ProtocolException) {
                 throw SessionExpired()
+            } catch (e: java.io.IOException) {
+                if (!isUnexpectedEndOfStream(e) || attempt >= retryBackoffMs.size) throw e
+                lastStreamError = e
+                sessionCheck()
+                client.connectionPool.evictAll()
+                try {
+                    Thread.sleep(retryBackoffMs[attempt])
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    throw lastStreamError
+                }
+                sessionCheck()
             }
         }
-        response.use {
+        val finalResponse = response ?: throw (lastStreamError ?: java.io.IOException("网络连接中断，请稍后重试"))
+        finalResponse.use {
             sessionCheck()
             if (!it.isSuccessful) throw java.io.IOException("学校服务返回 HTTP ${it.code}，请稍后重试")
             val html = it.body?.string() ?: throw ParseFailure("学校服务没有返回内容")
