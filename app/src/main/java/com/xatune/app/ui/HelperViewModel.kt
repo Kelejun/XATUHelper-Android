@@ -43,6 +43,7 @@ class HelperViewModel(
     private val updateSchedule: suspend () -> Unit = {},
     private val standaloneStore: StandaloneTimetableStorage = InMemoryStandaloneTimetableStore(),
     private val onLogoutCleanup: () -> Unit = {},
+    private val freeClassroomService: FreeClassroomService? = null,
     private val syncSystems: suspend () -> Unit = {}
 ) : ViewModel() {
     val updateState = updates?.state ?: MutableStateFlow(UpdateUi()).asStateFlow()
@@ -1026,6 +1027,68 @@ class HelperViewModel(
         }
     }
     fun clearError() { mutable.update { it.copy(error = null) } }
+
+    suspend fun lastFreeClassroomCampusId(): String =
+        repository.store.extra("freeClassroom.lastCampusId", String::class.java) ?: "4"
+
+    fun saveFreeClassroomCampusId(campusId: String) {
+        viewModelScope.launch { repository.store.extra("freeClassroom.lastCampusId", campusId) }
+    }
+
+    suspend fun fetchFreeClassroomOptions(): FreeClassroomOptions {
+        val current = state.value
+        val service = freeClassroomService
+        if (current.demo || current.isStandalone || current.account.isBlank() || service == null) {
+            return FreeClassroomOptions.fallback
+        }
+        val semesterId = current.currentSemester.ifBlank { repository.store.currentSemester(current.account) }
+        return repository.withSuspendSession(current.account) { service.fetchOptions(semesterId) }
+    }
+
+    suspend fun searchFreeClassrooms(query: FreeClassroomQuery): FreeClassroomSearchResult {
+        val current = state.value
+        if (current.demo) {
+            val targetCampus = when (query.campusId) {
+                "4" -> "未央"
+                "1" -> "金花"
+                "22" -> "XJCL试读"
+                else -> null
+            }
+            val demoItems = if (targetCampus == null) {
+                demoFreeClassrooms
+            } else {
+                demoFreeClassrooms.filter { it.campus == targetCampus }
+            }
+            return FreeClassroomSearchResult(
+                items = demoItems,
+                totalCount = demoItems.size,
+                fetchedAtMillis = System.currentTimeMillis()
+            )
+        }
+        val service = freeClassroomService
+        if (current.isStandalone || current.account.isBlank() || service == null) {
+            return FreeClassroomSearchResult(
+                items = emptyList(),
+                totalCount = 0,
+                fetchedAtMillis = System.currentTimeMillis()
+            )
+        }
+        val semesterId = current.currentSemester.ifBlank { repository.store.currentSemester(current.account) }
+        return repository.withSuspendSession(current.account) { service.search(query, semesterId) }
+    }
+
+    fun formatFreeClassroomError(error: Exception): String = message(error)
+
+    private val demoFreeClassrooms = listOf(
+        FreeClassroom("demo-1", "教2-101", "教2楼", "未央", "多媒体", 120),
+        FreeClassroom("demo-2", "教2-204", "教2楼", "未央", "多媒体", 90),
+        FreeClassroom("demo-3", "教3-305", "教3楼", "未央", "普通", 60),
+        FreeClassroom("demo-4", "教6-402", "教6楼", "未央", "多媒体", 150),
+        FreeClassroom("demo-5", "工4-210", "工4楼", "未央", "实验室", 45),
+        FreeClassroom("demo-6", "教二楼-201", "教二楼", "金花", "多媒体", 100),
+        FreeClassroom("demo-7", "教三楼-308", "教三楼", "金花", "普通", 70)
+    )
+
     fun demo() {
         if (!BuildConfig.DEMO_ENABLED) return
         cancelAcademic()

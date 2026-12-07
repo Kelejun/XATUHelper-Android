@@ -70,6 +70,10 @@ class TimetableRepository(val store: LocalStore, private val vault: SecretVault,
         if (store.account() != account || account.isBlank()) throw SessionExpired()
         authenticated(version) { operation() }.also { checkSession(version); cookies.persist() }
     }
+    suspend fun <T> withSuspendSession(account: String, operation: suspend () -> T): T = guarded { version ->
+        if (store.account() != account || account.isBlank()) throw SessionExpired()
+        authenticated(version) { operation() }.also { checkSession(version); cookies.persist() }
+    }
     suspend fun beginWebLogin() = guarded(newSession = true) { shell = null; attempts.clear(); cookies.clear() }
     suspend fun login(account: String, password: String, firstMonday: LocalDate? = null): Timetable = guarded(newSession = true) { version ->
         cookies.clear(); shell = null; attempts.clear()

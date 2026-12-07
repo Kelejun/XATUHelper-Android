@@ -50,6 +50,7 @@ class MainActivity : ComponentActivity() {
                     app.xgYjService.clearSession(clearWebStorage = true)
                     app.libraryService.clearSession()
                 },
+                freeClassroomService = (application as HelperApplication).freeClassroomService,
                 updateSchedule = { com.xatune.app.platform.UpdateScheduler.synchronize(application) }
             ) { com.xatune.app.platform.SystemCoordinator.synchronize(application) } as T
         })[HelperViewModel::class.java]

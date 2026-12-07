@@ -21,6 +21,7 @@ class HelperApplication : Application() {
     val xgYjService by lazy { XgYjService(this) }
     val libraryService by lazy { LibraryService(this, cookies, store, SecretVault(this)) }
     val campusNoticeService by lazy { CampusNoticeService(this) }
+    val freeClassroomService by lazy { FreeClassroomService(cookies) }
     override fun onCreate() {
         super.onCreate()
         if (android.os.Build.VERSION.SDK_INT >= 28) {

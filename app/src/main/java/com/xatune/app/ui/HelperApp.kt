@@ -507,6 +507,12 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                 onBack = { page = null }
             )
         }
+        "freeClassroom" -> FreeClassroomScreen(
+            state = state,
+            model = model,
+            onBack = { page = null },
+            onRelogin = onRelogin
+        )
         in CampusLinks.pages.keys -> CampusWeb(destination!!, { model.browserClosed(); page = parentPage(destination) }, onSessionExpired = model::webSessionExpired)
         "exams", "grades", "plan" -> AcademicScreen(when (destination) { "exams" -> AcademicKind.EXAMS; "grades" -> AcademicKind.GRADES; else -> AcademicKind.PLAN }, state, model, { page = null }, onRelogin, { page = if (destination == "plan") "planWeb" else "eams" }, initialScope = academicScope)
         else -> {
@@ -1983,7 +1989,8 @@ private data class CampusEntry(
         Triple("课外", 2, listOf(
             CampusEntry("campusNotices", "通知公告", "教务处、各学院公告聚合", Icons.Default.Newspaper),
             CampusEntry("library", "图书馆", "馆藏检索、借阅与续借", Icons.Default.LocalLibrary),
-            CampusEntry("xgyj", "西工印迹", "第二课堂、活动与学分", Icons.Default.EmojiEvents)
+            CampusEntry("xgyj", "西工印迹", "第二课堂、活动与学分", Icons.Default.EmojiEvents),
+            CampusEntry("freeClassroom", "空教室", "实时查询空闲自习教室", Icons.Default.MeetingRoom)
         )),
         Triple("杂项", 3, listOf(
             CampusEntry("ehall", "一网通办", "更多校园线上服务", Icons.Default.Apps),
