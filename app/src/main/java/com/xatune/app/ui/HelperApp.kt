@@ -181,8 +181,7 @@ import java.time.format.DateTimeFormatter
                     Box(contentAlignment = Alignment.Center) { Icon(androidx.compose.ui.res.painterResource(com.xatune.app.R.drawable.ic_xatune_mark), null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer) }
                 }
                 Text("XATune", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                Text("校园生活，一处掌握", style = MaterialTheme.typography.titleMedium)
-                Text("连接学校统一身份认证，查看教务信息，使用校园服务。", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("使用校园统一身份认证登录", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(value = account, onValueChange = { account = it.trim() }, label = { Text("学号") }, leadingIcon = { Icon(Icons.Default.Person, null) }, singleLine = true, enabled = !state.busy, modifier = Modifier.fillMaxWidth().testTag("account"), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii))
                 OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text("统一认证密码") }, leadingIcon = { Icon(Icons.Default.Lock, null) }, singleLine = true, enabled = !state.busy,
