@@ -36,24 +36,12 @@
             android:id="@+id/widget_header_trailing"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="6dp"
             android:background="@drawable/widget_chip_active"
             android:fontFamily="sans-serif-medium"
             android:maxLines="1"
             android:paddingHorizontal="8dp"
             android:paddingVertical="2dp"
             android:textColor="@color/widget_accent_course"
-            android:textSize="10sp" />
-
-        <TextView
-            android:id="@+id/widget_action"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/widget_chip_tonal"
-            android:fontFamily="sans-serif-medium"
-            android:paddingHorizontal="7dp"
-            android:paddingVertical="2dp"
-            android:textColor="@color/widget_text_secondary"
             android:textSize="10sp" />
     </LinearLayout>
 

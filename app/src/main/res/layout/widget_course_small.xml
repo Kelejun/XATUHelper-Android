@@ -30,18 +30,6 @@
             android:maxLines="1"
             android:textColor="@color/widget_text_secondary"
             android:textSize="11sp" />
-
-        <TextView
-            android:id="@+id/widget_action"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="4dp"
-            android:background="@drawable/widget_chip_tonal"
-            android:fontFamily="sans-serif-medium"
-            android:paddingHorizontal="6dp"
-            android:paddingVertical="2dp"
-            android:textColor="@color/widget_text_secondary"
-            android:textSize="9sp" />
     </LinearLayout>
 
     <LinearLayout

@@ -1152,12 +1152,17 @@ fun ReminderScreen(
 @Composable
 fun WidgetSettings(onBack: () -> Unit, state: CampusState, isStandalone: Boolean = false) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val preferences = remember(context) { context.getSharedPreferences("widget_options", android.content.Context.MODE_PRIVATE) }
+    var autoTomorrow by remember { mutableStateOf(preferences.getBoolean("autoTomorrow", false)) }
     var message by remember { mutableStateOf<String?>(null) }
     var pending by remember { mutableStateOf<Class<out CampusWidgetProvider>?>(null) }
-    DisposableEffect(context) {
-        val preferences = context.getSharedPreferences("widget_options", android.content.Context.MODE_PRIVATE)
+    DisposableEffect(preferences) {
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == WidgetPinning.CONFIRMED) message = "小组件已添加到桌面。"
+            when (key) {
+                WidgetPinning.CONFIRMED -> message = "小组件已添加到桌面。"
+                "autoTomorrow" -> autoTomorrow = preferences.getBoolean("autoTomorrow", false)
+            }
         }
         preferences.registerOnSharedPreferenceChangeListener(listener)
         onDispose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
@@ -1204,6 +1209,27 @@ fun WidgetSettings(onBack: () -> Unit, state: CampusState, isStandalone: Boolean
                                 onClick = { pending = cls }
                             )
                         }
+                    }
+                }
+            }
+            item {
+                GroupedSection(title = "课程小组件设置") {
+                    item { shape ->
+                        GroupedToggleRow(
+                            shape = shape,
+                            title = "自动切换明日课程",
+                            subtitle = "今天剩余课程上完后，自动展示明天的课程安排",
+                            checked = autoTomorrow,
+                            onCheckedChange = { checked ->
+                                autoTomorrow = checked
+                                preferences.edit().putBoolean("autoTomorrow", checked).apply()
+                                scope.launch(Dispatchers.IO) {
+                                    SystemCoordinator.synchronize(context)
+                                }
+                            },
+                            icon = Icons.Default.EventRepeat,
+                            switchModifier = Modifier.testTag("widgetAutoTomorrowSetting")
+                        )
                     }
                 }
             }

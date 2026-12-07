@@ -129,18 +129,11 @@ object CampusWidgets {
                     val minHeight = widgetOptions.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
                     val views = when (type) {
                         "course" -> {
-                            val auto = options.getBoolean("tomorrow:$id", false)
+                            val auto = options.getBoolean("autoTomorrow", false)
                             val card = formatCourseWidget(snapshot, now, auto)
-                            val toggle = PendingIntent.getBroadcast(
-                                context,
-                                id,
-                                Intent(context, provider).setAction("com.xatune.app.TOGGLE_TOMORROW")
-                                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id),
-                                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                            )
-                            val small = buildCourseSmall(context, card, dark, open, toggle)
-                            val wide = buildCourseWide(context, card, dark, open, toggle)
-                            val large = buildCourseLarge(context, card, dark, open, toggle)
+                            val small = buildCourseSmall(context, card, dark, open)
+                            val wide = buildCourseWide(context, card, dark, open)
+                            val large = buildCourseLarge(context, card, dark, open)
                             responsiveCourseViews(small, wide, large, minWidth, minHeight)
                         }
                         "electricity" -> {
@@ -253,33 +246,14 @@ object CampusWidgets {
         return palette[Math.floorMod(item.colorIndex, palette.size)].accent.toArgb()
     }
 
-    private fun bindCourseToggle(context: Context, views: RemoteViews, autoTomorrow: Boolean, toggle: PendingIntent) {
-        views.setTextViewText(R.id.widget_action, if (autoTomorrow) "明✓" else "明日")
-        views.setInt(
-            R.id.widget_action,
-            "setBackgroundResource",
-            if (autoTomorrow) R.drawable.widget_chip_active else R.drawable.widget_chip_tonal
-        )
-        views.setTextColor(
-            R.id.widget_action,
-            ContextCompat.getColor(
-                context,
-                if (autoTomorrow) R.color.widget_accent_course else R.color.widget_text_secondary
-            )
-        )
-        views.setOnClickPendingIntent(R.id.widget_action, toggle)
-    }
-
     private fun buildCourseSmall(
         context: Context,
         card: WidgetCourseCard,
         dark: Boolean,
-        open: PendingIntent,
-        toggle: PendingIntent
+        open: PendingIntent
     ): RemoteViews = RemoteViews(context.packageName, R.layout.widget_course_small).apply {
         setOnClickPendingIntent(R.id.widget_root, open)
         setTextViewText(R.id.widget_header, card.header)
-        bindCourseToggle(context, this, card.autoTomorrow, toggle)
         val featured = card.featured
         if (featured != null) {
             val accent = courseAccentColor(featured, dark)
@@ -318,13 +292,11 @@ object CampusWidgets {
         context: Context,
         card: WidgetCourseCard,
         dark: Boolean,
-        open: PendingIntent,
-        toggle: PendingIntent
+        open: PendingIntent
     ): RemoteViews = RemoteViews(context.packageName, R.layout.widget_course_wide).apply {
         setOnClickPendingIntent(R.id.widget_root, open)
         setTextViewText(R.id.widget_header, card.header)
         setTextViewText(R.id.widget_header_trailing, card.modeLabel)
-        bindCourseToggle(context, this, card.autoTomorrow, toggle)
         val featured = card.featured
         if (featured != null) {
             val accent = courseAccentColor(featured, dark)
@@ -388,13 +360,11 @@ object CampusWidgets {
         context: Context,
         card: WidgetCourseCard,
         dark: Boolean,
-        open: PendingIntent,
-        toggle: PendingIntent
+        open: PendingIntent
     ): RemoteViews = RemoteViews(context.packageName, R.layout.widget_course_large).apply {
         setOnClickPendingIntent(R.id.widget_root, open)
         setTextViewText(R.id.widget_header, card.header)
         setTextViewText(R.id.widget_header_trailing, card.modeLabel)
-        bindCourseToggle(context, this, card.autoTomorrow, toggle)
 
         val featured = card.featured
         if (featured != null) {
@@ -684,14 +654,6 @@ open class CampusWidgetProvider : AppWidgetProvider() {
             SystemCoordinator.refreshElectricity(context)
             return
         }
-        if (intent.action == "com.xatune.app.TOGGLE_TOMORROW") {
-            val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1)
-            if (id < 0) return
-            val prefs = context.getSharedPreferences("widget_options", Context.MODE_PRIVATE)
-            prefs.edit().putBoolean("tomorrow:$id", !prefs.getBoolean("tomorrow:$id", false)).apply()
-            update(context)
-            return
-        }
         super.onReceive(context, intent)
     }
 
@@ -713,11 +675,6 @@ open class CampusWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) { update(context) }
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) { update(context) }
     override fun onRestored(context: Context, oldWidgetIds: IntArray?, newWidgetIds: IntArray?) { update(context) }
-    override fun onDeleted(context: Context, ids: IntArray) {
-        context.getSharedPreferences("widget_options", Context.MODE_PRIVATE).edit().apply {
-            ids.forEach { remove("tomorrow:$it") }
-        }.apply()
-    }
 }
 
 class CourseWidget : CampusWidgetProvider()

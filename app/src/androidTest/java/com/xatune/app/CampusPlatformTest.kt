@@ -152,11 +152,9 @@ class CampusPlatformTest {
             }
             assertTrue(bodies().any { "42.00" in it })
             assertTrue("Widget bodies: ${bodies()}; snapshot: ${store.extra("widget.courseSnapshot", WidgetCourseSnapshot::class.java)}", bodies().any { "组件测试课程" in it })
-            val courseId = views.keys.first()
-            instrumentation.runOnMainSync { views.getValue(courseId).findViewById<android.widget.TextView>(R.id.widget_action).performClick() }
-            val toggled = System.currentTimeMillis()+5000
-            while (System.currentTimeMillis()<toggled && !context.getSharedPreferences("widget_options",Context.MODE_PRIVATE).getBoolean("tomorrow:$courseId",false)) Thread.sleep(100)
-            assertTrue(context.getSharedPreferences("widget_options",Context.MODE_PRIVATE).getBoolean("tomorrow:$courseId",false))
+            context.getSharedPreferences("widget_options", Context.MODE_PRIVATE).edit().putBoolean("autoTomorrow", true).apply()
+            CampusWidgets.publish(context, account, source, anchor, scheduleRefresh = false)
+            assertTrue(context.getSharedPreferences("widget_options", Context.MODE_PRIVATE).getBoolean("autoTomorrow", false))
             instrumentation.runOnMainSync {
                 val density = context.resources.displayMetrics.density
                 val width = (340*density).toInt(); val height = (600*density).toInt()
