@@ -85,10 +85,7 @@ fun UniversalImportDialog(
     val indexDocument = remember(context) {
         runCatching { UniversalImportCatalog.loadBundledIndex(context) }.getOrNull()
     }
-    val schools = remember(indexDocument, state.isStandalone) {
-        val all = indexDocument?.schools.orEmpty()
-        if (state.isStandalone) all else all.filterNot { it.isSelfSchool() }
-    }
+    val schools = remember(indexDocument) { indexDocument?.schools.orEmpty() }
     val genericTemplates = remember(indexDocument) { indexDocument?.genericTemplates.orEmpty() }
 
     val backStack = remember { mutableStateListOf<ImportRoute>(ImportRoute.SchoolPicker) }
@@ -185,7 +182,6 @@ fun UniversalImportDialog(
                     target = route.target,
                     result = route.result,
                     currentSemesterHasCourses = state.table?.courses?.isNotEmpty() == true,
-                    allowNewSemester = state.isStandalone,
                     onBack = ::popOrDismiss,
                     onTryAIImport = if (route.target.id == "ai-import") null else {
                         { backStack.add(ImportRoute.AIImport) }
@@ -995,7 +991,6 @@ private fun UniversalImportPreviewStep(
     target: UniversalImportTarget,
     result: UniversalImportResult,
     currentSemesterHasCourses: Boolean,
-    allowNewSemester: Boolean = true,
     onBack: () -> Unit,
     onTryAIImport: (() -> Unit)? = null,
     onConfirm: (
@@ -1019,9 +1014,9 @@ private fun UniversalImportPreviewStep(
                 ?: StandaloneWorkspace.defaultSemesterName(defaultMonday)
         )
     }
-    var importMode by remember(currentSemesterHasCourses, allowNewSemester) {
+    var importMode by remember(currentSemesterHasCourses) {
         mutableStateOf(
-            if (allowNewSemester && currentSemesterHasCourses) StandaloneImportMode.NEW_SEMESTER
+            if (currentSemesterHasCourses) StandaloneImportMode.NEW_SEMESTER
             else StandaloneImportMode.OVERWRITE_CURRENT
         )
     }
@@ -1142,28 +1137,26 @@ private fun UniversalImportPreviewStep(
                                 )
                             }
                         }
-                        if (allowNewSemester) {
-                            item { shape ->
-                                Surface(
-                                    shape = shape,
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    modifier = Modifier.fillMaxWidth()
+                        item { shape ->
+                            Surface(
+                                shape = shape,
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        FilterChip(
-                                            selected = importMode == StandaloneImportMode.NEW_SEMESTER,
-                                            onClick = { importMode = StandaloneImportMode.NEW_SEMESTER },
-                                            label = { Text("新建本地学期") }
-                                        )
-                                        FilterChip(
-                                            selected = importMode == StandaloneImportMode.OVERWRITE_CURRENT,
-                                            onClick = { importMode = StandaloneImportMode.OVERWRITE_CURRENT },
-                                            label = { Text("覆盖当前学期") }
-                                        )
-                                    }
+                                    FilterChip(
+                                        selected = importMode == StandaloneImportMode.NEW_SEMESTER,
+                                        onClick = { importMode = StandaloneImportMode.NEW_SEMESTER },
+                                        label = { Text("新建本地学期") }
+                                    )
+                                    FilterChip(
+                                        selected = importMode == StandaloneImportMode.OVERWRITE_CURRENT,
+                                        onClick = { importMode = StandaloneImportMode.OVERWRITE_CURRENT },
+                                        label = { Text("覆盖当前学期") }
+                                    )
                                 }
                             }
                         }

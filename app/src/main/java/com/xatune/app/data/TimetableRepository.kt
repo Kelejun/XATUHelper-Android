@@ -40,45 +40,6 @@ class TimetableRepository(val store: LocalStore, private val vault: SecretVault,
             return operation()
         }
     }
-    private suspend fun <T> authenticatedEams(version: Long, operation: suspend () -> T): T {
-        checkSession(version)
-        try {
-            return operation().also { checkSession(version) }
-        } catch (expired: SessionExpired) {
-            checkSession(version)
-            recover(version)
-            renewEamsSession(version)
-            return operation()
-        }
-    }
-    private suspend fun renewEamsSession(version: Long) {
-        cookies.clearEamsCookies()
-        val firstError = try {
-            network.establishEamsSession()
-            checkSession(version)
-            return
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            e
-        }
-        if (firstError is AcademicUnsupported || firstError is java.io.IOException) throw firstError
-        val saved = vault.load().credentials ?: throw firstError
-        if (saved.account != store.account()) throw firstError
-        checkSession(version)
-        cookies.clear()
-        network.login(saved.account, saved.password)
-        checkSession(version)
-        network.establishEamsSession()
-        checkSession(version)
-        cookies.persist(saved)
-    }
-    fun hasSavedSession(account: String): Boolean {
-        if (account.isBlank()) return false
-        val saved = vault.load().credentials
-        if (saved != null && saved.account == account && saved.password.isNotEmpty()) return true
-        return cookies.hasActiveCasSession()
-    }
     private val recoveryRevision = java.util.concurrent.atomic.AtomicLong()
     fun recoveryVersion(): Long = recoveryRevision.get()
     private suspend fun recover(version: Long) {
@@ -110,53 +71,41 @@ class TimetableRepository(val store: LocalStore, private val vault: SecretVault,
         authenticated(version) { operation() }.also { checkSession(version); cookies.persist() }
     }
     suspend fun beginWebLogin() = guarded(newSession = true) { shell = null; attempts.clear(); cookies.clear() }
-    suspend fun login(account: String, password: String) = guarded(newSession = true) { version ->
+    suspend fun login(account: String, password: String, firstMonday: LocalDate? = null): Timetable = guarded(newSession = true) { version ->
         cookies.clear(); shell = null; attempts.clear()
         network.login(account, password)
         checkSession(version)
         if (store.account() != account) store.clear()
-        store.setAccount(account)
-        store.setAppMode(AppMode.CAMPUS)
-        store.setAcademicSupportStatus(AcademicSupportStatus.UNKNOWN)
+        val result = try {
+            fetch(account, "", TableKind.STUDENT, firstMonday, version)
+        } catch (e: ParseFailure) {
+            throw PostAuthParseFailure(e.message ?: "教务页面结构发生变化，未覆盖本地课表。请稍后重试。")
+        }
         checkSession(version)
         cookies.persist(Credentials(account, password))
+        result
     }
-    suspend fun completeWebLogin(account: String) = guarded(newSession = true) { version ->
+    suspend fun completeWebLogin(account: String, firstMonday: LocalDate? = null): Timetable = guarded(newSession = true) { version ->
         shell = null
-        if (account.isNotBlank() && store.account() != account) store.clear()
-        if (account.isNotBlank()) store.setAccount(account)
-        store.setAppMode(AppMode.CAMPUS)
-        store.setAcademicSupportStatus(AcademicSupportStatus.UNKNOWN)
+        if (store.account() != account) store.clear()
+        val result = fetch(account, "", TableKind.STUDENT, firstMonday, version)
         checkSession(version)
         // A user may change the identity in the browser. Never retain an unverified typed password.
         cookies.persist(credentials = null)
-    }
-    suspend fun probeAcademic(account: String, firstMonday: LocalDate? = null): Timetable = guarded { version ->
-        if (store.account() != account || account.isBlank()) throw SessionExpired()
-        authenticatedEams(version) {
-            renewEamsSession(version)
-            fetch(account, "", TableKind.STUDENT, firstMonday, version)
-        }.also {
-            checkSession(version)
-            store.setAcademicSupportStatus(AcademicSupportStatus.SUPPORTED)
-            cookies.persist()
-        }
+        result
     }
     suspend fun refresh(account: String, semester: String, kind: TableKind): Timetable = guarded { version ->
         if (store.account() != account || account.isBlank()) throw SessionExpired()
-        authenticatedEams(version) { fetch(account, semester, kind, version = version) }.also {
-            checkSession(version)
-            store.setAcademicSupportStatus(AcademicSupportStatus.SUPPORTED)
-            cookies.persist()
-        }
+        authenticated(version) { fetch(account, semester, kind, version = version) }.also { checkSession(version); cookies.persist() }
     }
     suspend fun refreshAcademic(account: String, kind: AcademicKind, scope: String, forceCatalog: Boolean = false): AcademicSnapshot = guarded { version ->
         if (store.account() != account) throw SessionExpired()
         val snapshot = when (kind) {
-            AcademicKind.EXAMS -> AcademicSnapshot(exams = authenticatedEams(version) { network.exams(scope) })
-            AcademicKind.GRADES -> AcademicSnapshot(grades = authenticatedEams(version) { network.grades(scope, scope == "all") })
+            AcademicKind.EXAMS -> AcademicSnapshot(exams = authenticated(version) { network.exams(scope) })
+            AcademicKind.GRADES -> AcademicSnapshot(grades = authenticated(version) { network.grades(scope, scope == "all") })
             AcademicKind.PLAN -> {
-                val plan = authenticatedEams(version) { network.plan() }
+                // Entering this screen must not burn CAS password attempts automatically.
+                val plan = network.plan()
                 checkSession(version)
                 val previous = store.academic(account, kind, "all")
                 var warning: String? = null

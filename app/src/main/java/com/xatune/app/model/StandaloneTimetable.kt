@@ -26,20 +26,6 @@ enum class AppMode {
     }
 }
 
-enum class AcademicSupportStatus {
-    UNKNOWN,
-    SUPPORTED,
-    UNSUPPORTED;
-
-    companion object {
-        fun fromStored(raw: String?): AcademicSupportStatus = when (raw?.trim()?.lowercase()) {
-            "supported" -> SUPPORTED
-            "unsupported" -> UNSUPPORTED
-            else -> UNKNOWN
-        }
-    }
-}
-
 enum class StandaloneImportMode {
     NEW_SEMESTER,
     OVERWRITE_CURRENT

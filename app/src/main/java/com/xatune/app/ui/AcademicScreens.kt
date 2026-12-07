@@ -49,9 +49,7 @@ fun AcademicScreen(
     val canPickSemester = kind != AcademicKind.PLAN && state.semesters.isNotEmpty() && (!allGrades || kind == AcademicKind.EXAMS)
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
-    LaunchedEffect(kind, scope, state.isAcademicUnsupported) {
-        if (!state.isAcademicUnsupported) model.loadAcademic(kind, scope)
-    }
+    LaunchedEffect(kind, scope) { model.loadAcademic(kind, scope) }
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -89,45 +87,14 @@ fun AcademicScreen(
                             )
                         }
                     }
-                    if (!state.isAcademicUnsupported) {
-                        IconButton(onClick = { model.loadAcademic(kind, scope, true) }, enabled = !reading.loading) {
-                            Icon(Icons.Default.Refresh, "刷新${kind.title}")
-                        }
+                    IconButton(onClick = { model.loadAcademic(kind, scope, true) }, enabled = !reading.loading) {
+                        Icon(Icons.Default.Refresh, "刷新${kind.title}")
                     }
                 },
                 scrollBehavior = scrollBehavior
             )
         }
     ) { padding ->
-        if (state.isAcademicUnsupported) {
-            ResponsiveWidthBox(modifier = Modifier.padding(padding).fillMaxSize()) {
-                Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                    ContentCard(Modifier.fillMaxWidth()) {
-                        Column(
-                            Modifier.fillMaxWidth().padding(24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            IconTile(Icons.Default.School, prominent = true)
-                            Text("暂未适配研究生教务", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                "当前账号暂不支持同步${kind.title}，电费、图书馆、通知公告等校园服务可正常使用。",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                            )
-                            Button(
-                                onClick = model::retryAcademicDetection,
-                                enabled = !state.probingAcademic
-                            ) {
-                                Text(if (state.probingAcademic) "正在检测…" else "重新检测")
-                            }
-                        }
-                    }
-                }
-            }
-            return@Scaffold
-        }
         androidx.compose.material3.pulltorefresh.PullToRefreshBox(
             isRefreshing = reading.loading,
             onRefresh = { model.loadAcademic(kind, scope, true) },

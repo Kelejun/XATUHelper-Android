@@ -7,7 +7,6 @@ open class ParseFailure(message: String = "教务页面结构发生变化，未�
 class PostAuthParseFailure(message: String = "教务页面结构发生变化，未覆盖本地课表。请稍后重试。") : ParseFailure(message)
 class SessionExpired : Exception("登录已过期，请重新登录")
 class WebLoginRequired : Exception("本次登录需要验证码或动态码，请使用网页登录")
-class AcademicUnsupported(message: String = "当前账号暂未适配本科教务系统") : Exception(message)
 
 object TimetableParser {
     fun parse(html: String): ParsedTable {
