@@ -58,6 +58,17 @@ class TimetableRepository(
         while (attempts.isNotEmpty() && now - attempts.first() > 3_600_000) attempts.removeFirst()
         if (attempts.size >= 3 || (attempts.lastOrNull()?.let { now - it < 60_000 } == true)) throw SessionExpired()
         attempts.addLast(now)
+        if (store.campusIdentity() == CampusIdentity.GRADUATE) {
+            if (!network.renewCasService().also { checkSession(version) }) {
+                val saved = vault.load().casCredentials ?: throw SessionExpired()
+                if (saved.account != store.account() || saved.password.isEmpty()) throw SessionExpired()
+                cookies.clearCasCookies()
+                network.loginCasService(saved.account, saved.password)
+                checkSession(version)
+            }
+            recoveryRevision.incrementAndGet()
+            return
+        }
         // Try existing CAS SSO first; password submission is only a bounded fallback.
         if (!network.renew().also { checkSession(version) }) {
             val saved = vault.load().credentials ?: throw SessionExpired()
@@ -68,6 +79,23 @@ class TimetableRepository(
         shell = null
         checkSession(version)
         recoveryRevision.incrementAndGet()
+    }
+    fun isGraduateCasBound(account: String): Boolean {
+        if (account.isBlank()) return false
+        val saved = vault.load().casCredentials ?: return false
+        return saved.account == account && saved.password.isNotEmpty()
+    }
+    suspend fun bindGraduateCas(account: String, casPassword: String) = guarded { version ->
+        if (store.account() != account || account.isBlank()) throw SessionExpired()
+        cookies.clearCasCookies()
+        network.loginCasService(account, casPassword)
+        checkSession(version)
+        cookies.persist(casCredentials = Credentials(account, casPassword))
+    }
+    suspend fun unbindGraduateCas() = guarded { version ->
+        cookies.clearCasCookies()
+        checkSession(version)
+        cookies.persist(casCredentials = null)
     }
     suspend fun recoverWebSession(account: String, version: Long, observedRecovery: Long): Long = guarded {
         checkSession(version)
@@ -98,7 +126,7 @@ class TimetableRepository(
             throw PostAuthParseFailure(e.message ?: "教务页面结构发生变化，未覆盖本地课表。请稍后重试。")
         }
         checkSession(version)
-        cookies.persist(Credentials(account, password))
+        cookies.persist(Credentials(account, password), casCredentials = null)
         result
     }
     suspend fun completeWebLogin(account: String, firstMonday: LocalDate? = null): Timetable = guarded(newSession = true) { version ->
@@ -108,7 +136,7 @@ class TimetableRepository(
         val result = fetch(account, "", TableKind.STUDENT, firstMonday, version)
         checkSession(version)
         // A user may change the identity in the browser. Never retain an unverified typed password.
-        cookies.persist(credentials = null)
+        cookies.persist(credentials = null, casCredentials = null)
         result
     }
     suspend fun prepareGraduateLoginSession(): GraduateLoginSession = withContext(Dispatchers.IO) {
@@ -124,7 +152,8 @@ class TimetableRepository(
         shell = null; attempts.clear()
         graduate.login(account, password, captcha, session)
         checkSession(version)
-        if (store.account() != account) store.clear()
+        val accountChanged = store.account() != account
+        if (accountChanged) store.clear()
         store.setCampusIdentity(CampusIdentity.GRADUATE)
         val result = try {
             fetchGraduate(account, "", firstMonday, version)
@@ -132,7 +161,8 @@ class TimetableRepository(
             throw PostAuthParseFailure(e.message ?: "研究生页面结构发生变化，未覆盖本地课表。请稍后重试。")
         }
         checkSession(version)
-        cookies.persist(Credentials(account, password))
+        val preservedCas = if (accountChanged) null else vault.load().casCredentials?.takeIf { it.account == account }
+        cookies.persist(Credentials(account, password), casCredentials = preservedCas)
         result
     }
     suspend fun reloginGraduate(

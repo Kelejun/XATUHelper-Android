@@ -27,6 +27,8 @@ data class UiState(
     val appMode: AppMode = AppMode.UNAUTHENTICATED,
     val campusIdentity: CampusIdentity = CampusIdentity.UNDERGRADUATE,
     val showGraduateRelogin: Boolean = false,
+    val graduateCasBound: Boolean = false,
+    val showGraduateCasBind: Boolean = false,
     val periodSchedule: PeriodScheduleConfig = PeriodScheduleConfig.xatuDefault,
     val standaloneSchoolName: String? = null,
     val standaloneSemesters: List<StandaloneSemester> = emptyList(),
@@ -48,6 +50,7 @@ class HelperViewModel(
     private val updateSchedule: suspend () -> Unit = {},
     private val standaloneStore: StandaloneTimetableStorage = InMemoryStandaloneTimetableStore(),
     private val onLogoutCleanup: () -> Unit = {},
+    private val onCasUnbindCleanup: () -> Unit = {},
     private val freeClassroomService: FreeClassroomService? = null,
     private val syncSystems: suspend () -> Unit = {}
 ) : ViewModel() {
@@ -295,6 +298,7 @@ class HelperViewModel(
                     selectedParticipantIds = listOf(TimetableMemberID.SELF_ID),
                     appMode = resolvedMode,
                     campusIdentity = savedIdentity,
+                    graduateCasBound = savedIdentity == CampusIdentity.GRADUATE && repository.isGraduateCasBound(account),
                     periodSchedule = PeriodScheduleConfig.xatuDefault,
                     lastImportedSchoolId = lastSchoolId
                 )
@@ -447,6 +451,55 @@ class HelperViewModel(
 
     fun dismissGraduateRelogin() {
         mutable.update { it.copy(showGraduateRelogin = false) }
+    }
+
+    fun openGraduateCasBind() {
+        if (state.value.isGraduate && !state.value.demo) {
+            mutable.update { it.copy(showGraduateCasBind = true) }
+        }
+    }
+
+    fun dismissGraduateCasBind() {
+        mutable.update { it.copy(showGraduateCasBind = false) }
+    }
+
+    suspend fun bindGraduateCas(password: String): String? {
+        val current = state.value
+        if (!current.isGraduate || current.demo) return "当前状态不支持绑定"
+        val account = current.account.ifBlank { repository.store.account() }
+        if (account.isBlank()) return "请先登录研究生账号"
+        if (password.isEmpty()) return "请输入统一身份认证密码"
+        val version = uiEpoch
+        return try {
+            repository.bindGraduateCas(account, password)
+            if (uiEpoch == version) {
+                mutable.update { it.copy(graduateCasBound = true, showGraduateCasBind = false) }
+            }
+            campus?.load()
+            runCatching { syncSystems() }
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: WebLoginRequired) {
+            "当前统一身份认证需要验证码或动态码验证，请稍后再试或先在网页完成验证。"
+        } catch (e: Exception) {
+            message(e)
+        }
+    }
+
+    fun unbindGraduateCas() {
+        val current = state.value
+        if (!current.isGraduate) return
+        val version = uiEpoch
+        viewModelScope.launch {
+            onCasUnbindCleanup()
+            runCatching { repository.unbindGraduateCas() }
+            if (uiEpoch == version) {
+                mutable.update { it.copy(graduateCasBound = false, showGraduateCasBind = false) }
+            }
+            campus?.load()
+            runCatching { syncSystems() }
+        }
     }
 
     fun login(account: String, password: String) {
@@ -753,6 +806,7 @@ class HelperViewModel(
                 selectedParticipantIds = nextSelected,
                 appMode = AppMode.CAMPUS,
                 campusIdentity = resolvedIdentity,
+                graduateCasBound = resolvedIdentity == CampusIdentity.GRADUATE && repository.isGraduateCasBound(table.account),
                 periodSchedule = PeriodScheduleConfig.xatuDefault,
                 standaloneSchoolName = null,
                 standaloneSemesters = emptyList()

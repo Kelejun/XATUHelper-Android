@@ -1,6 +1,10 @@
 package com.xatune.app
 
+import com.google.gson.Gson
+import com.xatune.app.data.Credentials
 import com.xatune.app.data.GraduateService
+import com.xatune.app.data.SchoolNetwork
+import com.xatune.app.data.Secrets
 import com.xatune.app.data.SessionExpired
 import okhttp3.Cookie
 import okhttp3.CookieJar
@@ -9,6 +13,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.*
 import org.junit.Test
+import java.net.InetAddress
 import java.net.URLDecoder
 import java.nio.charset.Charset
 
@@ -181,6 +186,70 @@ class GraduateServiceTest {
             assertTrue(expired is SessionExpired)
         } finally {
             server.shutdown()
+        }
+    }
+
+    @Test
+    fun secretsJsonSupportsLegacyAndSeparateCasCredentials() {
+        val gson = Gson()
+        val legacyJson = """{"credentials":{"account":"2612310392T","password":"grad_pwd"},"cookies":[]}"""
+        val legacy = gson.fromJson(legacyJson, Secrets::class.java)
+        assertEquals("2612310392T", legacy.credentials?.account)
+        assertEquals("grad_pwd", legacy.credentials?.password)
+        assertNull(legacy.casCredentials)
+
+        val updated = legacy.copy(casCredentials = Credentials("2612310392T", "cas_pwd"))
+        val roundTrip = gson.fromJson(gson.toJson(updated), Secrets::class.java)
+        assertEquals("grad_pwd", roundTrip.credentials?.password)
+        assertEquals("cas_pwd", roundTrip.casCredentials?.password)
+    }
+
+    @Test
+    fun casServiceLoginAndRenewTargetCustomServiceHost() {
+        val authServer = MockWebServer()
+        val serviceServer = MockWebServer()
+        authServer.start(InetAddress.getByName("127.0.0.1"), 0)
+        serviceServer.start(InetAddress.getByName("localhost"), 0)
+        try {
+            val jar = InMemoryCookieJar()
+            val loginBase = "http://127.0.0.1:${authServer.port}/authserver/login"
+            val serviceUrl = "http://localhost:${serviceServer.port}/casLogin/"
+            val network = SchoolNetwork(jar, base = "http://localhost:${serviceServer.port}/eams/", loginUrl = loginBase)
+
+            val casFormHtml = """
+                <form method="post">
+                    <input id="pwdEncryptSalt" value="0123456789abcdef" />
+                    <input id="execution" name="execution" value="exec-123" />
+                    <input type="hidden" name="lt" value="LT-1" />
+                    <input name="password" type="password" />
+                </form>
+            """.trimIndent()
+            authServer.enqueue(MockResponse().setResponseCode(200).setBody(casFormHtml))
+            authServer.enqueue(MockResponse().setResponseCode(302).addHeader("Location", serviceUrl))
+            serviceServer.enqueue(MockResponse().setResponseCode(200).setBody("<html><body>jfpay ok</body></html>"))
+
+            network.loginCasService("2612310392T", "CasSecret123", serviceUrl = serviceUrl)
+
+            val getReq = authServer.takeRequest()
+            assertTrue(getReq.path!!.contains("service="))
+            val postReq = authServer.takeRequest()
+            val postBody = URLDecoder.decode(postReq.body.readUtf8(), "UTF-8")
+            assertTrue(postBody.contains("username=2612310392T"))
+            assertTrue(postBody.contains("execution=exec-123"))
+            assertFalse(postBody.contains("CasSecret123"))
+            assertEquals("/casLogin/", serviceServer.takeRequest().path)
+
+            // Renew succeeds when CAS redirects straight to service host
+            authServer.enqueue(MockResponse().setResponseCode(302).addHeader("Location", serviceUrl))
+            serviceServer.enqueue(MockResponse().setResponseCode(200).setBody("<html><body>jfpay ok</body></html>"))
+            assertTrue(network.renewCasService(serviceUrl = serviceUrl))
+
+            // Renew returns false when CAS returns login page
+            authServer.enqueue(MockResponse().setResponseCode(200).setBody(casFormHtml))
+            assertFalse(network.renewCasService(serviceUrl = serviceUrl))
+        } finally {
+            authServer.shutdown()
+            serviceServer.shutdown()
         }
     }
 }

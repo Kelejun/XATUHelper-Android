@@ -115,7 +115,7 @@ object CampusWidgets {
                         manager.updateAppWidget(id, loggedOut)
                         continue
                     }
-                    if ((isStandalone && type != "course") || (isGraduate && (type == "electricity" || type == "exam"))) {
+                    if ((isStandalone && type != "course") || (isGraduate && type == "exam")) {
                         val openTimetable = PendingIntent.getActivity(
                             context,
                             id,
@@ -147,8 +147,9 @@ object CampusWidgets {
                             responsiveCourseViews(small, wide, large, minWidth, minHeight)
                         }
                         "electricity" -> {
-                            val card = if (isStandalone) {
-                                formatElectricityWidget(electric = null, dorm = null, now = now, error = null)
+                            val canUseCas = !isStandalone && (!isGraduate || app.repository.isGraduateCasBound(account))
+                            val card = if (!canUseCas) {
+                                formatElectricityWidget(electric = null, dorm = null, now = now, error = if (isGraduate) "请先绑定统一身份认证" else null)
                             } else {
                                 formatElectricityWidget(
                                     electric = app.campusRepository.electricity(account),

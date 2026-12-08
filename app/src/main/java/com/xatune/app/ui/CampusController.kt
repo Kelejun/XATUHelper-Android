@@ -38,22 +38,23 @@ class CampusController(private val repository: CampusRepository, private val sco
             return
         }
         val account = repository.store.account()
+        val canUseCas = !isGraduate || repository.isGraduateCasBound(account)
         if (account != state.value.account) job?.cancel()
         else if (state.value.busy) return
-        val dorm = if (isGraduate) null else repository.selectedDorm(account)
+        val dorm = if (canUseCas) repository.selectedDorm(account) else null
         val value = CampusState(
             account = account,
             dorm = dorm,
-            electric = if (isGraduate) null else repository.electricity(account),
-            history = if (isGraduate) emptyList() else dorm?.let { repository.store.history(account, it.key) }.orEmpty(),
+            electric = if (canUseCas) repository.electricity(account) else null,
+            history = if (canUseCas) dorm?.let { repository.store.history(account, it.key) }.orEmpty() else emptyList(),
             calendar = repository.calendar(),
             reminders = repository.reminders(account),
-            autoElectric = if (isGraduate) false else repository.autoElectricity(account),
+            autoElectric = if (canUseCas) repository.autoElectricity(account) else false,
             promptedClasses = repository.store.extra("promptedClasses:$account", Boolean::class.javaObjectType) ?: false,
             promptedExams = if (isGraduate) true else (repository.store.extra("promptedExams:$account", Boolean::class.javaObjectType) ?: false)
         )
         mutable.value = value
-        if (!isGraduate && account.isNotBlank() && account != "__demo__" && value.autoElectric && dorm != null && value.electric?.checkedAt?.let { Instant.ofEpochMilli(it).atZone(SchoolZone).toLocalDate() } != schoolToday()) refreshElectricity()
+        if (canUseCas && account.isNotBlank() && account != "__demo__" && value.autoElectric && dorm != null && value.electric?.checkedAt?.let { Instant.ofEpochMilli(it).atZone(SchoolZone).toLocalDate() } != schoolToday()) refreshElectricity()
     }
     private fun action(block: suspend (String) -> Unit) {
         if (state.value.busy) return
@@ -82,8 +83,11 @@ class CampusController(private val repository: CampusRepository, private val sco
         if (enable) sync()
     }
     fun dismissError() { mutable.update { it.copy(error = null) } }
+    private suspend fun canUseCas(account: String): Boolean =
+        repository.store.campusIdentity() != CampusIdentity.GRADUATE || repository.isGraduateCasBound(account)
+
     fun selectDorm() = action { account ->
-        if (repository.store.campusIdentity() == CampusIdentity.GRADUATE) return@action
+        if (!canUseCas(account)) return@action
         val projects = if (account == "__demo__") listOf(CampusOption("p", "示例电费")) else repository.projects(account)
         if (projects.isEmpty()) throw IllegalStateException("缴费平台未提供电费项目")
         mutable.update { it.copy(selecting = true, projects = projects, areas = emptyList(), buildings = emptyList(), rooms = emptyList(), project = null, area = null, building = null, room = null) }
@@ -117,7 +121,7 @@ class CampusController(private val repository: CampusRepository, private val sco
     fun room(value: CampusOption) { mutable.update { it.copy(room = value) } }
     fun closeSelector() { if (!state.value.busy) mutable.update { it.copy(selecting = false) } }
     fun bindDorm() = action { account ->
-        if (repository.store.campusIdentity() == CampusIdentity.GRADUATE) return@action
+        if (!canUseCas(account)) return@action
         val s = state.value
         val dorm = Dorm(s.project ?: return@action, s.area ?: return@action, s.building ?: return@action, s.room ?: return@action)
         repository.saveDorm(account, dorm)
@@ -126,7 +130,7 @@ class CampusController(private val repository: CampusRepository, private val sco
         refreshNow(account)
     }
     private suspend fun refreshNow(account: String) {
-        if (repository.store.campusIdentity() == CampusIdentity.GRADUATE) return
+        if (!canUseCas(account)) return
         val dorm = repository.selectedDorm(account) ?: return
         val value = if (account == "__demo__") Electricity(dorm, "68.50", System.currentTimeMillis()).also { repository.store.extra("electric:$account", it); repository.store.record(account, it) } else repository.refreshElectricity(account)
         val history = repository.store.history(account, dorm.key)

@@ -40,6 +40,7 @@ object CampusLinks {
         "checkin" to ("签到" to "https://ehall.xatu.edu.cn/xsfw/sys/swmqdzsapp/*default/index.do#/jrqd"),
         "leave" to ("请销假" to "https://ehall.xatu.edu.cn/xsfw/sys/swmxsqjapp/*default/index.do?wxType=1"),
         "eams" to ("教务系统" to "http://jwgl2018.xatu.edu.cn/"),
+        "yjsy" to ("研究生系统" to "http://yjsy.xatu.edu.cn/pyxx/"),
         "ehall" to ("一网通办" to "https://ywtb.xatu.edu.cn/")
     )
 }

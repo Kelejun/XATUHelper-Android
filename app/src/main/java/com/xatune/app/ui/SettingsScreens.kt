@@ -71,7 +71,8 @@ fun SettingsScreen(
     onLoadProfile: (() -> Unit)? = null,
     showBack: Boolean = true,
     onSwitchToCampusLogin: () -> Unit = {},
-    onOpenSourceLicenses: (() -> Unit)? = null
+    onOpenSourceLicenses: (() -> Unit)? = null,
+    onManageGraduateCas: (() -> Unit)? = null
 ) {
     var confirmLogout by remember { mutableStateOf(false) }
     var privacy by remember { mutableStateOf(false) }
@@ -171,6 +172,32 @@ fun SettingsScreen(
                                     Text("切换到西安工大登录")
                                 }
                             } else {
+                                if (state.isGraduate && onManageGraduateCas != null) {
+                                    Surface(
+                                        onClick = onManageGraduateCas,
+                                        enabled = !state.busy,
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                                        modifier = Modifier.fillMaxWidth().testTag("graduateCasBindEntry")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                "统一身份认证",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                            Text(
+                                                if (state.graduateCasBound) "已绑定" else "未绑定",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = if (state.graduateCasBound) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
                                 OutlinedButton(
                                     onClick = { confirmLogout = true },
                                     enabled = !state.busy,
@@ -231,23 +258,21 @@ fun SettingsScreen(
                                         GroupedNavigationRow(
                                             shape = shape,
                                             title = "信息更新",
-                                            subtitle = if (state.isGraduate) "教务信息自动更新频率" else "电费自动刷新与教务更新频率",
+                                            subtitle = "电费自动刷新与教务更新频率",
                                             icon = Icons.Default.Sync,
                                             onClick = onInformationUpdates
                                         )
                                     }
                                 } else {
-                                    if (!state.isGraduate) {
-                                        item { shape ->
-                                            GroupedToggleRow(
-                                                shape = shape,
-                                                title = "每日自动刷新电费余额",
-                                                subtitle = "根据已绑定宿舍更新本机记录",
-                                                checked = campus.autoElectric,
-                                                onCheckedChange = onAutoElectric,
-                                                enabled = !campus.busy
-                                            )
-                                        }
+                                    item { shape ->
+                                        GroupedToggleRow(
+                                            shape = shape,
+                                            title = "每日自动刷新电费余额",
+                                            subtitle = "根据已绑定宿舍更新本机记录",
+                                            checked = campus.autoElectric,
+                                            onCheckedChange = onAutoElectric,
+                                            enabled = !campus.busy
+                                        )
                                     }
                                     item { shape ->
                                         GroupedToggleRow(
@@ -278,7 +303,6 @@ fun SettingsScreen(
                                 title = "桌面小组件",
                                 subtitle = when {
                                     state.isStandalone -> "在桌面查看今日与明日课程"
-                                    state.isGraduate -> "在桌面查看课程和假期"
                                     else -> "在桌面查看课程、电费和假期"
                                 },
                                 icon = Icons.Default.Widgets,
@@ -710,20 +734,18 @@ fun InformationUpdatesScreen(
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                if (!state.isGraduate) {
-                    item {
-                        GroupedSection(title = "电费") {
-                            item { shape ->
-                                GroupedToggleRow(
-                                    shape = shape,
-                                    title = "每日自动刷新电费余额",
-                                    subtitle = "根据已绑定宿舍更新本机记录",
-                                    checked = campus.autoElectric,
-                                    onCheckedChange = onAutoElectric,
-                                    icon = Icons.Default.Bolt,
-                                    enabled = !campus.busy
-                                )
-                            }
+                item {
+                    GroupedSection(title = "电费") {
+                        item { shape ->
+                            GroupedToggleRow(
+                                shape = shape,
+                                title = "每日自动刷新电费余额",
+                                subtitle = "根据已绑定宿舍更新本机记录",
+                                checked = campus.autoElectric,
+                                onCheckedChange = onAutoElectric,
+                                icon = Icons.Default.Bolt,
+                                enabled = !campus.busy
+                            )
                         }
                     }
                 }

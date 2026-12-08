@@ -187,8 +187,10 @@ class MaintenanceWorker(context: Context, params: WorkerParameters) : CoroutineW
         val app = applicationContext as HelperApplication
         SystemCoordinator.synchronize(applicationContext)
         val appMode = app.store.appMode()
-        if (appMode == AppMode.STANDALONE || appMode == AppMode.UNAUTHENTICATED || app.store.campusIdentity() == CampusIdentity.GRADUATE) return Result.success()
+        if (appMode == AppMode.STANDALONE || appMode == AppMode.UNAUTHENTICATED) return Result.success()
         val account = app.store.account()
+        val isGraduate = app.store.campusIdentity() == CampusIdentity.GRADUATE
+        if (isGraduate && !app.repository.isGraduateCasBound(account)) return Result.success()
         val campus = app.campusRepository
         if (account.isNotBlank() && campus.selectedDorm(account) != null && campus.autoElectricity(account)) {
             val date = campus.electricity(account)?.checkedAt?.let { java.time.Instant.ofEpochMilli(it).atZone(SchoolZone).toLocalDate() }
@@ -201,11 +203,12 @@ class ElectricityWidgetWorker(context: Context, params: WorkerParameters) : Coro
     override suspend fun doWork(): Result {
         val app = applicationContext as HelperApplication
         val appMode = app.store.appMode()
-        if (appMode == AppMode.STANDALONE || appMode == AppMode.UNAUTHENTICATED || app.store.campusIdentity() == CampusIdentity.GRADUATE) {
+        val account = app.store.account()
+        val isGraduate = app.store.campusIdentity() == CampusIdentity.GRADUATE
+        if (appMode == AppMode.STANDALONE || appMode == AppMode.UNAUTHENTICATED || (isGraduate && !app.repository.isGraduateCasBound(account))) {
             SystemCoordinator.synchronize(applicationContext)
             return Result.success()
         }
-        val account = app.store.account()
         try {
             app.repository.initialize()
             if (account.isNotBlank()) app.campusRepository.refreshElectricity(account)

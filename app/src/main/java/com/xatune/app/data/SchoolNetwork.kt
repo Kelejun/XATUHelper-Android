@@ -99,7 +99,43 @@ class SchoolCookies(private val manager: CookieManager, private val vault: Secre
         } // Browser-only cookies remain in CookieManager's own store on older WebViews.
         return records
     }
-    @Synchronized fun persist(credentials: Credentials? = vault.load().credentials) { vault.save(Secrets(credentials, snapshot())) }
+    @Synchronized fun persist(
+        credentials: Credentials? = vault.load().credentials,
+        casCredentials: Credentials? = vault.load().casCredentials
+    ) {
+        vault.save(Secrets(credentials, snapshot(), casCredentials))
+    }
+    @Synchronized fun clearCasCookies() {
+        val records = capturedCookies()
+        val removedUrls = linkedSetOf<String>()
+        val iterator = records.entries.iterator()
+        while (iterator.hasNext()) {
+            val recordUrl = iterator.next().value.url
+            val host = recordUrl.toHttpUrlOrNull()?.host ?: continue
+            if (host.contains("yjsy.xatu.edu.cn") || host == "222.25.2.89") continue
+            removedUrls.add(recordUrl)
+            iterator.remove()
+        }
+        val casUrls = (urls + observedUrls + removedUrls)
+            .distinct()
+            .filter { raw ->
+                val host = raw.toHttpUrlOrNull()?.host.orEmpty()
+                host.isNotEmpty() && !host.contains("yjsy.xatu.edu.cn") && host != "222.25.2.89"
+            }
+        for (urlStr in casUrls) {
+            val httpUrl = urlStr.toHttpUrlOrNull() ?: continue
+            val existing = loadForRequest(httpUrl)
+            if (existing.isEmpty()) continue
+            onMainAndWait { done ->
+                for (cookie in existing) {
+                    val path = cookie.path.ifBlank { "/" }
+                    manager.setCookie(urlStr, "${cookie.name}=; Path=$path; Max-Age=0")
+                }
+                done.countDown()
+            }
+        }
+        manager.flush()
+    }
     @Synchronized fun clearGraduateCookies() {
         val records = capturedCookies()
         val iterator = records.entries.iterator()
@@ -150,6 +186,7 @@ object CasCrypto {
 }
 
 class SchoolNetwork(cookies: CookieJar, private val base: String = SchoolUrls.eams, private val loginUrl: String = SchoolUrls.login) {
+    private val cookies: CookieJar = cookies
     @Volatile internal var sessionCheck: () -> Unit = {}
     private val client = OkHttpClient.Builder().cookieJar(cookies).connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS).callTimeout(45, TimeUnit.SECONDS)
@@ -159,6 +196,97 @@ class SchoolNetwork(cookies: CookieJar, private val base: String = SchoolUrls.ea
             if (request.url.host !in setOf(loginUrl.toHttpUrl().host, base.toHttpUrl().host)) throw java.io.IOException("认证跳转到了未支持的地址，请使用网页登录")
             chain.proceed(request.newBuilder().header("User-Agent", "Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36 XATUHelper/0.1").build())
         }.build()
+
+    private fun casClientFor(targetHost: String): OkHttpClient {
+        val authHost = loginUrl.toHttpUrl().host
+        return OkHttpClient.Builder().cookieJar(cookies).connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(25, TimeUnit.SECONDS).callTimeout(45, TimeUnit.SECONDS)
+            .addNetworkInterceptor(CasHttps)
+            .addNetworkInterceptor { chain ->
+                val request = chain.request()
+                if (request.url.host !in setOf(authHost, targetHost)) {
+                    throw java.io.IOException("认证跳转到了未支持的地址，请使用网页登录")
+                }
+                chain.proceed(request.newBuilder().header("User-Agent", "Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36 XATUHelper/0.1").build())
+            }.build()
+    }
+
+    private fun casEntryUrl(serviceUrl: String): String {
+        val parsed = loginUrl.toHttpUrl()
+        return parsed.newBuilder()
+            .setQueryParameter("service", serviceUrl)
+            .build()
+            .toString()
+    }
+
+    private fun requestWithClient(
+        targetClient: OkHttpClient,
+        url: String,
+        form: Map<String, String>? = null
+    ): Pair<String, HttpUrl> {
+        sessionCheck()
+        val builder = Request.Builder().url(CasHttps.upgrade(url))
+        form?.let { values -> builder.post(FormBody.Builder().apply { values.forEach { (k, v) -> add(k, v) } }.build()) }
+        val response = try { targetClient.newCall(builder.build()).execute() } catch (e: java.net.ProtocolException) { throw SessionExpired() }
+        response.use {
+            sessionCheck()
+            if (!it.isSuccessful) throw java.io.IOException("学校服务返回 HTTP ${it.code}，请稍后重试")
+            val html = it.body?.string() ?: throw ParseFailure("学校服务没有返回内容")
+            sessionCheck()
+            return html to it.request.url
+        }
+    }
+
+    fun loginCasService(
+        account: String,
+        password: String,
+        serviceUrl: String = "https://jfpay.xatu.edu.cn/casLogin/"
+    ) {
+        val entryUrl = casEntryUrl(serviceUrl)
+        val authHost = loginUrl.toHttpUrl().host
+        val targetHost = serviceUrl.toHttpUrl().host
+        val serviceClient = casClientFor(targetHost)
+        val (html, landedUrl) = requestWithClient(serviceClient, entryUrl)
+        if (landedUrl.host != authHost && !EamsParser.isLogin(html) && !html.contains("pwdEncryptSalt")) return
+        if (captchaRequired(html)) throw WebLoginRequired()
+        val document = Jsoup.parse(html)
+        val doc = document.selectFirst("form:has(input[name=password])") ?: document
+        val salt = doc.selectFirst("#pwdEncryptSalt")?.attr("value") ?: throw WebLoginRequired()
+        val execution = doc.selectFirst("#execution, input[name=execution]")?.attr("value") ?: throw WebLoginRequired()
+        val fields = linkedMapOf<String, String>()
+        doc.select("input[type=hidden][name]").forEach { fields[it.attr("name")] = it.attr("value") }
+        fields.putAll(
+            mapOf(
+                "username" to account,
+                "password" to CasCrypto.encrypt(password, salt),
+                "passwordText" to "",
+                "captcha" to "",
+                "_eventId" to "submit",
+                "cllt" to "userNameLogin",
+                "dllt" to "generalLogin",
+                "execution" to execution,
+                "rmShown" to "1"
+            )
+        )
+        val (result, finalUrl) = requestWithClient(serviceClient, entryUrl, fields)
+        if (finalUrl.host == authHost || EamsParser.isLogin(result) || result.contains("pwdEncryptSalt")) {
+            if (captchaRequired(result)) throw WebLoginRequired()
+            val message = Jsoup.parse(result).select("#msg, .auth_error, #errorMsg").text()
+                .ifEmpty { "统一身份认证登录失败，请检查密码" }
+            if ("验证码" in message || "动态码" in message) throw WebLoginRequired()
+            throw IllegalStateException(message.take(180))
+        }
+    }
+
+    fun renewCasService(serviceUrl: String = "https://jfpay.xatu.edu.cn/casLogin/"): Boolean = try {
+        val entryUrl = casEntryUrl(serviceUrl)
+        val authHost = loginUrl.toHttpUrl().host
+        val serviceClient = casClientFor(serviceUrl.toHttpUrl().host)
+        val (html, landedUrl) = requestWithClient(serviceClient, entryUrl)
+        landedUrl.host != authHost && !EamsParser.isLogin(html) && !html.contains("pwdEncryptSalt")
+    } catch (_: java.io.IOException) {
+        false
+    }
     private fun request(url: String, form: Map<String, String>? = null, auth: Boolean = true): Pair<String, String> {
         sessionCheck()
         val builder = Request.Builder().url(CasHttps.upgrade(url))

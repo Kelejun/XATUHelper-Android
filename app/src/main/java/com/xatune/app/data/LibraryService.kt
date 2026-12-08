@@ -75,11 +75,13 @@ class LibraryService(
             if (hasVerifiedSession && !forceRefresh) return@withLock
             val first = performCasTicketExchange()
             if (first.isAuthPage) {
-                val creds = vault.load().credentials
+                val secrets = vault.load()
+                val isGraduate = store.campusIdentity() == CampusIdentity.GRADUATE
+                val creds = if (isGraduate) secrets.casCredentials else secrets.credentials
                 val account = creds?.account?.ifBlank { store.account() } ?: store.account()
                 val password = creds?.password.orEmpty()
                 if (account.isEmpty() || password.isEmpty()) {
-                    throw LibraryException("请先登录统一身份认证账号")
+                    throw LibraryException(if (isGraduate) "请先绑定统一身份认证" else "请先登录统一身份认证账号")
                 }
                 performCasLogin(account, password, first.html)
                 val second = performCasTicketExchange()

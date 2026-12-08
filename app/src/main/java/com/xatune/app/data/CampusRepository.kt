@@ -17,6 +17,7 @@ import java.util.concurrent.TimeUnit
 class CampusRepository(private val context: Context, val store: LocalStore, private val session: TimetableRepository, private val pay: PayNetwork, private val calendarDownload: ((String) -> ByteArray)? = null) {
     private val calendarMutex = Mutex()
     suspend fun selectedDorm(account: String) = store.extra("dorm:$account", Dorm::class.java)
+    fun isGraduateCasBound(account: String) = session.isGraduateCasBound(account)
     suspend fun electricity(account: String): Electricity? = store.extra("electric:$account", Electricity::class.java)?.takeIf { it.dorm == selectedDorm(account) }
     suspend fun autoElectricity(account: String) = store.extra("autoElectric:$account", Boolean::class.javaObjectType) ?: true
     suspend fun reminders(account: String) = store.extra("reminders:$account", ReminderSettings::class.java) ?: ReminderSettings()

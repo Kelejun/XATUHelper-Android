@@ -112,7 +112,11 @@ class LocalStore(context: Context) {
 
 data class Credentials(val account: String, val password: String)
 data class CookieRecord(val url: String, val value: String, val hostOnly: Boolean? = null)
-data class Secrets(val credentials: Credentials? = null, val cookies: List<CookieRecord> = emptyList())
+data class Secrets(
+    val credentials: Credentials? = null,
+    val cookies: List<CookieRecord> = emptyList(),
+    val casCredentials: Credentials? = null
+)
 
 /** Credentials and durable cookie snapshots are encrypted by a non-exportable Android Keystore key. */
 class SecretVault(context: Context) {

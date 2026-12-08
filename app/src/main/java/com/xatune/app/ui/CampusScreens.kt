@@ -1176,6 +1176,7 @@ fun WidgetSettings(onBack: () -> Unit, state: CampusState, isStandalone: Boolean
         isStandalone -> listOf(Triple("课程", "今日课程安排，上完后自动切换明天", CourseWidget::class.java))
         isGraduate -> listOf(
             Triple("课程", "今日课程安排，上完后自动切换明天", CourseWidget::class.java),
+            Triple("宿舍电费", "电费余额一眼可见，支持手动刷新", ElectricityWidget::class.java),
             Triple("假期倒计时", "查看距离下一个校园假期还有几天", HolidayWidget::class.java)
         )
         else -> listOf(

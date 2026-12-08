@@ -102,6 +102,15 @@ import java.time.format.DateTimeFormatter
             onLogout = model::logout
         )
     }
+    if (state.showGraduateCasBind && state.isGraduate) {
+        GraduateCASBindSheet(
+            studentId = state.account,
+            isBound = state.graduateCasBound,
+            onSubmit = model::bindGraduateCas,
+            onUnbind = model::unbindGraduateCas,
+            onDismiss = model::dismissGraduateCasBind
+        )
+    }
     UpdateNotification(update, model::dismissUpdate)
 }
 
@@ -510,6 +519,31 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
     var showCommonFree by remember { mutableStateOf(false) }
     var crossSemesterSavedPeer by remember { mutableStateOf<PeerTimetable?>(null) }
     var showUniversalImport by remember { mutableStateOf(false) }
+    var pendingGraduateCasRoute by rememberSaveable { mutableStateOf<String?>(null) }
+    val casProtectedRoutes = remember {
+        setOf("electricity", "electricityHistory", "charge", "netfee", "leave", "library", "ehall")
+    }
+    fun openCampusRoute(target: String, fromExternal: Boolean = false) {
+        if (state.isGraduate && !state.graduateCasBound && target in casProtectedRoutes) {
+            pendingGraduateCasRoute = target
+            model.openGraduateCasBind()
+            return
+        }
+        model.campus?.dismissError()
+        if (fromExternal) tab = 2
+        page = target
+    }
+    LaunchedEffect(state.graduateCasBound, state.showGraduateCasBind) {
+        val pending = pendingGraduateCasRoute ?: return@LaunchedEffect
+        if (state.graduateCasBound) {
+            pendingGraduateCasRoute = null
+            model.campus?.dismissError()
+            tab = 2
+            page = pending
+        } else if (!state.showGraduateCasBind) {
+            pendingGraduateCasRoute = null
+        }
+    }
     val canEdit = state.table != null && state.kind == TableKind.STUDENT && !state.busy
     val isViewingOnlySelf = state.selectedParticipantIds.size == 1 && state.selectedParticipantIds.first() == TimetableMemberID.SELF_ID
     val soleSelectedManualPeer = remember(state.selectedParticipantIds, state.peerTimetables) {
@@ -540,8 +574,13 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                     "timetable" -> { tab = 1; page = null }
                     "grades", "calendar", "campusNotices", "settings", "notifications", "widgets",
                     "timetableSettings", "informationUpdates", "appUpdates", "support",
-                    "announcementHistory", "openSourceLicenses" -> {
-                        tab = 2; page = targetPage
+                    "announcementHistory", "openSourceLicenses",
+                    "electricity", "electricityHistory", "charge", "netfee", "leave", "library", "ehall", "yjsy" -> {
+                        if (!state.graduateCasBound && targetPage in casProtectedRoutes) {
+                            openCampusRoute(targetPage, fromExternal = true)
+                        } else {
+                            tab = 2; page = targetPage
+                        }
                     }
                     else -> { tab = 0; page = null }
                 }
@@ -557,7 +596,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
         if (state.isStandalone && page in setOf("electricity", "electricityHistory", "charge", "calendar", "exams", "grades", "plan", "planWeb", "informationUpdates", "checkinLocation", "eams", "ehall", "checkin", "leave", "netfee")) {
             page = null
         }
-        if (state.isGraduate && page in setOf("electricity", "electricityHistory", "charge", "exams", "plan", "planWeb", "checkinLocation", "eams", "ehall", "checkin", "leave", "netfee", "library", "xgyj", "freeClassroom")) {
+        if (state.isGraduate && page in setOf("exams", "plan", "planWeb", "checkinLocation", "eams", "checkin", "xgyj", "freeClassroom")) {
             page = null
         }
     }
@@ -618,7 +657,8 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
             onLoadProfile = { model.loadAcademic(AcademicKind.PLAN, "all") },
             showBack = !state.isStandalone,
             onSwitchToCampusLogin = model::leaveStandaloneMode,
-            onOpenSourceLicenses = { page = "openSourceLicenses" }
+            onOpenSourceLicenses = { page = "openSourceLicenses" },
+            onManageGraduateCas = if (state.isGraduate && !state.demo) model::openGraduateCasBind else null
         )
         "openSourceLicenses" -> OpenSourceLicensesScreen(
             onBack = { page = if (state.isStandalone) null else "settings" }
@@ -770,7 +810,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                                     onRefresh = model::refresh,
                                     modifier = Modifier.weight(1f).fillMaxWidth()
                                 ) {
-                                    HomeScreen(state, { tab = 1 }, { courseDetail = CourseDetailTarget(it) }, { model.campus?.dismissError(); page = it }, campusState)
+                                    HomeScreen(state, { tab = 1 }, { courseDetail = CourseDetailTarget(it) }, { openCampusRoute(it) }, campusState)
                                 }
                             }
                         }
@@ -991,8 +1031,9 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                                 CampusScreen(
                                     campus = campusState,
                                     isGraduate = state.isGraduate,
+                                    graduateCasBound = state.graduateCasBound,
                                     onSettings = { page = "settings" },
-                                    onOpen = { model.campus?.dismissError(); page = it }
+                                    onOpen = { openCampusRoute(it) }
                                 )
                             }
                         }
@@ -1546,9 +1587,20 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
             }
             if (!state.isStandalone) {
                 if (state.isGraduate) {
-                    holiday?.let { event ->
-                        item {
-                            HomeHolidayCard(event, now.toLocalDate(), Modifier.fillMaxWidth()) { onAcademic("calendar") }
+                    item {
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            val sideBySide = maxWidth >= 320.dp && LocalDensity.current.fontScale <= 1.15f && holiday != null
+                            if (sideBySide) {
+                                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    HomeElectricityCard(campus, state.isGraduate && !state.graduateCasBound, Modifier.weight(1f).fillMaxHeight()) { onAcademic("electricity") }
+                                    holiday?.let { HomeHolidayCard(it, now.toLocalDate(), Modifier.weight(1f).fillMaxHeight()) { onAcademic("calendar") } }
+                                }
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    HomeElectricityCard(campus, state.isGraduate && !state.graduateCasBound, Modifier.fillMaxWidth()) { onAcademic("electricity") }
+                                    holiday?.let { HomeHolidayCard(it, now.toLocalDate(), Modifier.fillMaxWidth()) { onAcademic("calendar") } }
+                                }
+                            }
                         }
                     }
                 } else {
@@ -1557,12 +1609,12 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                             val sideBySide = maxWidth >= 320.dp && LocalDensity.current.fontScale <= 1.15f && holiday != null
                             if (sideBySide) {
                                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    HomeElectricityCard(campus, Modifier.weight(1f).fillMaxHeight()) { onAcademic("electricity") }
+                                    HomeElectricityCard(campus, false, Modifier.weight(1f).fillMaxHeight()) { onAcademic("electricity") }
                                     holiday?.let { HomeHolidayCard(it, now.toLocalDate(), Modifier.weight(1f).fillMaxHeight()) { onAcademic("calendar") } }
                                 }
                             } else {
                                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    HomeElectricityCard(campus, Modifier.fillMaxWidth()) { onAcademic("electricity") }
+                                    HomeElectricityCard(campus, false, Modifier.fillMaxWidth()) { onAcademic("electricity") }
                                     holiday?.let { HomeHolidayCard(it, now.toLocalDate(), Modifier.fillMaxWidth()) { onAcademic("calendar") } }
                                 }
                             }
@@ -1642,8 +1694,8 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
     }
 }
 
-@Composable private fun HomeElectricityCard(campus: CampusState, modifier: Modifier, onClick: () -> Unit) {
-    val low = campus.electric?.balance?.toBigDecimalOrNull()?.let { it < 10.toBigDecimal() } == true
+@Composable private fun HomeElectricityCard(campus: CampusState, needsCasBind: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val low = !needsCasBind && campus.electric?.balance?.toBigDecimalOrNull()?.let { it < 10.toBigDecimal() } == true
     val balanceLabel = campus.dorm?.balanceLabel ?: "剩余电量"
     val unit = campus.dorm?.balanceUnit ?: "度"
     Card(
@@ -1656,7 +1708,9 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
             Icon(Icons.Default.Bolt, null, Modifier.size(20.dp))
             Text(balanceLabel, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
             val electric = campus.electric
-            if (electric != null) {
+            if (needsCasBind) {
+                Text("绑定统一身份认证后查看", style = MaterialTheme.typography.bodyMedium)
+            } else if (electric != null) {
                 Text("${electric.balance} $unit", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val checked = java.time.Instant.ofEpochMilli(electric.checkedAt).atZone(SchoolZone).format(DateTimeFormatter.ofPattern("HH:mm"))
                 Text("${campus.dorm?.building?.name.orEmpty()} · $checked", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -2170,19 +2224,31 @@ private data class CampusEntry(
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun CampusScreen(campus: CampusState, isGraduate: Boolean = false, onSettings: () -> Unit, onOpen: (String) -> Unit) {
+@Composable private fun CampusScreen(campus: CampusState, isGraduate: Boolean = false, graduateCasBound: Boolean = true, onSettings: () -> Unit, onOpen: (String) -> Unit) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    val electricSubtitle = campus.electric?.let {
-        "剩 ${it.balance} ${campus.dorm?.balanceUnit ?: "度"}"
-    } ?: "宿舍还剩多少电费"
+    val electricSubtitle = when {
+        isGraduate && !graduateCasBound -> "绑定统一身份认证后查看"
+        campus.electric != null -> "剩 ${campus.electric.balance} ${campus.dorm?.balanceUnit ?: "度"}"
+        else -> "宿舍还剩多少电费"
+    }
     val groups = if (isGraduate) {
         listOf(
             Triple("教务", 0, listOf(
                 CampusEntry("grades", "成绩", "全部课程成绩与已修学分", Icons.Default.Assessment),
                 CampusEntry("calendar", "校历", "什么时候放假？", Icons.Default.EventAvailable)
             )),
+            Triple("生活", 1, listOf(
+                CampusEntry("electricity", "电费", electricSubtitle, Icons.Default.Bolt),
+                CampusEntry("netfee", "校园网充值", "续费、查套餐", Icons.Default.Wifi),
+                CampusEntry("leave", "请销假", "请假、销假都在这里", Icons.Default.Description)
+            )),
             Triple("课外", 2, listOf(
+                CampusEntry("library", "图书馆", "馆藏检索、借阅与续借", Icons.Default.LocalLibrary),
                 CampusEntry("campusNotices", "通知公告", "研究生院、各学院公告聚合", Icons.Default.Newspaper)
+            )),
+            Triple("杂项", 3, listOf(
+                CampusEntry("ehall", "一网通办", "更多校园线上服务", Icons.Default.Apps),
+                CampusEntry("yjsy", "研究生系统", "进入研究生管理信息系统", Icons.Default.Language)
             ))
         )
     } else {
