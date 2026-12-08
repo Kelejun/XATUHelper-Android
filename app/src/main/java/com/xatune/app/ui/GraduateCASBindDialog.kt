@@ -53,82 +53,20 @@ fun GraduateCASBindSheet(
         }
     }
 
-    LaunchedEffect(Unit) {
-        runCatching { focusRequester.requestFocus() }
-    }
-
-    ModalBottomSheet(onDismissRequest = { if (!submitting) onDismiss() }) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .imePadding()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    if (isBound) "统一身份认证" else "绑定统一身份认证",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-                TextButton(onClick = onDismiss, enabled = !submitting) { Text("取消") }
-            }
-            Text(
-                "电费、图书馆、请销假、校园网充值与一网通办使用统一身份认证，密码与研究生系统独立。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("学号", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(studentId.ifBlank { "—" }, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                }
-            }
-            OutlinedTextField(
-                value = password,
-                onValueChange = { password = it },
-                label = { Text(if (isBound) "输入新的统一身份认证密码" else "统一身份认证密码") },
-                leadingIcon = { Icon(Icons.Default.Lock, null) },
-                trailingIcon = {
-                    IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                        Icon(
-                            if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                            contentDescription = if (passwordVisible) "隐藏密码" else "显示密码"
-                        )
-                    }
-                },
-                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                singleLine = true,
-                enabled = !submitting,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Password,
-                    autoCorrectEnabled = false,
-                    imeAction = ImeAction.Go
-                ),
-                keyboardActions = KeyboardActions(onGo = { submit() }),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(focusRequester)
-                    .testTag("graduateCasPassword")
-            )
-            if (!error.isNullOrBlank()) {
-                ErrorCard(error!!)
-            }
+    KeyboardAwareBottomSheet(
+        title = if (isBound) "统一身份认证" else "绑定统一身份认证",
+        onDismissRequest = onDismiss,
+        dismissEnabled = !submitting,
+        sheetTestTag = "graduateCasBindSheet",
+        headerActions = { sheet ->
+            TextButton(onClick = sheet.dismiss, enabled = !submitting) { Text("取消") }
+        },
+        footer = { sheet ->
             Button(
-                onClick = ::submit,
+                onClick = {
+                    sheet.hideKeyboard()
+                    submit()
+                },
                 enabled = !submitting && password.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth().height(48.dp).testTag("graduateCasSubmit")
             ) {
@@ -140,7 +78,10 @@ fun GraduateCASBindSheet(
             }
             if (isBound) {
                 OutlinedButton(
-                    onClick = onUnbind,
+                    onClick = {
+                        sheet.hideKeyboard()
+                        onUnbind()
+                    },
                     enabled = !submitting,
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     modifier = Modifier.fillMaxWidth().testTag("graduateCasUnbind")
@@ -148,6 +89,62 @@ fun GraduateCASBindSheet(
                     Text("解除绑定")
                 }
             }
+        }
+    ) { sheet ->
+        LaunchedEffect(Unit) {
+            runCatching { focusRequester.requestFocus() }
+        }
+        Text(
+            "电费、图书馆、请销假、校园网充值与一网通办使用统一身份认证，密码与研究生系统独立。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("学号", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(studentId.ifBlank { "—" }, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            }
+        }
+        OutlinedTextField(
+            value = password,
+            onValueChange = { password = it },
+            label = { Text(if (isBound) "输入新的统一身份认证密码" else "统一身份认证密码") },
+            leadingIcon = { Icon(Icons.Default.Lock, null) },
+            trailingIcon = {
+                IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                    Icon(
+                        if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                        contentDescription = if (passwordVisible) "隐藏密码" else "显示密码"
+                    )
+                }
+            },
+            visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+            singleLine = true,
+            enabled = !submitting,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Password,
+                autoCorrectEnabled = false,
+                imeAction = ImeAction.Go
+            ),
+            keyboardActions = KeyboardActions(onGo = {
+                sheet.hideKeyboard()
+                submit()
+            }),
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusRequester(focusRequester)
+                .testTag("graduateCasPassword")
+        )
+        if (!error.isNullOrBlank()) {
+            ErrorCard(error!!)
         }
     }
 }

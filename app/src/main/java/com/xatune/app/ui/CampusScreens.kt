@@ -30,6 +30,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -118,7 +119,6 @@ fun ElectricityScreen(
     var usageChart by rememberSaveable { mutableStateOf(true) }
     var roomSearch by rememberSaveable { mutableStateOf("") }
     var overflow by remember { mutableStateOf(false) }
-    val focusManager = LocalFocusManager.current
     val isAmount = state.dorm?.isAmountBalance == true
     val unit = state.dorm?.balanceUnit ?: "度"
     val balanceLabel = state.dorm?.balanceLabel ?: "剩余电量"
@@ -318,41 +318,54 @@ fun ElectricityScreen(
     }
 
     if (state.selecting) {
-        ModalBottomSheet(onDismissRequest = { if (!state.busy) { focusManager.clearFocus(); controller.closeSelector() } }) {
-            Column(
-                Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text("选择宿舍", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                OptionPicker("电费项目", state.projects, state.project, state.busy, controller::project)
-                OptionPicker("校区", state.areas, state.area, state.busy || state.project == null, controller::area)
-                OptionPicker("楼栋", state.buildings, state.building, state.busy || state.area == null, controller::building)
-                if (state.building != null) {
-                    OutlinedTextField(
-                        value = roomSearch,
-                        onValueChange = { roomSearch = it },
-                        label = { Text("筛选房间") },
-                        supportingText = { Text("输入房间号缩小选项，最多显示 100 项") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-                        modifier = Modifier.fillMaxWidth().testTag("roomSearch")
-                    )
+        KeyboardAwareBottomSheet(
+            title = "选择宿舍",
+            onDismissRequest = { controller.closeSelector() },
+            dismissEnabled = !state.busy,
+            sheetTestTag = "dormSelectorSheet",
+            headerActions = { sheet ->
+                IconButton(
+                    onClick = sheet.dismiss,
+                    enabled = !state.busy,
+                    modifier = Modifier.testTag("dormSelectorClose")
+                ) {
+                    Icon(Icons.Default.Close, contentDescription = "关闭")
                 }
-                OptionPicker("房间", state.rooms.filter { roomSearch.isBlank() || roomSearch in it.name }, state.room, state.busy || state.building == null, controller::room)
-                Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            },
+            footer = { sheet ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(
-                        onClick = { focusManager.clearFocus(); controller.closeSelector() },
+                        onClick = sheet.dismiss,
                         enabled = !state.busy,
                         modifier = Modifier.weight(1f)
                     ) { Text("取消") }
                     Button(
-                        onClick = { focusManager.clearFocus(); controller.bindDorm() },
+                        onClick = {
+                            sheet.hideKeyboard()
+                            controller.bindDorm()
+                        },
                         enabled = !state.busy && state.room != null,
                         modifier = Modifier.weight(1f)
                     ) { Text("保存并查询") }
                 }
             }
+        ) { sheet ->
+            OptionPicker("电费项目", state.projects, state.project, state.busy, controller::project)
+            OptionPicker("校区", state.areas, state.area, state.busy || state.project == null, controller::area)
+            OptionPicker("楼栋", state.buildings, state.building, state.busy || state.area == null, controller::building)
+            if (state.building != null) {
+                OutlinedTextField(
+                    value = roomSearch,
+                    onValueChange = { roomSearch = it },
+                    label = { Text("筛选房间") },
+                    supportingText = { Text("输入房间号缩小选项，最多显示 100 项") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { sheet.hideKeyboard() }),
+                    modifier = Modifier.fillMaxWidth().testTag("roomSearch")
+                )
+            }
+            OptionPicker("房间", state.rooms.filter { roomSearch.isBlank() || roomSearch in it.name }, state.room, state.busy || state.building == null, controller::room)
         }
     }
 
@@ -410,8 +423,17 @@ fun ElectricityHistoryScreen(controller: CampusController, onBack: () -> Unit) {
 @Composable private fun OptionPicker(title: String, options: List<CampusOption>, selected: CampusOption?, disabled: Boolean, onPick: (CampusOption) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     Box {
-        OutlinedButton(onClick = { focusManager.clearFocus(); expanded = true }, enabled = !disabled && options.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(
+            onClick = {
+                focusManager.clearFocus(force = true)
+                keyboardController?.hide()
+                expanded = true
+            },
+            enabled = !disabled && options.isNotEmpty(),
+            modifier = Modifier.fillMaxWidth()
+        ) {
             Text("$title：${selected?.name ?: if (options.isEmpty()) "暂无选项" else "请选择"}", Modifier.weight(1f))
             Icon(Icons.Default.ArrowDropDown, null)
         }
