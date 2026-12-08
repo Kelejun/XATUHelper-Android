@@ -52,6 +52,7 @@ object SystemCoordinator {
         val store = app.store
         val appMode = store.appMode()
         val isStandalone = appMode == AppMode.STANDALONE
+        val isGraduate = appMode == AppMode.CAMPUS && store.campusIdentity() == CampusIdentity.GRADUATE
         val workspace = if (isStandalone) (app.standaloneStore.load() ?: StandaloneWorkspace.initial()).normalized() else null
         val periodSchedule = workspace?.periodSchedule ?: PeriodScheduleConfig.xatuDefault
         Periods.current = periodSchedule
@@ -73,14 +74,14 @@ object SystemCoordinator {
             account.isNotBlank() -> store.table(account, semester, TableKind.STUDENT)
             else -> null
         }
-        val examSnapshot = if (!isStandalone && account.isNotBlank()) store.academic(account, AcademicKind.EXAMS, semester) else null
-        val exams = if (isStandalone) emptyList() else examSnapshot?.exams.orEmpty()
+        val examSnapshot = if (!isStandalone && !isGraduate && account.isNotBlank()) store.academic(account, AcademicKind.EXAMS, semester) else null
+        val exams = if (isStandalone || isGraduate) emptyList() else examSnapshot?.exams.orEmpty()
         try {
             val prefs = context.getSharedPreferences("system_schedule", Context.MODE_PRIVATE)
             val manager = context.getSystemService(AlarmManager::class.java)
             prefs.getStringSet("ids", emptySet()).orEmpty().forEach { manager.cancel(alarmIntent(context, it)) }
             val rawSettings = if (account.isNotBlank()) app.campusRepository.reminders(account) else ReminderSettings()
-            val settings = if (isStandalone) rawSettings.copy(exams = false) else rawSettings
+            val settings = if (isStandalone || isGraduate) rawSettings.copy(exams = false) else rawSettings
             val planned = if (account.isNotBlank() && notificationsAllowed(context)) ReminderPlanner.plan(table, exams, settings, periodSchedule = periodSchedule) else emptyList()
             // Ledger is committed before arming alarms so immediate receivers can validate their identity.
             prefs.edit().putStringSet("ids", planned.map { it.id }.toSet()).putInt("count", planned.size).commit()
@@ -104,6 +105,7 @@ object SystemCoordinator {
             semesterId = semester,
             exams = examSnapshot,
             isStandalone = isStandalone,
+            isGraduate = isGraduate,
             periodSchedule = periodSchedule
         )
         if (account.isNotBlank() && CalendarSyncManager.isEnabled(context)) {
@@ -115,7 +117,7 @@ object SystemCoordinator {
                     exams = exams,
                     examAnchor = anchor,
                     periodSchedule = periodSchedule,
-                    coursesOnly = isStandalone
+                    coursesOnly = isStandalone || isGraduate
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -185,7 +187,7 @@ class MaintenanceWorker(context: Context, params: WorkerParameters) : CoroutineW
         val app = applicationContext as HelperApplication
         SystemCoordinator.synchronize(applicationContext)
         val appMode = app.store.appMode()
-        if (appMode == AppMode.STANDALONE || appMode == AppMode.UNAUTHENTICATED) return Result.success()
+        if (appMode == AppMode.STANDALONE || appMode == AppMode.UNAUTHENTICATED || app.store.campusIdentity() == CampusIdentity.GRADUATE) return Result.success()
         val account = app.store.account()
         val campus = app.campusRepository
         if (account.isNotBlank() && campus.selectedDorm(account) != null && campus.autoElectricity(account)) {
@@ -199,7 +201,7 @@ class ElectricityWidgetWorker(context: Context, params: WorkerParameters) : Coro
     override suspend fun doWork(): Result {
         val app = applicationContext as HelperApplication
         val appMode = app.store.appMode()
-        if (appMode == AppMode.STANDALONE || appMode == AppMode.UNAUTHENTICATED) {
+        if (appMode == AppMode.STANDALONE || appMode == AppMode.UNAUTHENTICATED || app.store.campusIdentity() == CampusIdentity.GRADUATE) {
             SystemCoordinator.synchronize(applicationContext)
             return Result.success()
         }

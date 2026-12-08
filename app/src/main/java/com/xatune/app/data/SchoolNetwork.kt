@@ -29,7 +29,17 @@ object SchoolUrls {
 
 /** One CookieManager is shared by OkHttp and WebView, preserving HttpOnly and /eams paths. */
 class SchoolCookies(private val manager: CookieManager, private val vault: SecretVault) : CookieJar {
-    private val urls = listOf(SchoolUrls.login, "https://authserver.xatu.edu.cn/", SchoolUrls.eams, SchoolUrls.eams + "homeExt.action", SchoolUrls.eams + "courseTableForStd.action", "https://jfpay.xatu.edu.cn/", "https://jfpay.xatu.edu.cn/api/")
+    private val urls = listOf(
+        SchoolUrls.login,
+        "https://authserver.xatu.edu.cn/",
+        SchoolUrls.eams,
+        SchoolUrls.eams + "homeExt.action",
+        SchoolUrls.eams + "courseTableForStd.action",
+        "https://jfpay.xatu.edu.cn/",
+        "https://jfpay.xatu.edu.cn/api/",
+        "http://yjsy.xatu.edu.cn/",
+        "http://yjsy.xatu.edu.cn/pyxx/"
+    )
     private val observedUrls = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     fun observe(url: String) { if (SchoolUrls.trusted(url)) observedUrls.add(url) }
     private fun onMainAndWait(block: (CountDownLatch) -> Unit) {
@@ -90,6 +100,35 @@ class SchoolCookies(private val manager: CookieManager, private val vault: Secre
         return records
     }
     @Synchronized fun persist(credentials: Credentials? = vault.load().credentials) { vault.save(Secrets(credentials, snapshot())) }
+    @Synchronized fun clearGraduateCookies() {
+        val records = capturedCookies()
+        val iterator = records.entries.iterator()
+        while (iterator.hasNext()) {
+            val url = iterator.next().value.url.toHttpUrlOrNull() ?: continue
+            if (url.host.contains("yjsy.xatu.edu.cn") || url.host == "222.25.2.89") {
+                iterator.remove()
+            }
+        }
+        val graduateUrls = listOf(
+            "http://yjsy.xatu.edu.cn/",
+            "http://yjsy.xatu.edu.cn/pyxx/",
+            "http://222.25.2.89/",
+            "http://222.25.2.89/pyxx/"
+        )
+        for (urlStr in graduateUrls) {
+            val httpUrl = urlStr.toHttpUrlOrNull() ?: continue
+            val existing = loadForRequest(httpUrl)
+            if (existing.isEmpty()) continue
+            onMainAndWait { done ->
+                for (cookie in existing) {
+                    val path = cookie.path.ifBlank { "/" }
+                    manager.setCookie(urlStr, "${cookie.name}=; Path=$path; Max-Age=0")
+                }
+                done.countDown()
+            }
+        }
+        manager.flush()
+    }
     @Synchronized fun clear() {
         captured = linkedMapOf()
         onMainAndWait { done -> manager.removeAllCookies { done.countDown() } }

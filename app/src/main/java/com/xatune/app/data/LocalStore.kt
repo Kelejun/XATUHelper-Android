@@ -77,6 +77,11 @@ class LocalStore(context: Context) {
     suspend fun setAppMode(mode: AppMode) {
         settings.edit { it[stringPreferencesKey("appMode")] = mode.name.lowercase() }
     }
+    suspend fun campusIdentity(): CampusIdentity =
+        CampusIdentity.fromStored(settings.data.first()[stringPreferencesKey("campusIdentity")])
+    suspend fun setCampusIdentity(identity: CampusIdentity) {
+        settings.edit { it[stringPreferencesKey("campusIdentity")] = identity.name.lowercase() }
+    }
     suspend fun selection(): Pair<String, TableKind> {
         val p = settings.data.first()
         return p[stringPreferencesKey("semester")].orEmpty() to (runCatching { TableKind.valueOf(p[stringPreferencesKey("kind")].orEmpty()) }.getOrDefault(TableKind.STUDENT))
@@ -102,7 +107,7 @@ class LocalStore(context: Context) {
     suspend fun history(account: String, dorm: String): List<DailyBalance> = database.electricity().history(account, dorm).map { DailyBalance(it.day, it.balance) }
     suspend fun record(account: String, value: Electricity) { database.electricity().record(ElectricDaily(account, value.dorm.key, schoolToday().toString(), value.balance)) }
     suspend fun currentSemester(account: String): String = extra("current:$account", String::class.java) ?: ""
-    suspend fun clear() { database.electricity().clear(); database.tables().clear(); database.academic().clear(); settings.edit { prefs -> prefs.asMap().keys.filterNot { it.name.startsWith("edits:") }.forEach { prefs.remove(it) } } }
+    suspend fun clear() { database.electricity().clear(); database.tables().clear(); database.academic().clear(); settings.edit { prefs -> prefs.asMap().keys.filterNot { it.name.startsWith("edits:") || it.name == "campusIdentity" }.forEach { prefs.remove(it) } } }
 }
 
 data class Credentials(val account: String, val password: String)

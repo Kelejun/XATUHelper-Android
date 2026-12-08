@@ -44,6 +44,7 @@ object CampusWidgets {
         semesterId: String = "",
         exams: AcademicSnapshot? = null,
         isStandalone: Boolean = false,
+        isGraduate: Boolean = false,
         periodSchedule: PeriodScheduleConfig = PeriodScheduleConfig.xatuDefault
     ) {
         val app = context.applicationContext as HelperApplication
@@ -60,7 +61,7 @@ object CampusWidgets {
         }
         val anchor = table?.monday?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: now.toLocalDate()
         val previousExams = app.store.extra("widget.examSnapshot", WidgetExamSnapshot::class.java)
-        val examSnapshot = if (account.isBlank() || isStandalone) {
+        val examSnapshot = if (account.isBlank() || isStandalone || isGraduate) {
             widgetExamSnapshot("", "", 0L, emptyList(), anchor).also { app.store.extra("widget.examSnapshot", it) }
         } else if (exams != null) {
             widgetExamSnapshot(account, semesterId, exams.fetchedAt, exams.exams, anchor).also { app.store.extra("widget.examSnapshot", it) }
@@ -114,14 +115,23 @@ object CampusWidgets {
                         manager.updateAppWidget(id, loggedOut)
                         continue
                     }
-                    if (isStandalone && type != "course") {
+                    if ((isStandalone && type != "course") || (isGraduate && (type == "electricity" || type == "exam"))) {
                         val openTimetable = PendingIntent.getActivity(
                             context,
                             id,
                             SystemCoordinator.launchIntent(context, "timetable").setData(Uri.parse("xatu://widget/$id")),
                             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                         )
-                        manager.updateAppWidget(id, buildStandaloneUnsupported(context, type, backgroundRes, openTimetable))
+                        manager.updateAppWidget(
+                            id,
+                            buildUnsupported(
+                                context = context,
+                                type = type,
+                                backgroundRes = backgroundRes,
+                                footer = if (isGraduate) "研究生端暂不支持" else "仅限西安工大",
+                                open = openTimetable
+                            )
+                        )
                         continue
                     }
                     val widgetOptions = manager.getAppWidgetOptions(id)
@@ -181,10 +191,11 @@ object CampusWidgets {
         }
     }
 
-    private fun buildStandaloneUnsupported(
+    private fun buildUnsupported(
         context: Context,
         type: String,
         backgroundRes: Int,
+        footer: String,
         open: PendingIntent
     ): RemoteViews {
         val (iconRes, title) = when (type) {
@@ -197,7 +208,7 @@ object CampusWidgets {
             setImageViewResource(R.id.widget_header_icon, iconRes)
             setTextViewText(R.id.widget_header, title)
             setTextViewText(R.id.widget_body, "暂不支持")
-            setTextViewText(R.id.widget_footer, "仅限西安工大")
+            setTextViewText(R.id.widget_footer, footer)
             setOnClickPendingIntent(R.id.widget_root, open)
         }
     }

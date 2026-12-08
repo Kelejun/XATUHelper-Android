@@ -39,7 +39,8 @@ class HelperApplication : Application() {
         val vault = SecretVault(this)
         cookies = SchoolCookies(CookieManager.getInstance().apply { setAcceptCookie(true) }, vault)
         store = LocalStore(this)
-        repository = TimetableRepository(store, vault, cookies, SchoolNetwork(cookies))
+        val graduateService = GraduateService(cookies, clearCookiesAction = { cookies.clearGraduateCookies() })
+        repository = TimetableRepository(store, vault, cookies, SchoolNetwork(cookies), graduateService)
         campusRepository = CampusRepository(this, store, repository, PayNetwork(cookies))
         com.xatune.app.platform.SystemCoordinator.maintain(this)
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {

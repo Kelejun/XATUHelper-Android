@@ -24,6 +24,7 @@ class CampusController(private val repository: CampusRepository, private val sco
     fun pauseAutomaticUpdates() { automaticForeground = false; if (automaticCalendar) job?.cancel() }
     suspend fun load() {
         val mode = repository.store.appMode()
+        val isGraduate = mode == AppMode.CAMPUS && repository.store.campusIdentity() == CampusIdentity.GRADUATE
         if (mode == AppMode.STANDALONE) {
             if (state.value.account != STANDALONE_ACCOUNT_ID) job?.cancel()
             val reminders = repository.reminders(STANDALONE_ACCOUNT_ID)
@@ -39,12 +40,20 @@ class CampusController(private val repository: CampusRepository, private val sco
         val account = repository.store.account()
         if (account != state.value.account) job?.cancel()
         else if (state.value.busy) return
-        val dorm = repository.selectedDorm(account)
-        val value = CampusState(account = account, dorm = dorm, electric = repository.electricity(account), history = dorm?.let { repository.store.history(account, it.key) }.orEmpty(), calendar = repository.calendar(), reminders = repository.reminders(account), autoElectric = repository.autoElectricity(account),
+        val dorm = if (isGraduate) null else repository.selectedDorm(account)
+        val value = CampusState(
+            account = account,
+            dorm = dorm,
+            electric = if (isGraduate) null else repository.electricity(account),
+            history = if (isGraduate) emptyList() else dorm?.let { repository.store.history(account, it.key) }.orEmpty(),
+            calendar = repository.calendar(),
+            reminders = repository.reminders(account),
+            autoElectric = if (isGraduate) false else repository.autoElectricity(account),
             promptedClasses = repository.store.extra("promptedClasses:$account", Boolean::class.javaObjectType) ?: false,
-            promptedExams = repository.store.extra("promptedExams:$account", Boolean::class.javaObjectType) ?: false)
+            promptedExams = if (isGraduate) true else (repository.store.extra("promptedExams:$account", Boolean::class.javaObjectType) ?: false)
+        )
         mutable.value = value
-        if (account.isNotBlank() && account != "__demo__" && value.autoElectric && dorm != null && value.electric?.checkedAt?.let { Instant.ofEpochMilli(it).atZone(SchoolZone).toLocalDate() } != schoolToday()) refreshElectricity()
+        if (!isGraduate && account.isNotBlank() && account != "__demo__" && value.autoElectric && dorm != null && value.electric?.checkedAt?.let { Instant.ofEpochMilli(it).atZone(SchoolZone).toLocalDate() } != schoolToday()) refreshElectricity()
     }
     private fun action(block: suspend (String) -> Unit) {
         if (state.value.busy) return
@@ -74,6 +83,7 @@ class CampusController(private val repository: CampusRepository, private val sco
     }
     fun dismissError() { mutable.update { it.copy(error = null) } }
     fun selectDorm() = action { account ->
+        if (repository.store.campusIdentity() == CampusIdentity.GRADUATE) return@action
         val projects = if (account == "__demo__") listOf(CampusOption("p", "示例电费")) else repository.projects(account)
         if (projects.isEmpty()) throw IllegalStateException("缴费平台未提供电费项目")
         mutable.update { it.copy(selecting = true, projects = projects, areas = emptyList(), buildings = emptyList(), rooms = emptyList(), project = null, area = null, building = null, room = null) }
@@ -107,6 +117,7 @@ class CampusController(private val repository: CampusRepository, private val sco
     fun room(value: CampusOption) { mutable.update { it.copy(room = value) } }
     fun closeSelector() { if (!state.value.busy) mutable.update { it.copy(selecting = false) } }
     fun bindDorm() = action { account ->
+        if (repository.store.campusIdentity() == CampusIdentity.GRADUATE) return@action
         val s = state.value
         val dorm = Dorm(s.project ?: return@action, s.area ?: return@action, s.building ?: return@action, s.room ?: return@action)
         repository.saveDorm(account, dorm)
@@ -115,6 +126,7 @@ class CampusController(private val repository: CampusRepository, private val sco
         refreshNow(account)
     }
     private suspend fun refreshNow(account: String) {
+        if (repository.store.campusIdentity() == CampusIdentity.GRADUATE) return
         val dorm = repository.selectedDorm(account) ?: return
         val value = if (account == "__demo__") Electricity(dorm, "68.50", System.currentTimeMillis()).also { repository.store.extra("electric:$account", it); repository.store.record(account, it) } else repository.refreshElectricity(account)
         val history = repository.store.history(account, dorm.key)

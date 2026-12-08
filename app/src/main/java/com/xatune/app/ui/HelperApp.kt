@@ -1,5 +1,6 @@
 package com.xatune.app.ui
 
+import android.graphics.BitmapFactory
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
@@ -9,6 +10,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -22,9 +24,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -34,6 +41,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -42,10 +51,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xatune.app.BuildConfig
+import com.xatune.app.data.GraduateLoginSession
 import com.xatune.app.data.updateNotesForDisplay
 import com.xatune.app.model.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -71,10 +84,23 @@ import java.time.format.DateTimeFormatter
             onStandalone = model::enterStandaloneMode,
             onDemo = if (BuildConfig.DEMO_ENABLED) model::demo else null,
             onBack = if (!state.isStandalone && state.table != null) ({ relogin = false }) else null,
-            announcements = announcements?.takeIf { state.notice == null && update.offer == null }
+            announcements = announcements?.takeIf { state.notice == null && update.offer == null },
+            onPrepareGraduateLogin = model::prepareGraduateLoginSession,
+            onGraduateLogin = model::loginGraduate
         )
-        else -> MainShell(state, model, { relogin = true }, announcements)
+        else -> MainShell(state, model, { if (state.isGraduate) model.openGraduateRelogin() else relogin = true }, announcements)
     }
+    }
+    if (state.showGraduateRelogin && state.isGraduate) {
+        GraduateReloginSheet(
+            studentId = state.account,
+            busy = state.busy,
+            error = state.error,
+            onPrepareSession = model::prepareGraduateLoginSession,
+            onSubmit = model::reloginGraduate,
+            onDismiss = model::dismissGraduateRelogin,
+            onLogout = model::logout
+        )
     }
     UpdateNotification(update, model::dismissUpdate)
 }
@@ -164,14 +190,66 @@ import java.time.format.DateTimeFormatter
     onStandalone: () -> Unit,
     onDemo: (() -> Unit)?,
     onBack: (() -> Unit)?,
-    announcements: AnnouncementViewModel? = null
+    announcements: AnnouncementViewModel? = null,
+    onPrepareGraduateLogin: (suspend () -> GraduateLoginSession)? = null,
+    onGraduateLogin: (suspend (String, String, String, GraduateLoginSession) -> Boolean)? = null
 ) {
     var privacy by remember { mutableStateOf(false) }
     if (privacy) PrivacyPolicyDialog { privacy = false }
     if (!privacy && !state.busy) announcements?.let { AnnouncementNotification(it) }
+    var selectedIdentity by rememberSaveable(state.campusIdentity) { mutableStateOf(state.campusIdentity) }
     var account by rememberSaveable { mutableStateOf(state.account.takeUnless { it == "__demo__" || it == STANDALONE_ACCOUNT_ID }.orEmpty()) }
     var password by remember { mutableStateOf("") }
+    var captcha by remember { mutableStateOf("") }
+    var graduateSession by remember { mutableStateOf<GraduateLoginSession?>(null) }
+    var captchaLoading by remember { mutableStateOf(false) }
+    var captchaFailed by remember { mutableStateOf(false) }
     var visible by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val passwordFocus = remember { FocusRequester() }
+    val captchaFocus = remember { FocusRequester() }
+    val captchaBitmap = remember(graduateSession?.captchaBytes) {
+        graduateSession?.captchaBytes?.let { bytes ->
+            runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }.getOrNull()
+        }
+    }
+    suspend fun reloadCaptcha() {
+        val prepare = onPrepareGraduateLogin ?: return
+        if (captchaLoading) return
+        captchaLoading = true
+        captchaFailed = false
+        try {
+            graduateSession = withContext(Dispatchers.IO) { prepare() }
+        } catch (_: Throwable) {
+            graduateSession = null
+            captchaFailed = true
+        } finally {
+            captchaLoading = false
+        }
+    }
+    fun submitLogin() {
+        if (state.busy) return
+        val cleanAccount = account.trim()
+        if (selectedIdentity == CampusIdentity.GRADUATE && onGraduateLogin != null) {
+            val session = graduateSession ?: return
+            val code = captcha
+            scope.launch {
+                val ok = onGraduateLogin(cleanAccount, password, code, session)
+                if (!ok) {
+                    captcha = ""
+                    reloadCaptcha()
+                }
+            }
+        } else {
+            onLogin(cleanAccount, password)
+        }
+    }
+    LaunchedEffect(selectedIdentity) {
+        if (selectedIdentity == CampusIdentity.GRADUATE) {
+            captcha = ""
+            if (graduateSession == null) reloadCaptcha()
+        }
+    }
     val backModifier = Modifier.predictiveBack(enabled = onBack != null) { onBack?.invoke() }
     Surface(Modifier.fillMaxSize().then(backModifier)) {
         ResponsiveWidthBox(maxWidth = 520.dp, modifier = Modifier.fillMaxSize()) {
@@ -181,15 +259,117 @@ import java.time.format.DateTimeFormatter
                     Box(contentAlignment = Alignment.Center) { Icon(androidx.compose.ui.res.painterResource(com.xatune.app.R.drawable.ic_xatune_mark), null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer) }
                 }
                 Text("XATune", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                Text("使用校园统一身份认证登录", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(value = account, onValueChange = { account = it.trim() }, label = { Text("学号") }, leadingIcon = { Icon(Icons.Default.Person, null) }, singleLine = true, enabled = !state.busy, modifier = Modifier.fillMaxWidth().testTag("account"), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii))
-                OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text("统一认证密码") }, leadingIcon = { Icon(Icons.Default.Lock, null) }, singleLine = true, enabled = !state.busy,
+                Text(
+                    if (selectedIdentity == CampusIdentity.GRADUATE) "使用研究生管理信息系统登录" else "使用校园统一身份认证登录",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(4.dp))
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    CampusIdentity.entries.forEachIndexed { index, identity ->
+                        SegmentedButton(
+                            selected = selectedIdentity == identity,
+                            onClick = { if (!state.busy) selectedIdentity = identity },
+                            enabled = !state.busy,
+                            shape = SegmentedButtonDefaults.itemShape(index, CampusIdentity.entries.size),
+                            modifier = Modifier.testTag(if (identity == CampusIdentity.GRADUATE) "identityGraduate" else "identityUndergraduate"),
+                            label = { Text(identity.title) }
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = account,
+                    onValueChange = { account = it.trim() },
+                    label = { Text("学号") },
+                    leadingIcon = { Icon(Icons.Default.Person, null) },
+                    singleLine = true,
+                    enabled = !state.busy,
+                    modifier = Modifier.fillMaxWidth().testTag("account"),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Ascii,
+                        capitalization = if (selectedIdentity == CampusIdentity.GRADUATE) KeyboardCapitalization.Characters else KeyboardCapitalization.None,
+                        autoCorrectEnabled = false,
+                        imeAction = ImeAction.Next
+                    ),
+                    keyboardActions = KeyboardActions(onNext = { runCatching { passwordFocus.requestFocus() } })
+                )
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text(if (selectedIdentity == CampusIdentity.GRADUATE) "研究生系统密码" else "统一认证密码") },
+                    leadingIcon = { Icon(Icons.Default.Lock, null) },
+                    singleLine = true,
+                    enabled = !state.busy,
                     visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = { IconButton(onClick = { visible = !visible }) { Icon(if (visible) Icons.Default.VisibilityOff else Icons.Default.Visibility, if (visible) "隐藏密码" else "显示密码") } },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth().testTag("password"))
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                        imeAction = if (selectedIdentity == CampusIdentity.GRADUATE) ImeAction.Next else ImeAction.Go
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onNext = { runCatching { captchaFocus.requestFocus() } },
+                        onGo = { submitLogin() }
+                    ),
+                    modifier = Modifier.fillMaxWidth().focusRequester(passwordFocus).testTag("password")
+                )
+                if (selectedIdentity == CampusIdentity.GRADUATE) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = captcha,
+                            onValueChange = { captcha = it },
+                            label = { Text("验证码") },
+                            leadingIcon = { Icon(Icons.Default.Security, null) },
+                            singleLine = true,
+                            enabled = !state.busy,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Ascii,
+                                autoCorrectEnabled = false,
+                                imeAction = ImeAction.Go
+                            ),
+                            keyboardActions = KeyboardActions(onGo = { submitLogin() }),
+                            modifier = Modifier.weight(1f).focusRequester(captchaFocus).testTag("graduateCaptcha")
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(width = 96.dp, height = 44.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                                .clickable(enabled = !captchaLoading && !state.busy) {
+                                    scope.launch { reloadCaptcha() }
+                                }
+                                .testTag("graduateCaptchaImage"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            when {
+                                captchaBitmap != null -> Image(
+                                    bitmap = captchaBitmap,
+                                    contentDescription = "刷新验证码",
+                                    contentScale = ContentScale.Fit,
+                                    filterQuality = FilterQuality.None,
+                                    modifier = Modifier.fillMaxSize().padding(4.dp)
+                                )
+                                captchaLoading -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                else -> Text(
+                                    if (captchaFailed) "点击重试" else "加载中",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
                 Reveal(state.error != null) { state.error?.let { ErrorCard(it) } }
-                Button(onClick = { onLogin(account, password) }, enabled = !state.busy, modifier = Modifier.fillMaxWidth().height(52.dp).testTag("login")) {
+                val canSubmit = !state.busy && account.trim().isNotEmpty() && password.isNotEmpty() &&
+                    (selectedIdentity != CampusIdentity.GRADUATE || (graduateSession != null && captcha.trim().isNotEmpty()))
+                Button(
+                    onClick = ::submitLogin,
+                    enabled = canSubmit,
+                    modifier = Modifier.fillMaxWidth().height(52.dp).testTag("login")
+                ) {
                     if (state.busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary) else Text("登录")
                 }
                 InfoPanel("凭据仅加密保存在此设备，直接连接学校服务器。", Icons.Default.Lock)
@@ -341,7 +521,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
         courseDetail = null; dualSelection = null; groupSelection = null; editRequest = null; history = false
     }
     val requestedPage by model.destination.collectAsStateWithLifecycle()
-    LaunchedEffect(requestedPage, state.isStandalone) {
+    LaunchedEffect(requestedPage, state.isStandalone, state.isGraduate) {
         val request = requestedPage
         if (request != null) {
             val targetPage = request.substringBefore(':')
@@ -354,6 +534,17 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                     }
                     else -> { tab = 1; page = null }
                 }
+            } else if (state.isGraduate) {
+                academicScope = request.substringAfter(':', "").ifEmpty { null }
+                when (targetPage) {
+                    "timetable" -> { tab = 1; page = null }
+                    "grades", "calendar", "campusNotices", "settings", "notifications", "widgets",
+                    "timetableSettings", "informationUpdates", "appUpdates", "support",
+                    "announcementHistory", "openSourceLicenses" -> {
+                        tab = 2; page = targetPage
+                    }
+                    else -> { tab = 0; page = null }
+                }
             } else {
                 academicScope = request.substringAfter(':', "").ifEmpty { null }
                 if (targetPage == "timetable") { tab = 1; page = null } else { tab = 2; page = targetPage }
@@ -361,9 +552,12 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
             model.consumeDestination()
         }
     }
-    LaunchedEffect(state.isStandalone) {
+    LaunchedEffect(state.isStandalone, state.isGraduate) {
         if (state.isStandalone && tab !in 0..2) tab = 0
         if (state.isStandalone && page in setOf("electricity", "electricityHistory", "charge", "calendar", "exams", "grades", "plan", "planWeb", "informationUpdates", "checkinLocation", "eams", "ehall", "checkin", "leave", "netfee")) {
+            page = null
+        }
+        if (state.isGraduate && page in setOf("electricity", "electricityHistory", "charge", "exams", "plan", "planWeb", "checkinLocation", "eams", "ehall", "checkin", "leave", "netfee", "library", "xgyj", "freeClassroom")) {
             page = null
         }
     }
@@ -478,9 +672,9 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
             ElectricityHistoryScreen(it) { page = "electricity" }
         }
         "calendar" -> model.campus?.let { CalendarScreen(it, { page = null }, showDiagnostics = state.showDiagnostics) }
-        "notifications" -> model.campus?.let { ReminderScreen(it, { page = remindersReturn }, isStandalone = state.isStandalone) }
+        "notifications" -> model.campus?.let { ReminderScreen(it, { page = remindersReturn }, isStandalone = state.isStandalone, isGraduate = state.isGraduate) }
         "checkinLocation" -> CheckinLocationPicker { page = "settings" }
-        "widgets" -> WidgetSettings({ page = if (state.isStandalone) null else "settings" }, campusState, isStandalone = state.isStandalone)
+        "widgets" -> WidgetSettings({ page = if (state.isStandalone) null else "settings" }, campusState, isStandalone = state.isStandalone, isGraduate = state.isGraduate)
         "xgyj" -> {
             val xgYjService = (LocalContext.current.applicationContext as com.xatune.app.HelperApplication).xgYjService
             val prefill = state.account.takeIf { it.isNotBlank() && it != "__demo__" && it != STANDALONE_ACCOUNT_ID }.orEmpty()
@@ -646,10 +840,10 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                                                 selectedId = state.selectedSemester,
                                                 enabled = !state.busy,
                                                 onSelect = { semester -> model.select(semester.id, state.kind) },
-                                                selectedKind = if (!state.demo) state.kind else null,
-                                                showReturnCurrent = !state.demo && (state.selectedSemester != state.currentSemester || state.kind != TableKind.STUDENT),
+                                                selectedKind = if (!state.demo && !state.isGraduate) state.kind else null,
+                                                showReturnCurrent = !state.demo && (state.selectedSemester != state.currentSemester || (!state.isGraduate && state.kind != TableKind.STUDENT)),
                                                 onReturnCurrent = { model.select(state.currentSemester, TableKind.STUDENT) },
-                                                onSelectKind = { kind -> model.select(state.selectedSemester, kind) }
+                                                onSelectKind = if (state.isGraduate) null else ({ kind -> model.select(state.selectedSemester, kind) })
                                             )
                                         }
                                     }
@@ -796,6 +990,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                             } else {
                                 CampusScreen(
                                     campus = campusState,
+                                    isGraduate = state.isGraduate,
                                     onSettings = { page = "settings" },
                                     onOpen = { model.campus?.dismissError(); page = it }
                                 )
@@ -811,7 +1006,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { _ -> model.resume() }
     val reminderContext = androidx.compose.ui.platform.LocalContext.current
     val offerClasses = page == null && tab == 1 && !campusState.promptedClasses
-    val offerExams = page == "exams" && !campusState.promptedExams
+    val offerExams = page == "exams" && !campusState.promptedExams && !state.isGraduate
     if (!state.demo && !state.isStandalone && campusState.account == state.account && !campusState.busy && (offerClasses || offerExams)) {
         var draft by remember(campusState.account, offerClasses, offerExams) { mutableStateOf(campusState.reminders) }
         var leadMenu by remember(campusState.account, offerClasses, offerExams) { mutableStateOf(false) }
@@ -1243,7 +1438,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
     val current = table != null && table.semester.id == state.currentSemester
     val schedule = homeSchedule(table, current, now.toLocalDate(), now.toLocalTime(), state.hideRemoteCourses, state.periodSchedule)
     val anchor = examAnchor(state)
-    val nextExam = if (state.isStandalone) null else state.academic[academicKey(AcademicKind.EXAMS, state.currentSemester)]?.data?.exams
+    val nextExam = if (state.isStandalone || state.isGraduate) null else state.academic[academicKey(AcademicKind.EXAMS, state.currentSemester)]?.data?.exams
         ?.filter { it.isUpcoming(now, anchor) }
         ?.sortedWith(compareBy({ it.startAt(anchor) }, { it.time }))?.firstOrNull()
     val examDays = nextExam?.date(anchor)?.let { java.time.temporal.ChronoUnit.DAYS.between(now.toLocalDate(), it) }
@@ -1350,45 +1545,53 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                 }
             }
             if (!state.isStandalone) {
-                item {
-                    BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        val sideBySide = maxWidth >= 320.dp && LocalDensity.current.fontScale <= 1.15f && holiday != null
-                        if (sideBySide) {
-                            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                HomeElectricityCard(campus, Modifier.weight(1f).fillMaxHeight()) { onAcademic("electricity") }
-                                holiday?.let { HomeHolidayCard(it, now.toLocalDate(), Modifier.weight(1f).fillMaxHeight()) { onAcademic("calendar") } }
-                            }
-                        } else {
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                HomeElectricityCard(campus, Modifier.fillMaxWidth()) { onAcademic("electricity") }
-                                holiday?.let { HomeHolidayCard(it, now.toLocalDate(), Modifier.fillMaxWidth()) { onAcademic("calendar") } }
+                if (state.isGraduate) {
+                    holiday?.let { event ->
+                        item {
+                            HomeHolidayCard(event, now.toLocalDate(), Modifier.fillMaxWidth()) { onAcademic("calendar") }
+                        }
+                    }
+                } else {
+                    item {
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            val sideBySide = maxWidth >= 320.dp && LocalDensity.current.fontScale <= 1.15f && holiday != null
+                            if (sideBySide) {
+                                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    HomeElectricityCard(campus, Modifier.weight(1f).fillMaxHeight()) { onAcademic("electricity") }
+                                    holiday?.let { HomeHolidayCard(it, now.toLocalDate(), Modifier.weight(1f).fillMaxHeight()) { onAcademic("calendar") } }
+                                }
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    HomeElectricityCard(campus, Modifier.fillMaxWidth()) { onAcademic("electricity") }
+                                    holiday?.let { HomeHolidayCard(it, now.toLocalDate(), Modifier.fillMaxWidth()) { onAcademic("calendar") } }
+                                }
                             }
                         }
                     }
-                }
-                item {
-                    ContentCard(Modifier.fillMaxWidth(), onClick = { onAcademic("exams") }) {
-                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text(if (nextExam == null) "考试安排" else "下一场考试", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                examDays?.let {
-                                    Surface(shape = RoundedCornerShape(999.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                                        Text(
-                                            if (it == 0L) "今天" else "还有 $it 天",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                        )
+                    item {
+                        ContentCard(Modifier.fillMaxWidth(), onClick = { onAcademic("exams") }) {
+                            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text(if (nextExam == null) "考试安排" else "下一场考试", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                    examDays?.let {
+                                        Surface(shape = RoundedCornerShape(999.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                                            Text(
+                                                if (it == 0L) "今天" else "还有 $it 天",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                            )
+                                        }
                                     }
                                 }
-                            }
-                            if (nextExam != null) {
-                                Text(nextExam.course, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
-                                if (nextExam.time.isNotBlank()) Text(nextExam.time, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                val place = listOf(nextExam.room, nextExam.seat.takeIf { it.isNotBlank() }?.let { "座位 $it" }.orEmpty()).filter(String::isNotBlank).joinToString(" · ")
-                                if (place.isNotBlank()) Text(place, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            } else {
-                                Text("暂无待考科目", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (nextExam != null) {
+                                    Text(nextExam.course, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
+                                    if (nextExam.time.isNotBlank()) Text(nextExam.time, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    val place = listOf(nextExam.room, nextExam.seat.takeIf { it.isNotBlank() }?.let { "座位 $it" }.orEmpty()).filter(String::isNotBlank).joinToString(" · ")
+                                    if (place.isNotBlank()) Text(place, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                } else {
+                                    Text("暂无待考科目", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                         }
                     }
@@ -1967,35 +2170,47 @@ private data class CampusEntry(
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun CampusScreen(campus: CampusState, onSettings: () -> Unit, onOpen: (String) -> Unit) {
+@Composable private fun CampusScreen(campus: CampusState, isGraduate: Boolean = false, onSettings: () -> Unit, onOpen: (String) -> Unit) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val electricSubtitle = campus.electric?.let {
         "剩 ${it.balance} ${campus.dorm?.balanceUnit ?: "度"}"
     } ?: "宿舍还剩多少电费"
-    val groups = listOf(
-        Triple("教务", 0, listOf(
-            CampusEntry("exams", "考试安排", "时间、考场、座位号", Icons.Default.Assignment),
-            CampusEntry("grades", "成绩", "每学期的课程成绩", Icons.Default.Assessment),
-            CampusEntry("plan", "学业完成情况", "毕业要修多少学分", Icons.Default.School),
-            CampusEntry("calendar", "校历", "什么时候放假？", Icons.Default.EventAvailable)
-        )),
-        Triple("生活", 1, listOf(
-            CampusEntry("electricity", "电费", electricSubtitle, Icons.Default.Bolt),
-            CampusEntry("netfee", "校园网充值", "续费、查套餐", Icons.Default.Wifi),
-            CampusEntry("checkin", "签到", "按时点一下，别断签", Icons.Default.Verified),
-            CampusEntry("leave", "请销假", "请假、销假都在这里", Icons.Default.Description)
-        )),
-        Triple("课外", 2, listOf(
-            CampusEntry("campusNotices", "通知公告", "教务处、各学院公告聚合", Icons.Default.Newspaper),
-            CampusEntry("library", "图书馆", "馆藏检索、借阅与续借", Icons.Default.LocalLibrary),
-            CampusEntry("xgyj", "西工印迹", "第二课堂、活动与学分", Icons.Default.EmojiEvents),
-            CampusEntry("freeClassroom", "空教室", "实时查询空闲自习教室", Icons.Default.MeetingRoom)
-        )),
-        Triple("杂项", 3, listOf(
-            CampusEntry("ehall", "一网通办", "更多校园线上服务", Icons.Default.Apps),
-            CampusEntry("eams", "教务系统", "进入学校教务网页", Icons.Default.Language)
-        ))
-    )
+    val groups = if (isGraduate) {
+        listOf(
+            Triple("教务", 0, listOf(
+                CampusEntry("grades", "成绩", "全部课程成绩与已修学分", Icons.Default.Assessment),
+                CampusEntry("calendar", "校历", "什么时候放假？", Icons.Default.EventAvailable)
+            )),
+            Triple("课外", 2, listOf(
+                CampusEntry("campusNotices", "通知公告", "研究生院、各学院公告聚合", Icons.Default.Newspaper)
+            ))
+        )
+    } else {
+        listOf(
+            Triple("教务", 0, listOf(
+                CampusEntry("exams", "考试安排", "时间、考场、座位号", Icons.Default.Assignment),
+                CampusEntry("grades", "成绩", "每学期的课程成绩", Icons.Default.Assessment),
+                CampusEntry("plan", "学业完成情况", "毕业要修多少学分", Icons.Default.School),
+                CampusEntry("calendar", "校历", "什么时候放假？", Icons.Default.EventAvailable)
+            )),
+            Triple("生活", 1, listOf(
+                CampusEntry("electricity", "电费", electricSubtitle, Icons.Default.Bolt),
+                CampusEntry("netfee", "校园网充值", "续费、查套餐", Icons.Default.Wifi),
+                CampusEntry("checkin", "签到", "按时点一下，别断签", Icons.Default.Verified),
+                CampusEntry("leave", "请销假", "请假、销假都在这里", Icons.Default.Description)
+            )),
+            Triple("课外", 2, listOf(
+                CampusEntry("campusNotices", "通知公告", "教务处、各学院公告聚合", Icons.Default.Newspaper),
+                CampusEntry("library", "图书馆", "馆藏检索、借阅与续借", Icons.Default.LocalLibrary),
+                CampusEntry("xgyj", "西工印迹", "第二课堂、活动与学分", Icons.Default.EmojiEvents),
+                CampusEntry("freeClassroom", "空教室", "实时查询空闲自习教室", Icons.Default.MeetingRoom)
+            )),
+            Triple("杂项", 3, listOf(
+                CampusEntry("ehall", "一网通办", "更多校园线上服务", Icons.Default.Apps),
+                CampusEntry("eams", "教务系统", "进入学校教务网页", Icons.Default.Language)
+            ))
+        )
+    }
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),

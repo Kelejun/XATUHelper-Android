@@ -28,5 +28,7 @@
         <domain includeSubdomains="false">jwgl2018.xatu.edu.cn</domain>
         <domain includeSubdomains="false">self.xatu.edu.cn</domain>
         <domain includeSubdomains="false">jfpay.xatu.edu.cn</domain>
+        <domain includeSubdomains="false">yjsy.xatu.edu.cn</domain>
+        <domain includeSubdomains="false">222.25.2.89</domain>
     </domain-config>
 </network-security-config>

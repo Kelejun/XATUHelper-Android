@@ -39,14 +39,19 @@ fun AcademicScreen(
     initialScope: String? = null
 ) {
     var selectedSemester by rememberSaveable(kind, initialScope) { mutableStateOf(initialScope?.takeUnless { it == "all" }.orEmpty()) }
+    val isGraduateGrades = kind == AcademicKind.GRADES && state.isGraduate
     val semester = selectedSemester.ifEmpty { state.currentSemester.ifEmpty { state.selectedSemester } }
     val allGrades = state.allGrades
     var semesterMenu by remember { mutableStateOf(false) }
-    val scope = if (kind == AcademicKind.PLAN || kind == AcademicKind.GRADES && allGrades) "all" else semester
+    val scope = when {
+        isGraduateGrades -> "graduate"
+        kind == AcademicKind.PLAN || kind == AcademicKind.GRADES && allGrades -> "all"
+        else -> semester
+    }
     val reading = state.academic[academicKey(kind, scope)] ?: AcademicUi(loading = true)
     val selectionLoading = reading.loading || kind == AcademicKind.GRADES && state.academic.any { (key, value) -> key.startsWith("GRADES:") && value.loading }
     val semesterName = state.semesters.firstOrNull { it.id == semester }?.name ?: "当前学期"
-    val canPickSemester = kind != AcademicKind.PLAN && state.semesters.isNotEmpty() && (!allGrades || kind == AcademicKind.EXAMS)
+    val canPickSemester = !isGraduateGrades && kind != AcademicKind.PLAN && state.semesters.isNotEmpty() && (!allGrades || kind == AcademicKind.EXAMS)
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     LaunchedEffect(kind, scope) { model.loadAcademic(kind, scope) }
@@ -60,7 +65,7 @@ fun AcademicScreen(
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
                 },
                 actions = {
-                    if (kind != AcademicKind.PLAN) {
+                    if (kind != AcademicKind.PLAN && !isGraduateGrades) {
                         Box {
                             TextButton(
                                 onClick = { semesterMenu = true },
@@ -111,7 +116,7 @@ fun AcademicScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    if (kind == AcademicKind.GRADES) {
+                    if (kind == AcademicKind.GRADES && !isGraduateGrades) {
                         SingleChoiceSegmentedButtonRow(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)
                         ) {
@@ -144,7 +149,9 @@ fun AcademicScreen(
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     if (reading.needsLogin) TextButton(onClick = onRelogin) { Text("重新登录") }
                                     else TextButton(onClick = { model.loadAcademic(kind, scope, true) }, enabled = !reading.loading) { Text("重试") }
-                                    TextButton(onClick = onWeb) { Text("在教务网页中查看") }
+                                    if (!state.isGraduate) {
+                                        TextButton(onClick = onWeb) { Text("在教务网页中查看") }
+                                    }
                                 }
                             }
                         }
@@ -164,7 +171,7 @@ fun AcademicScreen(
                     } else {
                         when (kind) {
                             AcademicKind.EXAMS -> ExamList(data.exams, state.semesters.firstOrNull { it.id == semester }, data.fetchedAt)
-                            AcademicKind.GRADES -> data.grades?.let { GradeList(it, "$scope:${state.gradeRevision}", data.fetchedAt) }
+                            AcademicKind.GRADES -> data.grades?.let { GradeList(it, "$scope:${state.gradeRevision}", data.fetchedAt, isGraduate = state.isGraduate) }
                             AcademicKind.PLAN -> data.plan?.let { PlanList(it, data.catalog, data.catalogWarning, data.fetchedAt) }
                         }
                     }
@@ -326,7 +333,7 @@ private fun ExamRow(exam: Exam, anchor: LocalDate, now: java.time.ZonedDateTime,
 }
 
 @Composable
-private fun GradeList(page: GradePage, scope: String, fetchedAt: Long) {
+private fun GradeList(page: GradePage, scope: String, fetchedAt: Long, isGraduate: Boolean = false) {
     var search by rememberSaveable { mutableStateOf("") }
     val filtered = remember(page.grades, search) { page.grades.filter { search.isBlank() || matchesCourse(it.course, it.code, search) } }
     val weighted = page.grades.mapNotNull { g ->
@@ -353,20 +360,33 @@ private fun GradeList(page: GradePage, scope: String, fetchedAt: Long) {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("平均绩点", style = MaterialTheme.typography.labelLarge)
-                            Text(gpa?.let(::number) ?: "—", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
-                            Text(
-                                if (page.summary.gpa != null) "来自教务系统汇总" else "按学分加权计算",
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("${page.summary.count ?: page.grades.size} 门", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                "${number(page.summary.credits ?: page.grades.sumOf { it.credit.toDoubleOrNull() ?: 0.0 })} 学分",
-                                style = MaterialTheme.typography.bodyMedium
-                            )
+                        if (isGraduate) {
+                            val totalCredits = page.summary.credits ?: page.grades.sumOf { it.credit.toDoubleOrNull() ?: 0.0 }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("已修学分", style = MaterialTheme.typography.labelLarge)
+                                Text(number(totalCredits), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+                                Text("数据取自研究生管理信息系统", style = MaterialTheme.typography.bodySmall)
+                            }
+                            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("${page.summary.count ?: page.grades.size} 门", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                                Text("已出成绩课程", style = MaterialTheme.typography.bodyMedium)
+                            }
+                        } else {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("平均绩点", style = MaterialTheme.typography.labelLarge)
+                                Text(gpa?.let(::number) ?: "—", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+                                Text(
+                                    if (page.summary.gpa != null) "来自教务系统汇总" else "按学分加权计算",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("${page.summary.count ?: page.grades.size} 门", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    "${number(page.summary.credits ?: page.grades.sumOf { it.credit.toDoubleOrNull() ?: 0.0 })} 学分",
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
                         }
                     }
                 }
@@ -406,11 +426,19 @@ private fun GradeList(page: GradePage, scope: String, fetchedAt: Long) {
                                     ) {
                                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                             Text(grade.course, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-                                            val meta = listOf(
-                                                grade.term,
-                                                grade.credit.takeIf { it.isNotBlank() }?.let { "$it 学分" }.orEmpty(),
-                                                grade.code
-                                            ).filter(String::isNotBlank).joinToString(" · ")
+                                            val meta = if (isGraduate) {
+                                                listOf(
+                                                    grade.term,
+                                                    grade.code,
+                                                    grade.credit.takeIf { it.isNotBlank() }?.let { "$it 学分" }.orEmpty()
+                                                ).filter(String::isNotBlank).joinToString(" · ")
+                                            } else {
+                                                listOf(
+                                                    grade.term,
+                                                    grade.credit.takeIf { it.isNotBlank() }?.let { "$it 学分" }.orEmpty(),
+                                                    grade.code
+                                                ).filter(String::isNotBlank).joinToString(" · ")
+                                            }
                                             if (meta.isNotBlank()) {
                                                 Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }

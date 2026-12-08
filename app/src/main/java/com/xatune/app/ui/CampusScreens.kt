@@ -642,7 +642,7 @@ fun CalendarScreen(controller: CampusController, onBack: () -> Unit, showDiagnos
 @Composable
 private fun CalendarSyncSection(
     permissionEpoch: Int,
-    isStandalone: Boolean = false
+    coursesOnly: Boolean = false
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -731,8 +731,8 @@ private fun CalendarSyncSection(
     }
 
     val footer = if (!syncState.enabled) {
-        if (isStandalone) {
-            "将当前学期课程写入系统日历专属分组，不添加系统日历提醒闹钟，退出单课表模式不删除已写入日程。"
+        if (coursesOnly) {
+            "将当前学期课程写入系统日历专属分组，不添加系统日历提醒闹钟，退出登录不删除已写入日程。"
         } else {
             "将当前学期课程与考试写入系统日历专属分组，不添加系统日历提醒闹钟，退出登录不删除已写入日程。"
         }
@@ -741,7 +741,7 @@ private fun CalendarSyncSection(
             !hasPermission -> "未获得系统日历读写权限，开启后才会同步。"
             !syncState.lastError.isNullOrBlank() -> syncState.lastError
             syncState.lastSyncedAt != null -> "上次更新：${moneyTime(syncState.lastSyncedAt!!)}"
-            else -> if (isStandalone) "已开启自动更新，课表更新时自动同步。" else "已开启自动更新，课表或考试更新时自动同步。"
+            else -> if (coursesOnly) "已开启自动更新，课表更新时自动同步。" else "已开启自动更新，课表或考试更新时自动同步。"
         }
     }
 
@@ -750,7 +750,7 @@ private fun CalendarSyncSection(
             GroupedToggleRow(
                 shape = shape,
                 title = "写入日历日程",
-                subtitle = if (isStandalone) "自动同步当前学期课程到系统日历" else "自动同步当前学期课程与考试到系统日历",
+                subtitle = if (coursesOnly) "自动同步当前学期课程到系统日历" else "自动同步当前学期课程与考试到系统日历",
                 checked = syncState.enabled,
                 onCheckedChange = { target ->
                     if (busy || target == syncState.enabled) return@GroupedToggleRow
@@ -774,7 +774,7 @@ private fun CalendarSyncSection(
         }
 
         if (syncState.enabled) {
-            if (!isStandalone) {
+            if (!coursesOnly) {
                 item { shape ->
                     Box {
                         GroupedNavigationRow(
@@ -810,7 +810,7 @@ private fun CalendarSyncSection(
                     checked = syncState.includeCourses,
                     onCheckedChange = { target ->
                         if (busy || syncState.syncing || target == syncState.includeCourses) return@GroupedToggleRow
-                        if (!target && (isStandalone || !syncState.includeExams)) {
+                        if (!target && (coursesOnly || !syncState.includeExams)) {
                             requestDisable()
                         } else {
                             CalendarSyncManager.updateSettings(context, includeCourses = target)
@@ -822,7 +822,7 @@ private fun CalendarSyncSection(
                 )
             }
 
-            if (!isStandalone) {
+            if (!coursesOnly) {
                 item { shape ->
                     GroupedToggleRow(
                         shape = shape,
@@ -930,8 +930,10 @@ private fun CalendarSyncSection(
 fun ReminderScreen(
     controller: CampusController,
     onBack: () -> Unit,
-    isStandalone: Boolean = false
+    isStandalone: Boolean = false,
+    isGraduate: Boolean = false
 ) {
+    val coursesOnly = isStandalone || isGraduate
     val state by controller.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var permissionEpoch by remember { mutableIntStateOf(0) }
@@ -962,7 +964,7 @@ fun ReminderScreen(
             modifier = Modifier.fillMaxSize().testTag("reminders")
         ) {
             item {
-                CalendarSyncSection(permissionEpoch = permissionEpoch, isStandalone = isStandalone)
+                CalendarSyncSection(permissionEpoch = permissionEpoch, coursesOnly = coursesOnly)
             }
 
             item {
@@ -1000,7 +1002,7 @@ fun ReminderScreen(
                 }
             }
 
-            if (!isStandalone) {
+            if (!coursesOnly) {
                 item {
                     GroupedSection(title = "考试提醒") {
                         item { shape ->
@@ -1150,7 +1152,7 @@ fun ReminderScreen(
 }
 
 @Composable
-fun WidgetSettings(onBack: () -> Unit, state: CampusState, isStandalone: Boolean = false) {
+fun WidgetSettings(onBack: () -> Unit, state: CampusState, isStandalone: Boolean = false, isGraduate: Boolean = false) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val preferences = remember(context) { context.getSharedPreferences("widget_options", android.content.Context.MODE_PRIVATE) }
@@ -1170,10 +1172,13 @@ fun WidgetSettings(onBack: () -> Unit, state: CampusState, isStandalone: Boolean
     fun openPermissions() {
         if (!WidgetPinning.openPermissionSettings(context)) message = "无法打开设置，请手动进入系统设置 → 应用 → XATune → 权限。"
     }
-    val widgets = if (isStandalone) {
-        listOf(Triple("课程", "今日课程安排，上完后自动切换明天", CourseWidget::class.java))
-    } else {
-        listOf(
+    val widgets = when {
+        isStandalone -> listOf(Triple("课程", "今日课程安排，上完后自动切换明天", CourseWidget::class.java))
+        isGraduate -> listOf(
+            Triple("课程", "今日课程安排，上完后自动切换明天", CourseWidget::class.java),
+            Triple("假期倒计时", "查看距离下一个校园假期还有几天", HolidayWidget::class.java)
+        )
+        else -> listOf(
             Triple("课程", "今日课程安排，上完后自动切换明天", CourseWidget::class.java),
             Triple("考试倒计时", "最近一场考试倒计时、考场与后续场次", ExamWidget::class.java),
             Triple("宿舍电费", "电费余额一眼可见，支持手动刷新", ElectricityWidget::class.java),

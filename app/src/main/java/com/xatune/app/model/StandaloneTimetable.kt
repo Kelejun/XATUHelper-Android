@@ -26,6 +26,21 @@ enum class AppMode {
     }
 }
 
+enum class CampusIdentity(val title: String) {
+    @SerializedName("undergraduate")
+    UNDERGRADUATE("本科生"),
+
+    @SerializedName("graduate")
+    GRADUATE("硕士生");
+
+    companion object {
+        fun fromStored(raw: String?): CampusIdentity = when (raw?.trim()?.lowercase()) {
+            "graduate" -> GRADUATE
+            else -> UNDERGRADUATE
+        }
+    }
+}
+
 enum class StandaloneImportMode {
     NEW_SEMESTER,
     OVERWRITE_CURRENT

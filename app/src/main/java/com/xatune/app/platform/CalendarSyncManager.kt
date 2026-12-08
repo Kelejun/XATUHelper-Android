@@ -137,12 +137,13 @@ object CalendarSyncManager {
         if (mode == AppMode.UNAUTHENTICATED) return CalendarSyncOutcome.Skipped
         val account = app.store.account()
         if (account.isBlank()) return CalendarSyncOutcome.Skipped
+        val isGraduate = mode == AppMode.CAMPUS && app.store.campusIdentity() == CampusIdentity.GRADUATE
         val semester = app.store.currentSemester(account)
         val table = app.store.table(account, semester, TableKind.STUDENT)
-        val examSnapshot = app.store.academic(account, AcademicKind.EXAMS, semester)
+        val examSnapshot = if (isGraduate) null else app.store.academic(account, AcademicKind.EXAMS, semester)
         val exams = examSnapshot?.exams.orEmpty()
         val anchor = table?.monday?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: schoolToday()
-        return syncIfEnabled(context, table, exams, anchor, manual = manual, periodSchedule = PeriodScheduleConfig.xatuDefault, coursesOnly = false)
+        return syncIfEnabled(context, table, exams, anchor, manual = manual, periodSchedule = PeriodScheduleConfig.xatuDefault, coursesOnly = isGraduate)
     }
 
     suspend fun syncIfEnabled(

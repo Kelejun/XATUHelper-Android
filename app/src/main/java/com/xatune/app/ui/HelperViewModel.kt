@@ -25,12 +25,17 @@ data class UiState(
     val peerTimetables: List<PeerTimetable> = emptyList(),
     val selectedParticipantIds: List<String> = listOf(TimetableMemberID.SELF_ID),
     val appMode: AppMode = AppMode.UNAUTHENTICATED,
+    val campusIdentity: CampusIdentity = CampusIdentity.UNDERGRADUATE,
+    val showGraduateRelogin: Boolean = false,
     val periodSchedule: PeriodScheduleConfig = PeriodScheduleConfig.xatuDefault,
     val standaloneSchoolName: String? = null,
     val standaloneSemesters: List<StandaloneSemester> = emptyList(),
     val lastImportedSchoolId: String? = null
 ) {
     val isStandalone: Boolean get() = appMode == AppMode.STANDALONE
+    val isCampus: Boolean get() = appMode == AppMode.CAMPUS
+    val isGraduate: Boolean get() = isCampus && campusIdentity == CampusIdentity.GRADUATE
+    val isUndergraduate: Boolean get() = isCampus && campusIdentity == CampusIdentity.UNDERGRADUATE
 }
 
 typealias UpdateUi = AppUpdateState
@@ -110,6 +115,43 @@ class HelperViewModel(
             try {
                 val account = s.account
                 val term = s.currentSemester.ifBlank { repository.store.currentSemester(account) }
+                if (s.isGraduate) {
+                    val timetableAt = repository.store.baseTable(account, term, TableKind.STUDENT)?.fetchedAt
+                    if (informationStale(InformationKind.TIMETABLE, timetableAt)) {
+                        InformationRefreshGate.waitForSlot()
+                        if (state.value.account != account || state.value.demo) return@launch
+                        if (informationStale(InformationKind.TIMETABLE, repository.store.baseTable(account, term, TableKind.STUDENT)?.fetchedAt) && !state.value.busy) {
+                            try {
+                                val before = state.value
+                                val table = repository.refresh(account, term, TableKind.STUDENT)
+                                if (state.value.account != account) return@launch
+                                if (before.selectedSemester == term) accept(table, CampusIdentity.GRADUATE)
+                                else {
+                                    warmCurrentTable()
+                                    repository.store.select(account, before.selectedSemester, TableKind.STUDENT)
+                                    mutable.update { it.copy(semesters = repository.store.semesters()) }
+                                    syncSystems()
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                            }
+                        }
+                    }
+                    ensureActive()
+                    if (state.value.account != account || state.value.demo) return@launch
+                    val gradeAt = repository.store.academic(account, AcademicKind.GRADES, "graduate")?.fetchedAt
+                    if (informationStale(InformationKind.GRADES, gradeAt)) {
+                        loadAcademic(AcademicKind.GRADES, "graduate")
+                        academicJobs[academicKey(AcademicKind.GRADES, "graduate")]?.join()
+                    }
+                    if (!state.value.reducedInformationUpdates && campusRepository.shouldRefreshCalendar()) {
+                        InformationRefreshGate.waitForSlot()
+                        runCatching { campusRepository.automaticCalendar() }.onFailure { if (it is CancellationException) throw it }
+                        campus?.load(); syncSystems()
+                    }
+                    return@launch
+                }
                 val gradeScope = if (s.allGrades) "all" else term
                 suspend fun at(kind: InformationKind): Long? = when (kind) {
                     InformationKind.TIMETABLE -> repository.store.baseTable(account, term, TableKind.STUDENT)?.fetchedAt
@@ -151,7 +193,7 @@ class HelperViewModel(
     }
     private suspend fun syncPendingPlan() {
         val s = state.value
-        if (!automaticForeground || s.isStandalone || s.demo || s.reducedInformationUpdates || planAttemptedInFlow || repository.store.extra("academic.pendingPlan:${s.account}", Boolean::class.javaObjectType) != true) return
+        if (!automaticForeground || s.isStandalone || s.isGraduate || s.demo || s.reducedInformationUpdates || planAttemptedInFlow || repository.store.extra("academic.pendingPlan:${s.account}", Boolean::class.javaObjectType) != true) return
         planAttemptedInFlow = true
         InformationRefreshGate.waitForSlot()
         if (!automaticForeground || state.value.account != s.account || state.value.reducedInformationUpdates) return
@@ -178,6 +220,7 @@ class HelperViewModel(
         request = viewModelScope.launch {
             try {
                 val savedMode = repository.store.appMode()
+                val savedIdentity = repository.store.campusIdentity()
                 val showWeekend = repository.store.extra("showWeekend", Boolean::class.javaObjectType) ?: true
                 val hideRemoteCourses = repository.store.extra("hideRemoteCourses", Boolean::class.javaObjectType) ?: true
                 val showDiagnostics = repository.store.extra("showDiagnostics", Boolean::class.javaObjectType) ?: false
@@ -188,6 +231,7 @@ class HelperViewModel(
                     val workspace = loadOrCreateStandaloneWorkspace()
                     publishStandaloneWorkspace(
                         workspace = workspace,
+                        campusIdentity = savedIdentity,
                         showWeekend = showWeekend,
                         hideRemoteCourses = hideRemoteCourses,
                         showDiagnostics = showDiagnostics,
@@ -207,6 +251,7 @@ class HelperViewModel(
                     mutable.value = UiState(
                         starting = false,
                         appMode = AppMode.UNAUTHENTICATED,
+                        campusIdentity = savedIdentity,
                         periodSchedule = PeriodScheduleConfig.xatuDefault,
                         showWeekend = showWeekend,
                         hideRemoteCourses = hideRemoteCourses,
@@ -249,12 +294,15 @@ class HelperViewModel(
                     peerTimetables = peers,
                     selectedParticipantIds = listOf(TimetableMemberID.SELF_ID),
                     appMode = resolvedMode,
+                    campusIdentity = savedIdentity,
                     periodSchedule = PeriodScheduleConfig.xatuDefault,
                     lastImportedSchoolId = lastSchoolId
                 )
                 warmCurrentTable()
-                warmExams()
-                warmPlan()
+                if (savedIdentity != CampusIdentity.GRADUATE) {
+                    warmExams()
+                    warmPlan()
+                }
                 campus?.load()
                 runCatching { syncSystems() }
                 // Cache first. Avoid login requests on every screen or process restart.
@@ -276,7 +324,12 @@ class HelperViewModel(
         request = viewModelScope.launch {
             try { block() } catch (e: CancellationException) { throw e }
             catch (e: WebLoginRequired) { if (uiEpoch == version) mutable.update { it.copy(showWebLogin = true, webLoginNotice = null, webAccount = it.webAccount.ifBlank { it.account }) } }
-            catch (e: SessionExpired) { if (uiEpoch == version) mutable.update { it.copy(needsLogin = true, error = message(e)) } }
+            catch (e: SessionExpired) {
+                if (uiEpoch == version) mutable.update {
+                    if (it.isGraduate) it.copy(needsLogin = true, showGraduateRelogin = true, error = null)
+                    else it.copy(needsLogin = true, error = message(e))
+                }
+            }
             catch (e: Exception) { if (uiEpoch == version) mutable.update { it.copy(error = message(e)) } }
             finally { if (uiEpoch == version) mutable.update { it.copy(busy = false) } }
         }
@@ -303,6 +356,99 @@ class HelperViewModel(
             }
         }
     }
+    suspend fun prepareGraduateLoginSession(): GraduateLoginSession = repository.prepareGraduateLoginSession()
+
+    suspend fun loginGraduate(
+        account: String,
+        password: String,
+        captcha: String,
+        session: GraduateLoginSession
+    ): Boolean {
+        val trimmed = account.trim()
+        val trimmedCaptcha = captcha.trim()
+        if (trimmed.isEmpty() || password.isEmpty()) {
+            mutable.update { it.copy(error = "请填写学号和密码") }
+            return false
+        }
+        if (trimmedCaptcha.isEmpty()) {
+            mutable.update { it.copy(error = "请输入验证码") }
+            return false
+        }
+        resetSessionWork()
+        mutable.update { it.copy(webAccount = trimmed, webLoginNotice = null, busy = true, error = null) }
+        val version = uiEpoch
+        return try {
+            val table = repository.loginGraduate(trimmed, password, trimmedCaptcha, session)
+            accept(table, CampusIdentity.GRADUATE)
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (uiEpoch == version) {
+                mutable.update { it.copy(error = message(e)) }
+            }
+            false
+        } finally {
+            if (uiEpoch == version) mutable.update { it.copy(busy = false) }
+        }
+    }
+
+    suspend fun reloginGraduate(
+        captcha: String,
+        session: GraduateLoginSession
+    ): Boolean {
+        val current = state.value
+        if (current.demo || !current.isGraduate) return false
+        val trimmedCaptcha = captcha.trim()
+        if (trimmedCaptcha.isEmpty()) {
+            mutable.update { it.copy(error = "请输入验证码") }
+            return false
+        }
+        val account = current.account.ifBlank { repository.store.account() }
+        if (account.isBlank()) {
+            dismissGraduateRelogin()
+            logout()
+            return false
+        }
+        mutable.update { it.copy(busy = true, error = null) }
+        val version = uiEpoch
+        return try {
+            val table = repository.reloginGraduate(
+                account = account,
+                captcha = trimmedCaptcha,
+                session = session,
+                semesterId = current.selectedSemester
+            )
+            accept(table, CampusIdentity.GRADUATE)
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: GraduateCredentialsMissing) {
+            if (uiEpoch == version) {
+                dismissGraduateRelogin()
+                logout()
+            }
+            false
+        } catch (e: Exception) {
+            if (uiEpoch == version) {
+                mutable.update { it.copy(error = message(e)) }
+            }
+            false
+        } finally {
+            if (uiEpoch == version) mutable.update { it.copy(busy = false) }
+        }
+    }
+
+    fun openGraduateRelogin() {
+        if (state.value.isGraduate && !state.value.demo) {
+            mutable.update { it.copy(showGraduateRelogin = true, error = null) }
+        }
+    }
+
+    fun dismissGraduateRelogin() {
+        mutable.update { it.copy(showGraduateRelogin = false) }
+    }
+
     fun login(account: String, password: String) {
         if (account.isBlank() || password.isEmpty()) { mutable.update { it.copy(error = "请填写学号和密码") }; return }
         resetSessionWork()
@@ -356,6 +502,7 @@ class HelperViewModel(
 
     private suspend fun publishStandaloneWorkspace(
         workspace: StandaloneWorkspace,
+        campusIdentity: CampusIdentity = state.value.campusIdentity,
         showWeekend: Boolean = state.value.showWeekend,
         hideRemoteCourses: Boolean = state.value.hideRemoteCourses,
         showDiagnostics: Boolean = state.value.showDiagnostics,
@@ -382,6 +529,8 @@ class HelperViewModel(
             prev.copy(
                 starting = false,
                 appMode = AppMode.STANDALONE,
+                campusIdentity = campusIdentity,
+                showGraduateRelogin = false,
                 account = STANDALONE_ACCOUNT_ID,
                 webAccount = "",
                 demo = false,
@@ -437,9 +586,11 @@ class HelperViewModel(
         val showDiagnostics = state.value.showDiagnostics
         val reducedUpdates = state.value.reducedInformationUpdates
         val lastSchoolId = state.value.lastImportedSchoolId
+        val preservedIdentity = state.value.campusIdentity
         mutable.value = UiState(
             starting = false,
             appMode = AppMode.UNAUTHENTICATED,
+            campusIdentity = preservedIdentity,
             account = "",
             webAccount = "",
             periodSchedule = PeriodScheduleConfig.xatuDefault,
@@ -451,6 +602,8 @@ class HelperViewModel(
         )
         viewModelScope.launch {
             repository.store.setAppMode(AppMode.UNAUTHENTICATED)
+            val storedIdentity = repository.store.campusIdentity()
+            mutable.update { it.copy(campusIdentity = storedIdentity) }
             campus?.load()
             runCatching { syncSystems() }
         }
@@ -555,9 +708,10 @@ class HelperViewModel(
         }
     }
 
-    private suspend fun accept(incoming: Timetable) {
+    private suspend fun accept(incoming: Timetable, identityOverride: CampusIdentity? = null) {
         currentCoroutineContext().ensureActive()
         repository.store.setAppMode(AppMode.CAMPUS)
+        val resolvedIdentity = identityOverride ?: repository.store.campusIdentity()
         Periods.current = PeriodScheduleConfig.xatuDefault
         val base = repository.store.baseTable(incoming.account, incoming.semester.id, incoming.kind) ?: incoming
         val edits = if (base.kind == TableKind.STUDENT) repository.store.edits(base.account, base.semester.id) else emptyList()
@@ -591,20 +745,24 @@ class HelperViewModel(
                 kind = table.kind,
                 needsLogin = false,
                 showWebLogin = false,
+                showGraduateRelogin = false,
                 webLoginNotice = null,
                 demo = isDemo,
                 week = weekOf(LocalDate.parse(table.monday), schoolToday()),
                 peerTimetables = nextPeers,
                 selectedParticipantIds = nextSelected,
                 appMode = AppMode.CAMPUS,
+                campusIdentity = resolvedIdentity,
                 periodSchedule = PeriodScheduleConfig.xatuDefault,
                 standaloneSchoolName = null,
                 standaloneSemesters = emptyList()
             )
         }
         warmCurrentTable()
-        warmExams()
-        warmPlan()
+        if (resolvedIdentity != CampusIdentity.GRADUATE) {
+            warmExams()
+            warmPlan()
+        }
         campus?.load()
         runCatching { syncSystems() }
         startAutomaticUpdates()
@@ -614,22 +772,23 @@ class HelperViewModel(
             selectStandaloneSemester(semester)
             return
         }
-        if (state.value.busy || (semester == state.value.selectedSemester && kind == state.value.kind)) return
+        val effectiveKind = if (state.value.isGraduate) TableKind.STUDENT else kind
+        if (state.value.busy || (semester == state.value.selectedSemester && effectiveKind == state.value.kind)) return
         action {
-            val cached = repository.store.table(state.value.account, semester, kind)
+            val cached = repository.store.table(state.value.account, semester, effectiveKind)
             val peers = if (state.value.demo) emptyList() else withContext(Dispatchers.IO) { peerStore.peers(state.value.account, semester) }
             val sameSemester = semester == state.value.selectedSemester
             mutable.update {
                 it.copy(
                     selectedSemester = semester,
-                    kind = kind,
+                    kind = effectiveKind,
                     table = cached,
                     peerTimetables = peers,
                     selectedParticipantIds = if (sameSemester) normalizeParticipants(peers, it.selectedParticipantIds) else listOf(TimetableMemberID.SELF_ID)
                 )
             }
-            if (cached != null) { accept(cached); repository.store.select(cached.account, semester, kind) }
-            if (!state.value.demo) accept(repository.refresh(state.value.account, semester, kind))
+            if (cached != null) { accept(cached); repository.store.select(cached.account, semester, effectiveKind) }
+            if (!state.value.demo) accept(repository.refresh(state.value.account, semester, effectiveKind))
         }
     }
     fun selectSemesterAndPeer(semester: String, peerId: String) {
@@ -940,7 +1099,13 @@ class HelperViewModel(
         resetSessionWork()
         onLogoutCleanup()
         Periods.current = PeriodScheduleConfig.xatuDefault
-        mutable.value = UiState(starting = false, appMode = AppMode.UNAUTHENTICATED, periodSchedule = PeriodScheduleConfig.xatuDefault)
+        val preservedIdentity = state.value.campusIdentity
+        mutable.value = UiState(
+            starting = false,
+            appMode = AppMode.UNAUTHENTICATED,
+            campusIdentity = preservedIdentity,
+            periodSchedule = PeriodScheduleConfig.xatuDefault
+        )
         action {
             repository.logout { campus?.load(); runCatching { syncSystems() } }
         }
@@ -955,7 +1120,7 @@ class HelperViewModel(
     }
     private suspend fun warmExams() {
         val s = state.value
-        if (s.isStandalone) return
+        if (s.isStandalone || s.isGraduate) return
         repository.store.academic(s.account, AcademicKind.EXAMS, s.currentSemester)?.let { snapshot ->
             currentCoroutineContext().ensureActive()
             mutable.update { if (it.account == s.account && it.currentSemester == s.currentSemester) it.copy(academic = it.academic + (academicKey(AcademicKind.EXAMS, s.currentSemester) to AcademicUi(snapshot))) else it }
@@ -963,7 +1128,7 @@ class HelperViewModel(
     }
     private suspend fun warmPlan() {
         val s = state.value
-        if (s.isStandalone || s.account.isBlank()) return
+        if (s.isStandalone || s.isGraduate || s.account.isBlank()) return
         val snapshot = if (s.demo) demoAcademic(AcademicKind.PLAN) else repository.store.academic(s.account, AcademicKind.PLAN, "all")
         snapshot?.let { data ->
             currentCoroutineContext().ensureActive()
@@ -971,10 +1136,13 @@ class HelperViewModel(
         }
     }
     fun loadAcademic(kind: AcademicKind, scope: String, force: Boolean = false, forceCatalog: Boolean = force) {
-        if (state.value.isStandalone) return
-        val account = state.value.account
+        val currentState = state.value
+        if (currentState.isStandalone) return
+        if (currentState.isGraduate && kind != AcademicKind.GRADES) return
+        val effectiveScope = if (currentState.isGraduate) "graduate" else scope
+        val account = currentState.account
         val version = uiEpoch
-        val key = academicKey(kind, scope)
+        val key = academicKey(kind, effectiveScope)
         if (account.isBlank() || academicJobs[key]?.isActive == true) return
         val changedRange = kind == AcademicKind.GRADES && gradeRefreshPending
         if (!force && !changedRange) automaticAcademicKeys.add(key)
@@ -984,9 +1152,9 @@ class HelperViewModel(
             fun publish(reading: AcademicUi) { mutable.update { if (it.account == account && uiEpoch == version) it.copy(academic = it.academic + (key to reading)) else it } }
             val cached = try {
                 if (changedRange && !state.value.demo) null
-                else state.value.academic[key]?.data?.takeIf { it.account == account && it.scope == scope || state.value.demo }
+                else state.value.academic[key]?.data?.takeIf { it.account == account && it.scope == effectiveScope || state.value.demo }
                     ?: if (state.value.demo && kind == AcademicKind.GRADES) state.value.academic.values.firstNotNullOfOrNull { it.data?.takeIf { snapshot -> snapshot.grades != null } } ?: demoAcademic(kind)
-                    else repository.store.academic(account, kind, scope)
+                    else repository.store.academic(account, kind, effectiveScope)
             }
                 catch (e: CancellationException) { throw e }
                 catch (e: Exception) { publish(AcademicUi(error = message(e))); return@launch }
@@ -999,17 +1167,28 @@ class HelperViewModel(
                     InformationRefreshGate.waitForSlot()
                     if (state.value.account != account || !informationStale(InformationKind.valueOf(kind.name), cached?.takeUnless { kind == AcademicKind.PLAN && it.plan?.sections.isNullOrEmpty() }?.fetchedAt)) { publish(AcademicUi(cached)); return@launch }
                 }
-                val snapshot = if (state.value.demo) demoAcademic(kind) else repository.refreshAcademic(account, kind, scope, forceCatalog = forceCatalog)
-                if (state.value.demo) repository.store.saveAcademic(account, kind, scope, snapshot)
+                val snapshot = if (state.value.demo) demoAcademic(kind) else repository.refreshAcademic(account, kind, effectiveScope, forceCatalog = forceCatalog)
+                if (state.value.demo) repository.store.saveAcademic(account, kind, effectiveScope, snapshot)
                 ensureActive()
                 if (uiEpoch != version) return@launch
-                val notice = academicNotice(kind, scope, cached, snapshot)
+                val notice = academicNotice(kind, effectiveScope, cached, snapshot)
                 publish(AcademicUi(snapshot))
-                if (kind == AcademicKind.GRADES && !state.value.demo) planAfterGrades()
+                if (kind == AcademicKind.GRADES && !state.value.demo && !state.value.isGraduate) planAfterGrades()
                 runCatching { syncSystems() }
                 if (notice != null && state.value.account == account && uiEpoch == version) mutable.update { it.copy(notice = notice) }
             } catch (e: CancellationException) { publish(AcademicUi(cached)); throw e }
-            catch (e: Exception) { publish(AcademicUi(cached, error = message(e), needsLogin = e is SessionExpired || e is WebLoginRequired)) }
+            catch (e: Exception) {
+                if (state.value.isGraduate && e is SessionExpired) {
+                    if (!force && automaticFlow) {
+                        publish(AcademicUi(cached))
+                    } else {
+                        publish(AcademicUi(cached, error = "登录已过期，请验证后继续", needsLogin = true))
+                        if (uiEpoch == version) mutable.update { it.copy(showGraduateRelogin = true) }
+                    }
+                } else {
+                    publish(AcademicUi(cached, error = message(e), needsLogin = e is SessionExpired || e is WebLoginRequired))
+                }
+            }
             finally { automaticAcademicKeys.remove(key) }
         }
         academicJobs[key]?.invokeOnCompletion { automaticAcademicKeys.remove(key) }
@@ -1038,7 +1217,7 @@ class HelperViewModel(
     suspend fun fetchFreeClassroomOptions(): FreeClassroomOptions {
         val current = state.value
         val service = freeClassroomService
-        if (current.demo || current.isStandalone || current.account.isBlank() || service == null) {
+        if (current.demo || current.isStandalone || current.isGraduate || current.account.isBlank() || service == null) {
             return FreeClassroomOptions.fallback
         }
         val semesterId = current.currentSemester.ifBlank { repository.store.currentSemester(current.account) }
@@ -1066,7 +1245,7 @@ class HelperViewModel(
             )
         }
         val service = freeClassroomService
-        if (current.isStandalone || current.account.isBlank() || service == null) {
+        if (current.isStandalone || current.isGraduate || current.account.isBlank() || service == null) {
             return FreeClassroomSearchResult(
                 items = emptyList(),
                 totalCount = 0,
@@ -1101,8 +1280,9 @@ class HelperViewModel(
             ).flatMapIndexed { index, (name, day, period) -> (period..period + 1).map { Course("DEMO$index", name, "示例教师", "教${index % 3 + 1}-${100 + index}", day, it, (1..18).toList()) } }
             val table = Timetable("__demo__", semester, TableKind.STUDENT, courses, 12, start.toString(), System.currentTimeMillis())
             repository.store.extra("current:${table.account}", semester.id)
+            repository.store.setCampusIdentity(CampusIdentity.UNDERGRADUATE)
             repository.store.save(table); repository.store.semesters(listOf(semester)); repository.store.select(table.account, semester.id, table.kind)
-            accept(table)
+            accept(table, CampusIdentity.UNDERGRADUATE)
         }
     }
 }

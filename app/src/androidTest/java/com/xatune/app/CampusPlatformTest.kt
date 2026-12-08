@@ -26,8 +26,11 @@ class CampusPlatformTest {
         val policy = android.security.NetworkSecurityPolicy.getInstance()
         assertTrue(policy.isCleartextTrafficPermitted("self.xatu.edu.cn"))
         assertTrue(policy.isCleartextTrafficPermitted("jwgl2018.xatu.edu.cn"))
+        assertTrue(policy.isCleartextTrafficPermitted("yjsy.xatu.edu.cn"))
+        assertTrue(policy.isCleartextTrafficPermitted("222.25.2.89"))
         assertFalse(policy.isCleartextTrafficPermitted("authserver.xatu.edu.cn"))
         assertFalse(policy.isCleartextTrafficPermitted("evil.self.xatu.edu.cn"))
+        assertFalse(policy.isCleartextTrafficPermitted("evil.yjsy.xatu.edu.cn"))
         assertFalse(policy.isCleartextTrafficPermitted("self.xatu.edu.cn.evil.example"))
     }
     private val instrumentation = InstrumentationRegistry.getInstrumentation()

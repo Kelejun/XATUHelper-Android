@@ -8,7 +8,13 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 
-class TimetableRepository(val store: LocalStore, private val vault: SecretVault, private val cookies: SchoolCookies, private val network: SchoolNetwork) {
+class TimetableRepository(
+    val store: LocalStore,
+    private val vault: SecretVault,
+    private val cookies: SchoolCookies,
+    private val network: SchoolNetwork,
+    private val graduate: GraduateService = GraduateService(cookies, clearCookiesAction = { cookies.clearGraduateCookies() })
+) {
     private val sessionMutex = Mutex()
     private val epoch = SessionEpoch()
     fun sessionVersion(): Long = epoch.capture()
@@ -19,10 +25,15 @@ class TimetableRepository(val store: LocalStore, private val vault: SecretVault,
         return withContext(Dispatchers.IO) { sessionMutex.withLock {
             checkSession(version)
             val context = kotlinx.coroutines.currentCoroutineContext()
-            network.sessionCheck = { context.ensureActive(); epoch.check(version) }
+            val check: () -> Unit = { context.ensureActive(); epoch.check(version) }
+            network.sessionCheck = check
+            graduate.sessionCheck = check
             try { block(version).also { checkSession(version) } }
             catch (e: Exception) { checkSession(version); throw e }
-            finally { network.sessionCheck = {} }
+            finally {
+                network.sessionCheck = {}
+                graduate.sessionCheck = {}
+            }
         } }
     }
     private var shell: Shell? = null
@@ -80,6 +91,7 @@ class TimetableRepository(val store: LocalStore, private val vault: SecretVault,
         network.login(account, password)
         checkSession(version)
         if (store.account() != account) store.clear()
+        store.setCampusIdentity(CampusIdentity.UNDERGRADUATE)
         val result = try {
             fetch(account, "", TableKind.STUDENT, firstMonday, version)
         } catch (e: ParseFailure) {
@@ -92,18 +104,76 @@ class TimetableRepository(val store: LocalStore, private val vault: SecretVault,
     suspend fun completeWebLogin(account: String, firstMonday: LocalDate? = null): Timetable = guarded(newSession = true) { version ->
         shell = null
         if (store.account() != account) store.clear()
+        store.setCampusIdentity(CampusIdentity.UNDERGRADUATE)
         val result = fetch(account, "", TableKind.STUDENT, firstMonday, version)
         checkSession(version)
         // A user may change the identity in the browser. Never retain an unverified typed password.
         cookies.persist(credentials = null)
         result
     }
+    suspend fun prepareGraduateLoginSession(): GraduateLoginSession = withContext(Dispatchers.IO) {
+        graduate.prepareLoginSession()
+    }
+    suspend fun loginGraduate(
+        account: String,
+        password: String,
+        captcha: String,
+        session: GraduateLoginSession,
+        firstMonday: LocalDate? = null
+    ): Timetable = guarded(newSession = true) { version ->
+        shell = null; attempts.clear()
+        graduate.login(account, password, captcha, session)
+        checkSession(version)
+        if (store.account() != account) store.clear()
+        store.setCampusIdentity(CampusIdentity.GRADUATE)
+        val result = try {
+            fetchGraduate(account, "", firstMonday, version)
+        } catch (e: ParseFailure) {
+            throw PostAuthParseFailure(e.message ?: "研究生页面结构发生变化，未覆盖本地课表。请稍后重试。")
+        }
+        checkSession(version)
+        cookies.persist(Credentials(account, password))
+        result
+    }
+    suspend fun reloginGraduate(
+        account: String,
+        captcha: String,
+        session: GraduateLoginSession,
+        semesterId: String = ""
+    ): Timetable = guarded { version ->
+        if (store.account() != account || account.isBlank()) throw SessionExpired()
+        val saved = vault.load().credentials?.takeIf { it.account == account && it.password.isNotEmpty() }
+            ?: throw GraduateCredentialsMissing()
+        graduate.login(saved.account, saved.password, captcha, session)
+        checkSession(version)
+        val result = fetchGraduate(account, semesterId, version = version)
+        checkSession(version)
+        cookies.persist(saved)
+        result
+    }
     suspend fun refresh(account: String, semester: String, kind: TableKind): Timetable = guarded { version ->
         if (store.account() != account || account.isBlank()) throw SessionExpired()
+        if (store.campusIdentity() == CampusIdentity.GRADUATE) {
+            return@guarded fetchGraduate(account, semester, version = version).also {
+                checkSession(version)
+                cookies.persist()
+            }
+        }
         authenticated(version) { fetch(account, semester, kind, version = version) }.also { checkSession(version); cookies.persist() }
     }
     suspend fun refreshAcademic(account: String, kind: AcademicKind, scope: String, forceCatalog: Boolean = false): AcademicSnapshot = guarded { version ->
         if (store.account() != account) throw SessionExpired()
+        if (store.campusIdentity() == CampusIdentity.GRADUATE) {
+            if (kind != AcademicKind.GRADES) throw IllegalStateException("研究生端暂不支持${kind.title}")
+            val gradePage = graduate.fetchGrades(account)
+            checkSession(version)
+            val resolvedScope = "graduate"
+            val snapshot = AcademicSnapshot(grades = gradePage, account = account, scope = resolvedScope)
+            store.saveAcademic(account, AcademicKind.GRADES, resolvedScope, snapshot)
+            checkSession(version)
+            cookies.persist()
+            return@guarded snapshot
+        }
         val snapshot = when (kind) {
             AcademicKind.EXAMS -> AcademicSnapshot(exams = authenticated(version) { network.exams(scope) })
             AcademicKind.GRADES -> AcademicSnapshot(grades = authenticated(version) { network.grades(scope, scope == "all") })
@@ -159,6 +229,32 @@ class TimetableRepository(val store: LocalStore, private val vault: SecretVault,
         store.extra("current:$account", info.semesterId)
         store.semesters(semesters)
         store.select(account, target, kind)
+        return table
+    }
+    private suspend fun fetchGraduate(account: String, semesterId: String, firstMonday: LocalDate? = null, version: Long): Timetable {
+        val fetched = graduate.fetchTimetable(account, semesterId.ifEmpty { null })
+        checkSession(version)
+        val semesters = fetched.semesters
+        val target = semesterId.ifEmpty { fetched.currentSemesterId }.ifEmpty { semesters.firstOrNull()?.id.orEmpty() }
+        val semester = semesters.firstOrNull { it.id == target } ?: Semester(target.ifEmpty { "current" }, "当前学期")
+        val cached = store.table(account, semester.id, TableKind.STUDENT)
+        val calendars = buildList {
+            store.extra("schoolCalendar", SchoolCalendar::class.java)?.let(::add)
+            store.extra("schoolCalendar.history", Array<SchoolCalendar>::class.java)?.let { addAll(it) }
+        }
+        val start = firstMonday?.let(::mondayOf)
+            ?: store.monday(account, semester.id)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            ?: cached?.monday?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            ?: GraduateParser.inferGraduateSemesterMonday(semester.name, calendars)
+        checkSession(version)
+        if (firstMonday != null) store.monday(account, semester.id, mondayOf(firstMonday).toString())
+        val table = Timetable(account, semester, TableKind.STUDENT, fetched.courses, 12, start.toString(), System.currentTimeMillis(), includesHiddenCourses = true)
+        checkSession(version)
+        store.save(table)
+        checkSession(version)
+        store.extra("current:$account", fetched.currentSemesterId.ifEmpty { semester.id })
+        store.semesters(semesters)
+        store.select(account, semester.id, TableKind.STUDENT)
         return table
     }
     suspend fun setMonday(account: String, semester: String, date: LocalDate) { store.monday(account, semester, mondayOf(date).toString()) }

@@ -85,8 +85,8 @@ fun SettingsScreen(
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val studentName = state.academic[academicKey(AcademicKind.PLAN, "all")]?.data?.plan?.studentName?.trim().orEmpty()
 
-    LaunchedEffect(state.account, studentName, state.isStandalone) {
-        if (!state.isStandalone && studentName.isEmpty() && state.account.isNotBlank() && !state.demo) {
+    LaunchedEffect(state.account, studentName, state.isStandalone, state.isGraduate) {
+        if (!state.isStandalone && !state.isGraduate && studentName.isEmpty() && state.account.isNotBlank() && !state.demo) {
             onLoadProfile?.invoke()
         }
     }
@@ -138,6 +138,7 @@ fun SettingsScreen(
                                         when {
                                             state.isStandalone -> state.standaloneSchoolName?.takeIf { it.isNotBlank() } ?: "通用课表模式"
                                             state.demo -> "示例同学"
+                                            state.isGraduate -> "研究生账号"
                                             else -> studentName.ifEmpty { "未获取姓名" }
                                         },
                                         style = MaterialTheme.typography.titleLarge,
@@ -230,21 +231,23 @@ fun SettingsScreen(
                                         GroupedNavigationRow(
                                             shape = shape,
                                             title = "信息更新",
-                                            subtitle = "电费自动刷新与教务更新频率",
+                                            subtitle = if (state.isGraduate) "教务信息自动更新频率" else "电费自动刷新与教务更新频率",
                                             icon = Icons.Default.Sync,
                                             onClick = onInformationUpdates
                                         )
                                     }
                                 } else {
-                                    item { shape ->
-                                        GroupedToggleRow(
-                                            shape = shape,
-                                            title = "每日自动刷新电费余额",
-                                            subtitle = "根据已绑定宿舍更新本机记录",
-                                            checked = campus.autoElectric,
-                                            onCheckedChange = onAutoElectric,
-                                            enabled = !campus.busy
-                                        )
+                                    if (!state.isGraduate) {
+                                        item { shape ->
+                                            GroupedToggleRow(
+                                                shape = shape,
+                                                title = "每日自动刷新电费余额",
+                                                subtitle = "根据已绑定宿舍更新本机记录",
+                                                checked = campus.autoElectric,
+                                                onCheckedChange = onAutoElectric,
+                                                enabled = !campus.busy
+                                            )
+                                        }
                                     }
                                     item { shape ->
                                         GroupedToggleRow(
@@ -262,7 +265,7 @@ fun SettingsScreen(
                                 GroupedNavigationRow(
                                     shape = shape,
                                     title = "提醒",
-                                    subtitle = if (state.isStandalone) "上课提醒、系统日历与通知权限" else "上课、考试与系统通知权限",
+                                    subtitle = if (state.isStandalone || state.isGraduate) "上课提醒、系统日历与通知权限" else "上课、考试与系统通知权限",
                                     icon = Icons.Default.Notifications,
                                     onClick = onReminders
                                 )
@@ -273,7 +276,11 @@ fun SettingsScreen(
                             GroupedNavigationRow(
                                 shape = shape,
                                 title = "桌面小组件",
-                                subtitle = if (state.isStandalone) "在桌面查看今日与明日课程" else "在桌面查看课程、电费和假期",
+                                subtitle = when {
+                                    state.isStandalone -> "在桌面查看今日与明日课程"
+                                    state.isGraduate -> "在桌面查看课程和假期"
+                                    else -> "在桌面查看课程、电费和假期"
+                                },
                                 icon = Icons.Default.Widgets,
                                 onClick = onWidgets
                             )
@@ -438,7 +445,7 @@ fun SettingsScreen(
                         }
                     }
 
-                    if (location.revealed) {
+                    if (location.revealed && !state.isGraduate) {
                         item {
                             GroupedSection(
                                 title = "签到测试",
@@ -646,7 +653,7 @@ fun TimetableSettingsScreen(
                                 GroupedNavigationRow(
                                     shape = shape,
                                     title = "提醒",
-                                    subtitle = if (state.isStandalone) "设置上课前通知与写入系统日历" else "设置上课与考试前通知",
+                                    subtitle = if (state.isStandalone || state.isGraduate) "设置上课前通知与写入系统日历" else "设置上课与考试前通知",
                                     icon = Icons.Default.Notifications,
                                     onClick = onReminders
                                 )
@@ -703,25 +710,27 @@ fun InformationUpdatesScreen(
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                item {
-                    GroupedSection(title = "电费") {
-                        item { shape ->
-                            GroupedToggleRow(
-                                shape = shape,
-                                title = "每日自动刷新电费余额",
-                                subtitle = "根据已绑定宿舍更新本机记录",
-                                checked = campus.autoElectric,
-                                onCheckedChange = onAutoElectric,
-                                icon = Icons.Default.Bolt,
-                                enabled = !campus.busy
-                            )
+                if (!state.isGraduate) {
+                    item {
+                        GroupedSection(title = "电费") {
+                            item { shape ->
+                                GroupedToggleRow(
+                                    shape = shape,
+                                    title = "每日自动刷新电费余额",
+                                    subtitle = "根据已绑定宿舍更新本机记录",
+                                    checked = campus.autoElectric,
+                                    onCheckedChange = onAutoElectric,
+                                    icon = Icons.Default.Bolt,
+                                    enabled = !campus.busy
+                                )
+                            }
                         }
                     }
                 }
                 item {
                     GroupedSection(
                         title = "教务信息",
-                        footer = "开启后降低课表、成绩、考试和培养方案的后台自动刷新频率。"
+                        footer = if (state.isGraduate) "开启后降低课表和成绩的后台自动刷新频率。" else "开启后降低课表、成绩、考试和培养方案的后台自动刷新频率。"
                     ) {
                         item { shape ->
                             GroupedToggleRow(

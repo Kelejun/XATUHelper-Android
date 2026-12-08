@@ -379,7 +379,7 @@ internal class SemesterHierarchy(val semesters: List<Semester>, val selectedId: 
 
     fun termsFor(year: String): List<String> {
         val names = parsed.filter { it.second?.year == year }.mapNotNull { it.second?.term }.distinct()
-        val preferred = listOf("1学期", "2学期", "第一学期", "第二学期").filter { it in names }
+        val preferred = listOf("1学期", "2学期", "第一学期", "第二学期", "秋学期", "春学期").filter { it in names }
         return preferred + names.filterNot { it in preferred }.sorted()
     }
 
