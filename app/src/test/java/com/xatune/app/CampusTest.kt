@@ -2,6 +2,15 @@ package com.xatune.app
 
 import com.xatune.app.data.*
 import com.xatune.app.model.*
+import com.xatune.app.ui.CampusController
+import com.xatune.app.ui.CampusGateway
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okhttp3.*
 import okhttp3.mockwebserver.*
 import org.junit.Assert.*
@@ -272,5 +281,72 @@ class CampusTest {
         assertTrue(confirmedExam.exams)
         assertFalse(confirmedExam.eve)
         assertEquals(45, confirmedExam.examLead)
+    }
+
+    private class FakeCampusGateway(
+        private val storedAccount: String,
+        private val identity: CampusIdentity = CampusIdentity.GRADUATE,
+        private val casBound: Boolean = true,
+        private val projectList: List<CampusOption> = listOf(CampusOption("p1", "学生公寓电费"))
+    ) : CampusGateway {
+        override suspend fun appMode(): AppMode = AppMode.CAMPUS
+        override suspend fun campusIdentity(): CampusIdentity = identity
+        override suspend fun account(): String = storedAccount
+        override fun isGraduateCasBound(account: String): Boolean = casBound && account == storedAccount
+        override suspend fun selectedDorm(account: String): Dorm? = null
+        override suspend fun electricity(account: String): Electricity? = null
+        override suspend fun autoElectricity(account: String): Boolean = true
+        override suspend fun reminders(account: String): ReminderSettings = ReminderSettings()
+        override suspend fun history(account: String, dormKey: String): List<DailyBalance> = emptyList()
+        override suspend fun calendar(): SchoolCalendar? = null
+        override suspend fun originalCalendar(): SchoolCalendar? = null
+        override suspend fun applyCorrection(raw: SchoolCalendar): SchoolCalendar = raw
+        override suspend fun saveCalendarCorrection(imageUrl: String, draft: CalendarCorrection): SchoolCalendar = error("unused")
+        override suspend fun shouldRefreshCalendar(): Boolean = false
+        override suspend fun refreshCalendar(): SchoolCalendar = error("unused")
+        override suspend fun automaticCalendar(): SchoolCalendar? = null
+        override suspend fun projects(account: String): List<CampusOption> = projectList
+        override suspend fun areas(account: String, project: String): List<CampusOption> = emptyList()
+        override suspend fun buildings(account: String, project: String, area: String, factoryCode: String?): List<CampusOption> = emptyList()
+        override suspend fun rooms(account: String, project: String, area: String, building: String, factoryCode: String?): List<CampusOption> = emptyList()
+        override suspend fun saveDorm(account: String, dorm: Dorm) {}
+        override suspend fun clearDorm(account: String) {}
+        override suspend fun refreshElectricity(account: String): Electricity = error("unused")
+        override suspend fun recordElectricity(account: String, value: Electricity) {}
+        override suspend fun <T> extra(key: String, type: Class<T>): T? = null
+        override suspend fun setExtra(key: String, value: Any?) {}
+    }
+
+    @Test fun selectDormResolvesAccountFromStoreEvenWhenLoadWasSkipped() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val controller = CampusController(FakeCampusGateway(storedAccount = "2612310392T"), scope) {}
+            assertEquals("", controller.state.value.account)
+            controller.selectDorm()
+            withTimeout(2000) {
+                while (controller.state.value.busy) delay(10)
+            }
+            assertEquals("2612310392T", controller.state.value.account)
+            assertTrue(controller.state.value.selecting)
+            assertEquals("p1", controller.state.value.projects.single().id)
+            assertNull(controller.state.value.error)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun selectDormShowsErrorInsteadOfSilentNoOpWhenGraduateCasUnbound() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val controller = CampusController(FakeCampusGateway(storedAccount = "2612310392T", casBound = false), scope) {}
+            controller.selectDorm()
+            withTimeout(2000) {
+                while (controller.state.value.busy) delay(10)
+            }
+            assertFalse(controller.state.value.selecting)
+            assertEquals("请先绑定统一身份认证", controller.state.value.error)
+        } finally {
+            scope.cancel()
+        }
     }
 }

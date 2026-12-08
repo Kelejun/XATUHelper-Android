@@ -381,20 +381,24 @@ class HelperViewModel(
         resetSessionWork()
         mutable.update { it.copy(webAccount = trimmed, webLoginNotice = null, busy = true, error = null) }
         val version = uiEpoch
-        return try {
-            val table = repository.loginGraduate(trimmed, password, trimmedCaptcha, session)
-            accept(table, CampusIdentity.GRADUATE)
-            true
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            if (uiEpoch == version) {
-                mutable.update { it.copy(error = message(e)) }
+        val deferred = viewModelScope.async {
+            try {
+                val table = repository.loginGraduate(trimmed, password, trimmedCaptcha, session)
+                accept(table, CampusIdentity.GRADUATE)
+                true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (uiEpoch == version) {
+                    mutable.update { it.copy(error = message(e)) }
+                }
+                false
+            } finally {
+                if (uiEpoch == version) mutable.update { it.copy(busy = false) }
             }
-            false
-        } finally {
-            if (uiEpoch == version) mutable.update { it.copy(busy = false) }
         }
+        request = deferred
+        return deferred.await()
     }
 
     suspend fun reloginGraduate(
@@ -416,31 +420,35 @@ class HelperViewModel(
         }
         mutable.update { it.copy(busy = true, error = null) }
         val version = uiEpoch
-        return try {
-            val table = repository.reloginGraduate(
-                account = account,
-                captcha = trimmedCaptcha,
-                session = session,
-                semesterId = current.selectedSemester
-            )
-            accept(table, CampusIdentity.GRADUATE)
-            true
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: GraduateCredentialsMissing) {
-            if (uiEpoch == version) {
-                dismissGraduateRelogin()
-                logout()
+        val deferred = viewModelScope.async {
+            try {
+                val table = repository.reloginGraduate(
+                    account = account,
+                    captcha = trimmedCaptcha,
+                    session = session,
+                    semesterId = current.selectedSemester
+                )
+                accept(table, CampusIdentity.GRADUATE)
+                true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: GraduateCredentialsMissing) {
+                if (uiEpoch == version) {
+                    dismissGraduateRelogin()
+                    logout()
+                }
+                false
+            } catch (e: Exception) {
+                if (uiEpoch == version) {
+                    mutable.update { it.copy(error = message(e)) }
+                }
+                false
+            } finally {
+                if (uiEpoch == version) mutable.update { it.copy(busy = false) }
             }
-            false
-        } catch (e: Exception) {
-            if (uiEpoch == version) {
-                mutable.update { it.copy(error = message(e)) }
-            }
-            false
-        } finally {
-            if (uiEpoch == version) mutable.update { it.copy(busy = false) }
         }
+        request = deferred
+        return deferred.await()
     }
 
     fun openGraduateRelogin() {
@@ -470,21 +478,24 @@ class HelperViewModel(
         if (account.isBlank()) return "请先登录研究生账号"
         if (password.isEmpty()) return "请输入统一身份认证密码"
         val version = uiEpoch
-        return try {
-            repository.bindGraduateCas(account, password)
-            if (uiEpoch == version) {
-                mutable.update { it.copy(graduateCasBound = true, showGraduateCasBind = false) }
+        val deferred = viewModelScope.async {
+            try {
+                repository.bindGraduateCas(account, password)
+                if (uiEpoch == version) {
+                    campus?.load()
+                    mutable.update { it.copy(graduateCasBound = true, showGraduateCasBind = false) }
+                    runCatching { syncSystems() }
+                }
+                null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: WebLoginRequired) {
+                "当前统一身份认证需要验证码或动态码验证，请稍后再试或先在网页完成验证。"
+            } catch (e: Exception) {
+                message(e)
             }
-            campus?.load()
-            runCatching { syncSystems() }
-            null
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: WebLoginRequired) {
-            "当前统一身份认证需要验证码或动态码验证，请稍后再试或先在网页完成验证。"
-        } catch (e: Exception) {
-            message(e)
         }
+        return deferred.await()
     }
 
     fun unbindGraduateCas() {
