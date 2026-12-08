@@ -3,6 +3,7 @@ package com.xatune.app
 import com.google.gson.Gson
 import com.xatune.app.data.Credentials
 import com.xatune.app.data.GraduateService
+import com.xatune.app.data.PayNetwork
 import com.xatune.app.data.SchoolNetwork
 import com.xatune.app.data.Secrets
 import com.xatune.app.data.SessionExpired
@@ -251,5 +252,14 @@ class GraduateServiceTest {
             authServer.shutdown()
             serviceServer.shutdown()
         }
+    }
+
+    @Test
+    fun payNetworkJzcasPathMatchesNumericAndAlphanumericStudentIds() {
+        val undergradHtml = """<script>location.href='api/pay/web/jzcas/casLogin/2206010101/1'</script>"""
+        val gradHtml = """<script>location.href='api/pay/web/jzcas/casLogin/2612310392T/1'</script>"""
+        assertEquals("jzcas/casLogin/2206010101/1", PayNetwork.jzcasPath(undergradHtml))
+        assertEquals("jzcas/casLogin/2612310392T/1", PayNetwork.jzcasPath(gradHtml))
+        assertNull(PayNetwork.jzcasPath("<html>no jzcas path</html>"))
     }
 }

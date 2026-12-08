@@ -14,6 +14,8 @@ class PayNetwork(private val cookies: CookieJar, private val base: String = "htt
     private val client = OkHttpClient.Builder().cookieJar(cookies).addNetworkInterceptor(CasHttps).followRedirects(false).followSslRedirects(false).connectTimeout(15, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).callTimeout(35, TimeUnit.SECONDS).build()
     private val tokenName = "datalook_reimbursement_token"
     companion object {
+        fun jzcasPath(html: String): String? =
+            Regex("""jzcas/casLogin/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+""").find(html)?.value
         fun tokenFromUrl(url: String): String? = Regex("""[?#&]token=([^&#]+)""").find(url)?.groupValues?.get(1)?.let { URLDecoder.decode(it, "UTF-8") }
         fun requestBody(projectId: String, factoryCode: String? = null, params: Map<String, String> = emptyMap()): Map<String, Any> {
             if (params.isEmpty()) return mapOf("projectId" to projectId)
@@ -52,7 +54,7 @@ class PayNetwork(private val cookies: CookieJar, private val base: String = "htt
                 }
                 if (!response.isSuccessful) throw java.io.IOException("缴费平台返回 HTTP ${response.code}")
                 if (EamsParser.isLogin(html) || url.host == auth.toHttpUrl().host) throw SessionExpired()
-                val jump = Regex("""jzcas/casLogin/[0-9]+/[0-9]+""").find(html)?.value
+                val jump = jzcasPath(html)
                 if (jump != null) { url = (base + "api/pay/web/" + jump).toHttpUrl(); return@repeat }
                 if (token() != null) return
                 throw SessionExpired()
