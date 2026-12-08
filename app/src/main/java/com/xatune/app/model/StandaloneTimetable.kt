@@ -31,7 +31,7 @@ enum class CampusIdentity(val title: String) {
     UNDERGRADUATE("本科生"),
 
     @SerializedName("graduate")
-    GRADUATE("硕士生");
+    GRADUATE("研究生");
 
     companion object {
         fun fromStored(raw: String?): CampusIdentity = when (raw?.trim()?.lowercase()) {
