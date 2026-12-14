@@ -18,8 +18,6 @@ class HelperApplication : Application() {
     val updates by lazy { AppUpdateRepository(UpdatePreferences(this)) }
     val peerStore by lazy { PeerTimetableStore(this) }
     val standaloneStore by lazy { StandaloneTimetableStore(this) }
-    val scheduleStore by lazy { ScheduleStore(this) }
-    val chaoxingStore by lazy { ChaoxingStore(this) }
     val xgYjService by lazy { XgYjService(this) }
     val libraryService by lazy { LibraryService(this, cookies, store, SecretVault(this)) }
     val campusNoticeService by lazy { CampusNoticeService(this) }

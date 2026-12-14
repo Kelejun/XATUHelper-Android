@@ -52,10 +52,7 @@ class HelperViewModel(
     private val onLogoutCleanup: () -> Unit = {},
     private val onCasUnbindCleanup: () -> Unit = {},
     private val freeClassroomService: FreeClassroomService? = null,
-    private val syncSystems: suspend () -> Unit = {},
-    private val scheduleStore: ScheduleStorage? = null,
-    private val chaoxingStore: ChaoxingStore? = null,
-    private val appContext: android.content.Context? = null
+    private val syncSystems: suspend () -> Unit = {}
 ) : ViewModel() {
     val updateState = updates?.state ?: MutableStateFlow(UpdateUi()).asStateFlow()
     private var updateJob: Job? = null
@@ -80,36 +77,6 @@ class HelperViewModel(
     }
     private val mutable = MutableStateFlow(UiState())
     val state = mutable.asStateFlow()
-    private fun synchronizeScheduleData() {
-        val ctx = appContext ?: return
-        viewModelScope.launch { runCatching { com.xatune.app.platform.SystemCoordinator.synchronize(ctx) } }
-    }
-    val scheduleController: ScheduleController? by lazy {
-        scheduleStore?.let { store ->
-            ScheduleController(
-                vm = this,
-                storage = store,
-                scope = viewModelScope,
-                prefs = appContext?.getSharedPreferences("schedule_prefs", android.content.Context.MODE_PRIVATE),
-                onOpenTimetable = { openDestination("timetable") },
-                onImportTimetable = { openDestination("importTimetable") },
-                onDataChanged = { synchronizeScheduleData() }
-            )
-        }
-    }
-    val chaoxingController: ChaoxingController? by lazy {
-        val ctx = appContext ?: return@lazy null
-        val store = chaoxingStore ?: return@lazy null
-        val sched = scheduleStore ?: return@lazy null
-        ChaoxingController(
-            context = ctx,
-            scope = viewModelScope,
-            accountProvider = { state.value.account },
-            scheduleStore = sched,
-            chaoxingStore = store,
-            onDataChanged = { synchronizeScheduleData() }
-        )
-    }
     val campus = campusRepository?.let { CampusController(it, viewModelScope, syncSystems) }
     val destination = MutableStateFlow<String?>(null)
     fun webSessionExpired() { mutable.update { it.copy(needsLogin = true) } }

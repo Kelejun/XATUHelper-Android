@@ -26,7 +26,6 @@ data class CalendarSyncState(
     val layout: CalendarSyncLayout = CalendarSyncLayout.COMBINED,
     val includeCourses: Boolean = true,
     val includeExams: Boolean = true,
-    val includeScheduleItems: Boolean = true,
     val syncing: Boolean = false,
     val lastSyncedAt: Long? = null,
     val lastError: String? = null
@@ -53,7 +52,6 @@ object CalendarSyncManager {
     private const val KEY_LAYOUT = "layout"
     private const val KEY_INCLUDE_COURSES = "include_courses"
     private const val KEY_INCLUDE_EXAMS = "include_exams"
-    private const val KEY_INCLUDE_SCHEDULE_ITEMS = "include_schedule_items"
     private const val KEY_LAST_SYNCED_AT = "last_synced_at"
     private const val KEY_LAST_ERROR = "last_error"
     private const val KEY_CALENDAR_ID_PREFIX = "calendar_id_"
@@ -73,7 +71,6 @@ object CalendarSyncManager {
             layout = CalendarSyncLayout.fromName(p.getString(KEY_LAYOUT, null)),
             includeCourses = p.getBoolean(KEY_INCLUDE_COURSES, true),
             includeExams = p.getBoolean(KEY_INCLUDE_EXAMS, true),
-            includeScheduleItems = p.getBoolean(KEY_INCLUDE_SCHEDULE_ITEMS, true),
             syncing = mutableState.value.syncing,
             lastSyncedAt = syncedAt,
             lastError = p.getString(KEY_LAST_ERROR, null)
@@ -93,23 +90,20 @@ object CalendarSyncManager {
         enabled: Boolean? = null,
         layout: CalendarSyncLayout? = null,
         includeCourses: Boolean? = null,
-        includeExams: Boolean? = null,
-        includeScheduleItems: Boolean? = null
+        includeExams: Boolean? = null
     ): CalendarSyncState {
         val current = refreshState(context)
         val next = current.copy(
             enabled = enabled ?: current.enabled,
             layout = layout ?: current.layout,
             includeCourses = includeCourses ?: current.includeCourses,
-            includeExams = includeExams ?: current.includeExams,
-            includeScheduleItems = includeScheduleItems ?: current.includeScheduleItems
+            includeExams = includeExams ?: current.includeExams
         )
         prefs(context).edit()
             .putBoolean(KEY_ENABLED, next.enabled)
             .putString(KEY_LAYOUT, next.layout.name)
             .putBoolean(KEY_INCLUDE_COURSES, next.includeCourses)
             .putBoolean(KEY_INCLUDE_EXAMS, next.includeExams)
-            .putBoolean(KEY_INCLUDE_SCHEDULE_ITEMS, next.includeScheduleItems)
             .apply()
         mutableState.value = next
         return next
@@ -118,8 +112,7 @@ object CalendarSyncManager {
     suspend fun hasManagedCalendars(context: Context): Boolean = withContext(Dispatchers.IO) {
         mutex.withLock {
             if (!hasCalendarPermissions(context)) return@withLock false
-            CalendarSyncSlot.entries.any { findExistingCalendarId(context, it) != null } ||
-                findExistingScheduleCalendarId(context) != null
+            CalendarSyncSlot.entries.any { findExistingCalendarId(context, it) != null }
         }
     }
 
@@ -170,33 +163,18 @@ object CalendarSyncManager {
                 return@withLock CalendarSyncOutcome.PermissionDenied
             }
             // Avoid wiping managed calendars during cold start before any timetable/exam data is loaded.
-            val app = context.applicationContext as HelperApplication
-            val scheduleAccount = when {
-                app.store.appMode() == AppMode.STANDALONE -> STANDALONE_ACCOUNT_ID
-                app.store.appMode() == AppMode.UNAUTHENTICATED -> ""
-                else -> app.store.account()
-            }
-            val scheduleItems = if (scheduleAccount.isNotBlank()) app.scheduleStore.items(scheduleAccount) else emptyList()
-            if (!manual && table == null && exams.isEmpty() && scheduleItems.isEmpty()) {
+            if (!manual && table == null && exams.isEmpty()) {
                 return@withLock CalendarSyncOutcome.Skipped
             }
-            val layout = if (coursesOnly) CalendarSyncLayout.COMBINED else current.layout
-            val includeOnlineExams = app.store.extra(
-                ScheduleDisplaySettings.INCLUDE_ONLINE_EXAM_IN_NEXT_EXAM_KEY,
-                Boolean::class.javaObjectType
-            ) ?: false
+
             mutableState.update { it.copy(syncing = true) }
             try {
-                val plan = ScheduleCalendarPlanner.makePlan(
+                val plan = CalendarSyncPlanner.makePlan(
                     table = table,
-                    exams = exams,
-                    items = scheduleItems,
-                    layout = layout,
+                    exams = if (coursesOnly) emptyList() else exams,
+                    layout = if (coursesOnly) CalendarSyncLayout.COMBINED else current.layout,
                     includeCourses = current.includeCourses,
-                    includeExams = current.includeExams,
-                    includeScheduleItems = current.includeScheduleItems,
-                    includeOnlineExams = includeOnlineExams,
-                    manageScheduleSlot = true,
+                    includeExams = if (coursesOnly) false else current.includeExams,
                     examAnchor = examAnchor,
                     periodSchedule = periodSchedule
                 )
@@ -206,14 +184,11 @@ object CalendarSyncManager {
                 var totalDeleted = 0
                 var totalPlanned = 0
 
-                for (slot in plan.basePlan.obsoleteSlots) {
+                for (slot in plan.obsoleteSlots) {
                     removeManagedCalendar(context, slot)
                 }
-                if (plan.obsoleteScheduleSlot) {
-                    removeScheduleManagedCalendar(context)
-                }
 
-                for (bucket in plan.basePlan.activeBuckets) {
+                for (bucket in plan.activeBuckets) {
                     val calendarId = resolveOrCreateCalendar(context, bucket.slot)
                     val existing = queryExistingEvents(context, calendarId)
                     val diff = CalendarSyncPlanner.diff(existing, bucket.events)
@@ -246,32 +221,6 @@ object CalendarSyncManager {
                     }
                 }
 
-                plan.scheduleBucket?.let { bucket ->
-                    val calendarId = resolveOrCreateScheduleCalendar(context)
-                    val existing = queryExistingEvents(context, calendarId)
-                    val diff = CalendarSyncPlanner.diff(existing, bucket.events)
-                    totalPlanned += bucket.events.size
-                    if (diff.hasChanges) {
-                        val resolver = context.contentResolver
-                        val eventsUri = asSyncAdapter(CalendarContract.Events.CONTENT_URI)
-                        for (deleteId in diff.deletes) {
-                            resolver.delete(asSyncAdapter(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, deleteId)), null, null)
-                            totalDeleted++
-                        }
-                        for (update in diff.updates) {
-                            resolver.update(asSyncAdapter(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, update.eventId)), buildEventValues(calendarId, update.event), null, null)
-                            clearEventReminders(context, update.eventId)
-                            totalUpdated++
-                        }
-                        for (create in diff.creates) {
-                            val inserted = resolver.insert(eventsUri, buildEventValues(calendarId, create))
-                            val insertedId = inserted?.let { runCatching { ContentUris.parseId(it) }.getOrNull() }
-                            if (insertedId != null && insertedId > 0L) clearEventReminders(context, insertedId)
-                            totalCreated++
-                        }
-                    }
-                }
-
                 val now = System.currentTimeMillis()
                 prefs(context).edit()
                     .putLong(KEY_LAST_SYNCED_AT, now)
@@ -301,7 +250,6 @@ object CalendarSyncManager {
                 for (slot in CalendarSyncSlot.entries) {
                     removeManagedCalendar(context, slot)
                 }
-                removeScheduleManagedCalendar(context)
                 prefs(context).edit().remove(KEY_LAST_ERROR).apply()
                 mutableState.update { it.copy(lastError = null) }
                 null
@@ -424,96 +372,6 @@ object CalendarSyncManager {
             )
         }
         saveCalendarId(context, slot, null)
-    }
-
-    private fun scheduleSlot() = ScheduleCalendarPlanner.scheduleSlot()
-    private fun scheduleCalKey() = KEY_CALENDAR_ID_PREFIX + "SCHEDULE_ITEMS"
-
-    private fun savedScheduleCalendarId(context: Context): Long? =
-        prefs(context).getLong(scheduleCalKey(), -1L).takeIf { it > 0L }
-
-    private fun saveScheduleCalendarId(context: Context, id: Long?) {
-        prefs(context).edit().apply {
-            if (id != null && id > 0L) putLong(scheduleCalKey(), id) else remove(scheduleCalKey())
-        }.apply()
-    }
-
-    private fun findExistingScheduleCalendarId(context: Context): Long? {
-        val slot = scheduleSlot()
-        val resolver = context.contentResolver
-        val saved = savedScheduleCalendarId(context)
-        if (saved != null) {
-            resolver.query(
-                CalendarContract.Calendars.CONTENT_URI,
-                arrayOf(CalendarContract.Calendars._ID),
-                "${CalendarContract.Calendars._ID} = ? AND ${CalendarContract.Calendars.ACCOUNT_TYPE} = ? AND ${CalendarContract.Calendars.ACCOUNT_NAME} = ?",
-                arrayOf(saved.toString(), CalendarContract.ACCOUNT_TYPE_LOCAL, ACCOUNT_NAME),
-                null
-            )?.use { cursor -> if (cursor.moveToFirst()) return cursor.getLong(0) }
-        }
-        resolver.query(
-            CalendarContract.Calendars.CONTENT_URI,
-            arrayOf(CalendarContract.Calendars._ID),
-            "${CalendarContract.Calendars.ACCOUNT_TYPE} = ? AND ${CalendarContract.Calendars.ACCOUNT_NAME} = ? AND (${CalendarContract.Calendars.NAME} = ? OR ${CalendarContract.Calendars.CALENDAR_DISPLAY_NAME} = ?)",
-            arrayOf(CalendarContract.ACCOUNT_TYPE_LOCAL, ACCOUNT_NAME, slot.internalName, slot.calendarTitle),
-            null
-        )?.use { cursor ->
-            if (cursor.moveToFirst()) {
-                val found = cursor.getLong(0)
-                saveScheduleCalendarId(context, found)
-                return found
-            }
-        }
-        return null
-    }
-
-    private fun resolveOrCreateScheduleCalendar(context: Context): Long {
-        val slot = scheduleSlot()
-        val existing = findExistingScheduleCalendarId(context)
-        if (existing != null) {
-            val updateValues = ContentValues().apply {
-                put(CalendarContract.Calendars.CALENDAR_DISPLAY_NAME, slot.calendarTitle)
-                put(CalendarContract.Calendars.CALENDAR_COLOR, slot.colorArgb)
-                put(CalendarContract.Calendars.VISIBLE, 1)
-                put(CalendarContract.Calendars.SYNC_EVENTS, 1)
-            }
-            runCatching { context.contentResolver.update(asSyncAdapter(ContentUris.withAppendedId(CalendarContract.Calendars.CONTENT_URI, existing)), updateValues, null, null) }
-            return existing
-        }
-        val values = ContentValues().apply {
-            put(CalendarContract.Calendars.ACCOUNT_NAME, ACCOUNT_NAME)
-            put(CalendarContract.Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL)
-            put(CalendarContract.Calendars.NAME, slot.internalName)
-            put(CalendarContract.Calendars.CALENDAR_DISPLAY_NAME, slot.calendarTitle)
-            put(CalendarContract.Calendars.CALENDAR_COLOR, slot.colorArgb)
-            put(CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL, CalendarContract.Calendars.CAL_ACCESS_OWNER)
-            put(CalendarContract.Calendars.OWNER_ACCOUNT, ACCOUNT_NAME)
-            put(CalendarContract.Calendars.VISIBLE, 1)
-            put(CalendarContract.Calendars.SYNC_EVENTS, 1)
-            put(CalendarContract.Calendars.CALENDAR_TIME_ZONE, SchoolZone.id)
-        }
-        val inserted = context.contentResolver.insert(asSyncAdapter(CalendarContract.Calendars.CONTENT_URI), values)
-            ?: throw IllegalStateException("无法创建系统日历「${slot.calendarTitle}」，请检查系统日历服务是否可用。")
-        val newId = ContentUris.parseId(inserted)
-        if (newId <= 0L) throw IllegalStateException("创建系统日历「${slot.calendarTitle}」返回无效 ID。")
-        saveScheduleCalendarId(context, newId)
-        return newId
-    }
-
-    private fun removeScheduleManagedCalendar(context: Context) {
-        val calendarId = findExistingScheduleCalendarId(context)
-        if (calendarId == null) {
-            saveScheduleCalendarId(context, null)
-            return
-        }
-        val resolver = context.contentResolver
-        val deleted = runCatching {
-            resolver.delete(asSyncAdapter(ContentUris.withAppendedId(CalendarContract.Calendars.CONTENT_URI, calendarId)), null, null)
-        }.getOrDefault(0)
-        if (deleted <= 0) {
-            resolver.delete(asSyncAdapter(CalendarContract.Events.CONTENT_URI), "${CalendarContract.Events.CALENDAR_ID} = ?", arrayOf(calendarId.toString()))
-        }
-        saveScheduleCalendarId(context, null)
     }
 
     private fun queryExistingEvents(context: Context, calendarId: Long): List<ExistingCalendarEvent> {
