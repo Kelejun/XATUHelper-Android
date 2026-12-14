@@ -156,4 +156,14 @@ class StandaloneModeTest {
         val decoded = TimetableShareCodec.decode(encoded.text)
         assertEquals(15, decoded.courses.single().period)
     }
+
+    @Test
+    fun standaloneWorkspaceDecouplesCurrentSemesterFromSelectedHistoricalSemester() {
+        val autumnMonday = LocalDate.of(2026, 9, 7)
+        val springMonday = LocalDate.of(2026, 3, 2)
+        val initial = StandaloneWorkspace.initial(autumnMonday)
+        val (multi, pastTerm) = initial.withAddedSemester("2025-2026学年 第2学期", springMonday, select = true)
+        assertEquals(pastTerm.id, multi.selectedSemester.id)
+        assertEquals(initial.selectedSemesterId, multi.currentSemester(LocalDate.of(2026, 10, 15)).id)
+    }
 }

@@ -62,13 +62,13 @@ object SystemCoordinator {
             else -> store.account()
         }
         val semester = when {
-            isStandalone && workspace != null -> workspace.selectedSemester.id
+            isStandalone && workspace != null -> workspace.currentSemester().id
             account.isNotBlank() -> store.currentSemester(account)
             else -> ""
         }
         val table = when {
             isStandalone && workspace != null -> {
-                val base = workspace.selectedSemester.toBaseTimetable(periodSchedule.periodCount)
+                val base = workspace.currentSemester().toBaseTimetable(periodSchedule.periodCount)
                 editTimetable(base, store.edits(STANDALONE_ACCOUNT_ID, base.semester.id)).table
             }
             account.isNotBlank() -> store.table(account, semester, TableKind.STUDENT)

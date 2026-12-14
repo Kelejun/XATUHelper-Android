@@ -96,7 +96,12 @@ object EamsParser {
             val name = field("name", "termName", "term", "title").orEmpty()
             if (year.isEmpty() && name.isEmpty()) return@mapNotNull null
             val term = if (name.contains("学期")) name else "${name.ifEmpty { "1" }}学期"
-            Semester(id, if (year.isEmpty()) term else "${year}学年$term", field("startDate", "start_date", "beginDate", "start"))
+            Semester(
+                id = id,
+                name = if (year.isEmpty()) term else "${year}学年$term",
+                startDate = field("startDate", "start_date", "beginDate", "start"),
+                endDate = field("endDate", "end_date", "finishDate", "end")
+            )
         }.toList()
         val fallback = Jsoup.parse(text).select("[val], option[value]").mapNotNull {
             val id = it.attr("val").ifEmpty { it.attr("value") }

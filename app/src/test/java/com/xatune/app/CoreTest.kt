@@ -61,10 +61,39 @@ class CoreTest {
         assertEquals(1, weekOf(start, start.minusDays(1)))
     }
     @Test fun semesterObjectsAndHtmlFallbackParse() {
-        val list = EamsParser.semesters("""{semesters:{y:[{id:101,schoolYear:'2026-2027',name:'1',startDate:'2026-09-07'},{id:99,schoolYear:'2025-2026',name:'2',},]}}""")
-        assertEquals("101", list.first().id); assertEquals("2026-09-07", list.first().startDate)
+        val list = EamsParser.semesters("""{semesters:{y:[{id:101,schoolYear:'2026-2027',name:'1',startDate:'2026-09-07',endDate:'2027-01-17'},{id:99,schoolYear:'2025-2026',name:'2',},]}}""")
+        assertEquals("101", list.first().id); assertEquals("2026-09-07", list.first().startDate); assertEquals("2027-01-17", list.first().endDate)
         assertEquals("2026-2027学年1学期", list.first().name)
         assertEquals("12", EamsParser.semesters("<a val='12'>学期<span>1</span></a>").single().id)
+    }
+    @Test fun semesterMatcherHandlesPollutedServerIdsVacationsAndCalendarInference() {
+        val semesters = listOf(
+            Semester("101", "2025-2026学年2学期", "2026-03-02", "2026-07-12"),
+            Semester("102", "2026-2027学年1学期", "2026-09-07", "2027-01-17"),
+            Semester("103", "2026-2027学年2学期", "2027-03-01", "2027-07-11")
+        )
+        val inTerm = LocalDate.of(2026, 12, 14)
+        assertEquals("102", SemesterMatcher.resolveCurrentSemesterId(semesters, "101", emptyList(), inTerm))
+        assertEquals("102", SemesterMatcher.resolveCurrentSemesterId(semesters, "103", emptyList(), inTerm))
+
+        val earlyBreak = LocalDate.of(2027, 1, 25)
+        assertEquals("102", SemesterMatcher.resolveCurrentSemesterId(semesters, "102", emptyList(), earlyBreak))
+        assertEquals("103", SemesterMatcher.resolveCurrentSemesterId(semesters, "103", emptyList(), earlyBreak))
+        val withAncient = listOf(Semester("90", "2024-2025学年1学期", "2024-09-02", "2025-01-12")) + semesters
+        assertEquals("102", SemesterMatcher.resolveCurrentSemesterId(withAncient, "90", emptyList(), earlyBreak))
+
+        val preTerm = LocalDate.of(2027, 2, 15)
+        assertEquals("103", SemesterMatcher.resolveCurrentSemesterId(semesters, "102", emptyList(), preTerm))
+
+        val undated = listOf(
+            Semester("g1", "2026-2027秋学期"),
+            Semester("g2", "2026-2027春学期")
+        )
+        val spans = listOf(
+            SemesterSpan("第一学期", "2026-09-07", "2027-01-17"),
+            SemesterSpan("第二学期", "2027-02-22", "2027-07-09")
+        )
+        assertEquals("g2", SemesterMatcher.resolveCurrentSemesterId(undated, "g1", spans, LocalDate.of(2027, 4, 10)))
     }
     @Test fun shellAndLoginDetection() {
         val shell = EamsParser.shell("""<div id='semesterBar7Semester'></div><script>semesterCalendar({value:"101"}); add("ids","111");add('ids','222');</script>""")

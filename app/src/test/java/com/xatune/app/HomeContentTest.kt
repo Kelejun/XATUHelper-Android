@@ -38,4 +38,16 @@ class HomeContentTest {
         assertTrue(historical.courses.isEmpty())
         assertEquals(0,historical.remaining)
     }
+    @Test fun viewingOtherSemesterOrClassTableNeverReplacesHomeCurrentStudentTable() {
+        val currentStudent = table
+        val classTable = table.copy(kind = TableKind.CLASS)
+        val pastStudent = table.copy(semester = Semester("past", "历史学期"))
+        val stateViewingPast = UiState(currentSemester = "current", selectedSemester = "past", kind = TableKind.STUDENT, currentTable = currentStudent, table = pastStudent)
+        val resolvedPast = stateViewingPast.currentTable?.takeIf { it.kind == TableKind.STUDENT && it.semester.id == stateViewingPast.currentSemester }
+        assertEquals("current", resolvedPast?.semester?.id)
+        val stateViewingClass = UiState(currentSemester = "current", selectedSemester = "current", kind = TableKind.CLASS, currentTable = null, table = classTable)
+        val resolvedClass = stateViewingClass.currentTable?.takeIf { it.kind == TableKind.STUDENT && it.semester.id == stateViewingClass.currentSemester }
+            ?: stateViewingClass.table?.takeIf { it.kind == TableKind.STUDENT && it.semester.id == stateViewingClass.currentSemester }
+        assertNull(resolvedClass)
+    }
 }

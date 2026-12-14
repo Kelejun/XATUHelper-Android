@@ -165,6 +165,27 @@ class SchoolCookies(private val manager: CookieManager, private val vault: Secre
         }
         manager.flush()
     }
+    @Synchronized fun clearSemesterCookie() {
+        val records = capturedCookies()
+        val iterator = records.entries.iterator()
+        while (iterator.hasNext()) {
+            val record = iterator.next().value
+            val httpUrl = record.url.toHttpUrlOrNull() ?: continue
+            val cookie = Cookie.parse(httpUrl, record.value) ?: continue
+            if (httpUrl.host == "jwgl2018.xatu.edu.cn" && cookie.name == "semester.id") {
+                iterator.remove()
+            }
+        }
+        val targets = listOf(SchoolUrls.eams, "http://jwgl2018.xatu.edu.cn/")
+        for (urlStr in targets) {
+            onMainAndWait { done ->
+                manager.setCookie(urlStr, "semester.id=; Path=/eams; Max-Age=0")
+                manager.setCookie(urlStr, "semester.id=; Path=/; Max-Age=0")
+                done.countDown()
+            }
+        }
+        manager.flush()
+    }
     @Synchronized fun clear() {
         captured = linkedMapOf()
         onMainAndWait { done -> manager.removeAllCookies { done.countDown() } }
@@ -398,6 +419,7 @@ class SchoolNetwork(cookies: CookieJar, private val base: String = SchoolUrls.ea
         return resolveMultiProjectIfNeeded(html, finalUrl, modulePath, query)
     }
     fun shell(): com.xatune.app.model.Shell {
+        (cookies as? SchoolCookies)?.clearSemesterCookie()
         val (html, resolvedProject) = pageWithProject("courseTableForStd.action")
         val fetchedProject = try {
             request(base + "dataQuery.action", mapOf("dataType" to "projectId")).first.trim().trim('"', '\'')

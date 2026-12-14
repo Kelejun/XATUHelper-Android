@@ -163,7 +163,7 @@ class FreeClassroomService(
         if (trimmed.isEmpty()) return
         val eamsUrl = baseUrl.toHttpUrl()
         val existing = cookies.loadForRequest(eamsUrl)
-        if (existing.any { it.name == "semester.id" && it.value.isNotBlank() }) return
+        if (existing.any { it.name == "semester.id" && it.value == trimmed }) return
         val cookie = Cookie.Builder()
             .name("semester.id")
             .value(trimmed)

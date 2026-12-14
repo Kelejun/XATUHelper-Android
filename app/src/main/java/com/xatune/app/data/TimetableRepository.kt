@@ -236,11 +236,42 @@ class TimetableRepository(
         cookies.persist()
         owned
     }
-    private suspend fun fetch(account: String, semesterId: String, kind: TableKind, firstMonday: LocalDate? = null, version: Long): Timetable {
+    private suspend fun cachedCalendarSpans(): List<SemesterSpan> = buildList {
+        store.extra("schoolCalendar", SchoolCalendar::class.java)?.semesters?.let(::addAll)
+        store.extra("schoolCalendar.history", Array<SchoolCalendar>::class.java)?.forEach { addAll(it.semesters) }
+    }
+
+    suspend fun refreshCurrentStudent(account: String, updateSelection: Boolean = false): Timetable = guarded { version ->
+        if (store.account() != account || account.isBlank()) throw SessionExpired()
+        if (store.campusIdentity() == CampusIdentity.GRADUATE) {
+            return@guarded fetchGraduate(account, "", version = version, updateSelection = updateSelection).also {
+                checkSession(version)
+                cookies.persist()
+            }
+        }
+        authenticated(version) {
+            fetch(account, "", TableKind.STUDENT, version = version, updateSelection = updateSelection)
+        }.also { checkSession(version); cookies.persist() }
+    }
+
+    private suspend fun fetch(
+        account: String,
+        semesterId: String,
+        kind: TableKind,
+        firstMonday: LocalDate? = null,
+        version: Long,
+        updateSelection: Boolean = true
+    ): Timetable {
         val info = network.shell().also { shell = it }
         checkSession(version)
         val semesters = network.semesters(info).ifEmpty { listOf(Semester(info.semesterId, "当前学期")) }
-        val target = semesterId.ifEmpty { info.semesterId }
+        val resolvedCurrentId = SemesterMatcher.resolveCurrentSemesterId(
+            semesters = semesters,
+            serverSemesterId = info.semesterId,
+            calendarSpans = cachedCalendarSpans(),
+            today = schoolToday()
+        )
+        val target = semesterId.ifEmpty { resolvedCurrentId }
         val semester = semesters.firstOrNull { it.id == target } ?: Semester(target, "学期 $target")
         checkSession(version)
         val parsed = network.table(info, target, kind)
@@ -248,7 +279,7 @@ class TimetableRepository(
         val cached = store.table(account, target, kind)
         val start = firstMonday?.let(::mondayOf) ?: store.monday(account, target)?.let(LocalDate::parse) ?: runCatching { LocalDate.parse(semester.startDate?.take(10)) }.getOrNull()?.let(::mondayOf)
             ?: cached?.monday?.let(LocalDate::parse)
-            ?: if (target == info.semesterId) runCatching { network.officialWeek() }.getOrNull()?.let { mondayOf(schoolToday()).minusWeeks((it - 1).toLong()) } else null
+            ?: if (target == resolvedCurrentId) runCatching { network.officialWeek() }.getOrNull()?.let { mondayOf(schoolToday()).minusWeeks((it - 1).toLong()) } else null
             ?: throw ParseFailure("未取得学期开学日期。请先校准第一周周一，再刷新课表。")
         checkSession(version)
         if (firstMonday != null) store.monday(account, target, mondayOf(firstMonday).toString())
@@ -256,22 +287,41 @@ class TimetableRepository(
         checkSession(version)
         store.save(table)
         checkSession(version)
-        store.extra("current:$account", info.semesterId)
+        store.extra("current:$account", resolvedCurrentId)
         store.semesters(semesters)
-        store.select(account, target, kind)
+        if (updateSelection) {
+            store.select(account, target, kind)
+        }
         return table
     }
-    private suspend fun fetchGraduate(account: String, semesterId: String, firstMonday: LocalDate? = null, version: Long): Timetable {
-        val fetched = graduate.fetchTimetable(account, semesterId.ifEmpty { null })
+    private suspend fun fetchGraduate(
+        account: String,
+        semesterId: String,
+        firstMonday: LocalDate? = null,
+        version: Long,
+        updateSelection: Boolean = true
+    ): Timetable {
+        var fetched = graduate.fetchTimetable(account, semesterId.ifEmpty { null })
         checkSession(version)
         val semesters = fetched.semesters
-        val target = semesterId.ifEmpty { fetched.currentSemesterId }.ifEmpty { semesters.firstOrNull()?.id.orEmpty() }
-        val semester = semesters.firstOrNull { it.id == target } ?: Semester(target.ifEmpty { "current" }, "当前学期")
-        val cached = store.table(account, semester.id, TableKind.STUDENT)
         val calendars = buildList {
             store.extra("schoolCalendar", SchoolCalendar::class.java)?.let(::add)
             store.extra("schoolCalendar.history", Array<SchoolCalendar>::class.java)?.let { addAll(it) }
         }
+        val calendarSpans = calendars.flatMap { it.semesters }
+        val resolvedCurrentId = SemesterMatcher.resolveCurrentSemesterId(
+            semesters = semesters,
+            serverSemesterId = fetched.currentSemesterId,
+            calendarSpans = calendarSpans,
+            today = schoolToday()
+        )
+        if (semesterId.isEmpty() && resolvedCurrentId.isNotEmpty() && resolvedCurrentId != fetched.currentSemesterId) {
+            fetched = graduate.fetchTimetable(account, resolvedCurrentId)
+            checkSession(version)
+        }
+        val target = semesterId.ifEmpty { resolvedCurrentId }.ifEmpty { fetched.currentSemesterId }.ifEmpty { semesters.firstOrNull()?.id.orEmpty() }
+        val semester = semesters.firstOrNull { it.id == target } ?: Semester(target.ifEmpty { "current" }, "当前学期")
+        val cached = store.table(account, semester.id, TableKind.STUDENT)
         val start = firstMonday?.let(::mondayOf)
             ?: store.monday(account, semester.id)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
             ?: cached?.monday?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
@@ -282,9 +332,11 @@ class TimetableRepository(
         checkSession(version)
         store.save(table)
         checkSession(version)
-        store.extra("current:$account", fetched.currentSemesterId.ifEmpty { semester.id })
+        store.extra("current:$account", resolvedCurrentId.ifEmpty { semester.id })
         store.semesters(semesters)
-        store.select(account, semester.id, TableKind.STUDENT)
+        if (updateSelection) {
+            store.select(account, semester.id, TableKind.STUDENT)
+        }
         return table
     }
     suspend fun setMonday(account: String, semester: String, date: LocalDate) { store.monday(account, semester, mondayOf(date).toString()) }

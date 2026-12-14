@@ -807,7 +807,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                             } else {
                                 androidx.compose.material3.pulltorefresh.PullToRefreshBox(
                                     isRefreshing = state.busy,
-                                    onRefresh = model::refresh,
+                                    onRefresh = model::refreshHome,
                                     modifier = Modifier.weight(1f).fillMaxWidth()
                                 ) {
                                     HomeScreen(state, { tab = 1 }, { courseDetail = CourseDetailTarget(it) }, { openCampusRoute(it) }, campusState)
@@ -1474,9 +1474,13 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
 ) {
     var now by remember { mutableStateOf(ZonedDateTime.now(SchoolZone)) }
     LaunchedEffect(Unit) { while (true) { now = ZonedDateTime.now(SchoolZone); delay(30_000) } }
-    val table = state.currentTable ?: state.table?.takeIf { it.kind == TableKind.STUDENT && it.semester.id == state.currentSemester }
-    val week = table?.let { weekOf(LocalDate.parse(it.monday), now.toLocalDate()) } ?: state.week
-    val current = table != null && table.semester.id == state.currentSemester
+    val table = state.currentTable?.takeIf {
+        it.kind == TableKind.STUDENT && (state.currentSemester.isBlank() || it.semester.id == state.currentSemester)
+    } ?: state.table?.takeIf {
+        it.kind == TableKind.STUDENT && (state.currentSemester.isBlank() || it.semester.id == state.currentSemester)
+    }
+    val week = table?.let { weekOf(LocalDate.parse(it.monday), now.toLocalDate()) } ?: 0
+    val current = table != null && (state.currentSemester.isBlank() || table.semester.id == state.currentSemester)
     val schedule = homeSchedule(table, current, now.toLocalDate(), now.toLocalTime(), state.hideRemoteCourses, state.periodSchedule)
     val anchor = examAnchor(state)
     val nextExam = if (state.isStandalone || state.isGraduate) null else state.academic[academicKey(AcademicKind.EXAMS, state.currentSemester)]?.data?.exams

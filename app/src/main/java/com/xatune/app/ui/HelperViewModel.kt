@@ -120,19 +120,27 @@ class HelperViewModel(
                 val term = s.currentSemester.ifBlank { repository.store.currentSemester(account) }
                 if (s.isGraduate) {
                     val timetableAt = repository.store.baseTable(account, term, TableKind.STUDENT)?.fetchedAt
-                    if (informationStale(InformationKind.TIMETABLE, timetableAt)) {
+                    if (informationStale(InformationKind.TIMETABLE, timetableAt) || state.value.currentTable == null) {
                         InformationRefreshGate.waitForSlot()
                         if (state.value.account != account || state.value.demo) return@launch
-                        if (informationStale(InformationKind.TIMETABLE, repository.store.baseTable(account, term, TableKind.STUDENT)?.fetchedAt) && !state.value.busy) {
+                        val latestAt = repository.store.baseTable(account, term, TableKind.STUDENT)?.fetchedAt
+                        if ((informationStale(InformationKind.TIMETABLE, latestAt) || state.value.currentTable == null) && !state.value.busy) {
                             try {
                                 val before = state.value
-                                val table = repository.refresh(account, term, TableKind.STUDENT)
+                                val wasViewingCurrent = before.selectedSemester == before.currentSemester && before.kind == TableKind.STUDENT
+                                val table = repository.refreshCurrentStudent(account, updateSelection = wasViewingCurrent)
                                 if (state.value.account != account) return@launch
-                                if (before.selectedSemester == term) accept(table, CampusIdentity.GRADUATE)
+                                if (wasViewingCurrent) accept(table, CampusIdentity.GRADUATE)
                                 else {
-                                    warmCurrentTable()
-                                    repository.store.select(account, before.selectedSemester, TableKind.STUDENT)
-                                    mutable.update { it.copy(semesters = repository.store.semesters()) }
+                                    val currentSemId = table.semester.id
+                                    val editedCurrent = editTimetable(table, repository.store.edits(account, currentSemId)).table
+                                    mutable.update {
+                                        it.copy(
+                                            currentSemester = currentSemId,
+                                            currentTable = editedCurrent,
+                                            semesters = repository.store.semesters()
+                                        )
+                                    }
                                     syncSystems()
                                 }
                             } catch (e: CancellationException) {
@@ -161,21 +169,33 @@ class HelperViewModel(
                     else -> repository.store.academic(account, AcademicKind.valueOf(kind.name), if (kind == InformationKind.PLAN) "all" else if (kind == InformationKind.GRADES) gradeScope else term)?.takeUnless { kind == InformationKind.PLAN && it.plan?.sections.isNullOrEmpty() }?.fetchedAt
                 }
                 val kinds = if (s.reducedInformationUpdates) {
-                    InformationKind.entries.filter { informationStale(it, at(it)) }.maxByOrNull { kind -> at(kind)?.let { (System.currentTimeMillis() - it).toDouble() / (kind.hours * 3_600_000) } ?: Double.MAX_VALUE }?.let(::listOf).orEmpty()
+                    InformationKind.entries.filter { informationStale(it, at(it)) || (it == InformationKind.TIMETABLE && state.value.currentTable == null) }.maxByOrNull { kind -> at(kind)?.let { (System.currentTimeMillis() - it).toDouble() / (kind.hours * 3_600_000) } ?: Double.MAX_VALUE }?.let(::listOf).orEmpty()
                 } else listOf(InformationKind.TIMETABLE, InformationKind.GRADES, InformationKind.EXAMS, InformationKind.PLAN)
                 for (kind in kinds) {
                     ensureActive()
                     if (state.value.account != account || state.value.demo) return@launch
-                    if (!informationStale(kind, at(kind))) continue
+                    if (!informationStale(kind, at(kind)) && !(kind == InformationKind.TIMETABLE && state.value.currentTable == null)) continue
                     if (kind == InformationKind.TIMETABLE) {
                         InformationRefreshGate.waitForSlot()
-                        if (!informationStale(kind, at(kind)) || state.value.busy) continue
+                        if ((!informationStale(kind, at(kind)) && state.value.currentTable != null) || state.value.busy) continue
                         try {
                             val before = state.value
-                            val table = repository.refresh(account, term, TableKind.STUDENT)
+                            val wasViewingCurrentStudent = before.selectedSemester == before.currentSemester && before.kind == TableKind.STUDENT
+                            val table = repository.refreshCurrentStudent(account, updateSelection = wasViewingCurrentStudent)
                             if (state.value.account != account) return@launch
-                            if (before.selectedSemester == term && before.kind == TableKind.STUDENT) accept(table)
-                            else { warmCurrentTable(); repository.store.select(account, before.selectedSemester, before.kind); mutable.update { it.copy(semesters = repository.store.semesters()) }; syncSystems() }
+                            if (wasViewingCurrentStudent) accept(table)
+                            else {
+                                val currentSemId = table.semester.id
+                                val editedCurrent = editTimetable(table, repository.store.edits(account, currentSemId)).table
+                                mutable.update {
+                                    it.copy(
+                                        currentSemester = currentSemId,
+                                        currentTable = editedCurrent,
+                                        semesters = repository.store.semesters()
+                                    )
+                                }
+                                syncSystems()
+                            }
                         } catch (e: CancellationException) { throw e } catch (_: Exception) { }
                     } else {
                         val academicKind = AcademicKind.valueOf(kind.name)
@@ -277,19 +297,39 @@ class HelperViewModel(
                     repository.store.setAppMode(AppMode.CAMPUS)
                 }
                 val peers = if (demo || account.isBlank() || semester.isBlank()) emptyList() else withContext(Dispatchers.IO) { peerStore.peers(account, semester) }
+                val savedSemesters = repository.store.semesters()
+                val savedCurrent = repository.store.currentSemester(account)
+                val calendarSpans = buildList {
+                    repository.store.extra("schoolCalendar", SchoolCalendar::class.java)?.semesters?.let(::addAll)
+                    repository.store.extra("schoolCalendar.history", Array<SchoolCalendar>::class.java)?.forEach { addAll(it.semesters) }
+                }
+                val resolvedCurrent = if (savedSemesters.isEmpty()) {
+                    savedCurrent
+                } else {
+                    SemesterMatcher.resolveCurrentSemesterId(savedSemesters, savedCurrent, calendarSpans, schoolToday())
+                }
+                if (account.isNotBlank() && resolvedCurrent.isNotBlank() && resolvedCurrent != savedCurrent) {
+                    repository.store.extra("current:$account", resolvedCurrent)
+                }
+                val initialCurrentTable = if (account.isNotBlank() && resolvedCurrent.isNotBlank()) {
+                    repository.store.table(account, resolvedCurrent, TableKind.STUDENT)
+                } else {
+                    null
+                }
                 mutable.value = UiState(
                     starting = false,
                     account = account,
+                    currentTable = initialCurrentTable,
                     table = table,
                     baseTable = base,
                     edits = edits,
                     pendingEdits = edited?.pending.orEmpty(),
-                    semesters = repository.store.semesters(),
+                    semesters = savedSemesters,
                     selectedSemester = semester,
                     kind = kind,
                     week = table?.let { weekOf(LocalDate.parse(it.monday), schoolToday()) } ?: 1,
                     demo = demo,
-                    currentSemester = repository.store.currentSemester(account),
+                    currentSemester = resolvedCurrent,
                     reducedInformationUpdates = reducedUpdates,
                     showWeekend = showWeekend,
                     hideRemoteCourses = hideRemoteCourses,
@@ -576,11 +616,18 @@ class HelperViewModel(
     ) {
         val normalized = workspace.normalized()
         Periods.current = normalized.periodSchedule
-        val current = normalized.selectedSemester
-        val base = current.toBaseTimetable(normalized.periodSchedule.periodCount)
+        val selected = normalized.selectedSemester
+        val currentSem = normalized.currentSemester()
+        val base = selected.toBaseTimetable(normalized.periodSchedule.periodCount)
         val edits = repository.store.edits(STANDALONE_ACCOUNT_ID, base.semester.id)
         val edited = editTimetable(base, edits)
         val table = edited.table
+        val currentEdited = if (currentSem.id == selected.id) {
+            edited
+        } else {
+            val currentBase = currentSem.toBaseTimetable(normalized.periodSchedule.periodCount)
+            editTimetable(currentBase, repository.store.edits(STANDALONE_ACCOUNT_ID, currentBase.semester.id))
+        }
         val peers = withContext(Dispatchers.IO) { peerStore.peers(STANDALONE_ACCOUNT_ID, base.semester.id) }
         val resolvedWeek = preserveWeek?.coerceIn(1, 30)
             ?: weekOf(LocalDate.parse(table.monday), schoolToday())
@@ -604,14 +651,14 @@ class HelperViewModel(
                 error = null,
                 notice = null,
                 academic = emptyMap(),
-                currentTable = table,
+                currentTable = currentEdited.table,
                 table = table,
                 baseTable = base,
                 edits = edits,
                 pendingEdits = edited.pending,
                 semesters = normalized.semesters.map { it.asSemester() },
                 selectedSemester = base.semester.id,
-                currentSemester = base.semester.id,
+                currentSemester = currentSem.id,
                 kind = TableKind.STUDENT,
                 week = resolvedWeek,
                 peerTimetables = peers,
@@ -793,8 +840,13 @@ class HelperViewModel(
                 nextPeers,
                 if (sameScope) it.selectedParticipantIds else listOf(TimetableMemberID.SELF_ID)
             )
+            val resolvedCurrentTable = if (table.semester.id == currentSemester && table.kind == TableKind.STUDENT) {
+                table
+            } else {
+                it.currentTable?.takeIf { ct -> ct.account == table.account && ct.semester.id == currentSemester && ct.kind == TableKind.STUDENT }
+            }
             it.copy(
-                currentTable = if (it.account == table.account && it.currentSemester == currentSemester) it.currentTable else null,
+                currentTable = resolvedCurrentTable,
                 allGrades = if (it.account == table.account) it.allGrades else false,
                 academic = if (it.account == table.account) it.academic else emptyMap(),
                 account = table.account,
@@ -1091,6 +1143,29 @@ class HelperViewModel(
         if (state.value.demo || state.value.isStandalone) return
         action { val s = state.value; accept(repository.refresh(s.account, s.selectedSemester, s.kind)) }
     }
+    fun refreshHome() {
+        if (state.value.demo || state.value.isStandalone) return
+        action {
+            val s = state.value
+            val wasViewingCurrentStudent = s.selectedSemester == s.currentSemester && s.kind == TableKind.STUDENT
+            val table = repository.refreshCurrentStudent(s.account, updateSelection = wasViewingCurrentStudent)
+            if (wasViewingCurrentStudent) {
+                accept(table)
+            } else {
+                val currentSemId = table.semester.id
+                val editedCurrent = editTimetable(table, repository.store.edits(s.account, currentSemId)).table
+                mutable.update {
+                    it.copy(
+                        currentSemester = currentSemId,
+                        currentTable = editedCurrent,
+                        semesters = repository.store.semesters()
+                    )
+                }
+                campus?.load()
+                runCatching { syncSystems() }
+            }
+        }
+    }
     fun showWeekend(value: Boolean) {
         mutable.update { it.copy(showWeekend = value) }
         viewModelScope.launch { repository.store.extra("showWeekend", value) }
@@ -1136,6 +1211,11 @@ class HelperViewModel(
             return@action
         }
         repository.setMonday(s.account, s.selectedSemester, start)
+        if (s.selectedSemester == s.currentSemester && s.kind != TableKind.STUDENT) {
+            repository.store.baseTable(s.account, s.currentSemester, TableKind.STUDENT)?.let { studentBase ->
+                repository.calibrate(studentBase, start)
+            }
+        }
         s.table?.let { accept(repository.calibrate(it, start)) } ?: accept(repository.refresh(s.account, s.selectedSemester, s.kind))
     } }
     fun saveEdits(scope: Timetable, edits: List<TimetableEdit>) { action {
@@ -1180,6 +1260,7 @@ class HelperViewModel(
         val s = state.value
         if (s.isStandalone) return
         val current = repository.store.table(s.account, s.currentSemester, TableKind.STUDENT)
+            ?.takeIf { it.kind == TableKind.STUDENT && it.semester.id == s.currentSemester }
         currentCoroutineContext().ensureActive()
         mutable.update { if (it.account == s.account && it.currentSemester == s.currentSemester) it.copy(currentTable = current) else it }
     }

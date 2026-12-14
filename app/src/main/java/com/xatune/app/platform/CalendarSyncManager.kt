@@ -121,7 +121,7 @@ object CalendarSyncManager {
         val mode = app.store.appMode()
         if (mode == AppMode.STANDALONE) {
             val workspace = (app.standaloneStore.load() ?: StandaloneWorkspace.initial()).normalized()
-            val base = workspace.selectedSemester.toBaseTimetable(workspace.periodSchedule.periodCount)
+            val base = workspace.currentSemester().toBaseTimetable(workspace.periodSchedule.periodCount)
             val table = editTimetable(base, app.store.edits(STANDALONE_ACCOUNT_ID, base.semester.id)).table
             val anchor = runCatching { LocalDate.parse(table.monday) }.getOrNull() ?: schoolToday()
             return syncIfEnabled(

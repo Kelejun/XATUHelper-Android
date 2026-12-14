@@ -12,7 +12,154 @@ fun mondayOf(date: LocalDate): LocalDate = date.with(TemporalAdjusters.previousO
 fun mondayForWeek(week: Int, today: LocalDate = schoolToday()): LocalDate = mondayOf(today).minusWeeks((week.coerceIn(1, 30) - 1).toLong())
 fun weekOf(start: LocalDate, date: LocalDate): Int = (Math.floorDiv(ChronoUnit.DAYS.between(start, date), 7).toInt() + 1).coerceIn(1, 30)
 
-data class Semester(val id: String, val name: String, val startDate: String? = null)
+data class Semester(val id: String, val name: String, val startDate: String? = null, val endDate: String? = null)
+
+object SemesterMatcher {
+    private val academicYearRegex = Regex("""(\d{4}\s*[-–]\s*\d{4})""")
+
+    fun parseDate(raw: String?): LocalDate? {
+        val trimmed = raw?.trim().orEmpty()
+        if (trimmed.isEmpty()) return null
+        val datePart = trimmed.take(10).replace('/', '-')
+        return runCatching { LocalDate.parse(datePart) }.getOrNull()
+    }
+
+    private fun extractAcademicYearAndTerm(semester: Semester): Quadruple? {
+        val match = academicYearRegex.find(semester.name) ?: return null
+        val normalized = match.value.replace(" ", "").replace("–", "-")
+        val startYear = normalized.substringBefore('-').toIntOrNull() ?: return null
+        val endYear = normalized.substringAfter('-').toIntOrNull() ?: return null
+        val tail = semester.name.replace(match.value, "").trim()
+        val isAutumn = "秋" in tail || "第一" in tail || "1" in tail
+        val isSpring = "春" in tail || "第二" in tail || "2" in tail
+        if (isAutumn == isSpring) return null
+        return Quadruple(startYear, endYear, isAutumn, isSpring)
+    }
+
+    private data class Quadruple(val startYear: Int, val endYear: Int, val isAutumn: Boolean, val isSpring: Boolean)
+
+    fun inferMonday(
+        semester: Semester,
+        calendarSpans: List<SemesterSpan> = emptyList(),
+        today: LocalDate = schoolToday()
+    ): LocalDate? {
+        parseDate(semester.startDate)?.let { return mondayOf(it) }
+        val parsed = extractAcademicYearAndTerm(semester) ?: return null
+        for (span in calendarSpans) {
+            val spanStart = parseDate(span.start) ?: continue
+            if (parsed.isAutumn && spanStart.year == parsed.startYear && spanStart.monthValue in 8..10) {
+                return mondayOf(spanStart)
+            }
+            if (parsed.isSpring && spanStart.year == parsed.endYear && spanStart.monthValue in 2..4) {
+                return mondayOf(spanStart)
+            }
+        }
+        return when {
+            parsed.isAutumn -> LocalDate.of(parsed.startYear, 9, 1).with(TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY))
+            parsed.isSpring -> mondayOf(LocalDate.of(parsed.endYear, 3, 1))
+            else -> null
+        }
+    }
+
+    fun inferRange(
+        semester: Semester,
+        nextStart: LocalDate? = null,
+        calendarSpans: List<SemesterSpan> = emptyList(),
+        today: LocalDate = schoolToday()
+    ): Pair<LocalDate, LocalDate>? {
+        val explicitStart = parseDate(semester.startDate)
+        val start = explicitStart ?: inferMonday(semester, calendarSpans, today) ?: return null
+        var end: LocalDate? = parseDate(semester.endDate)?.takeIf { !it.isBefore(start) }
+        if (end == null) {
+            for (span in calendarSpans) {
+                val spanStart = parseDate(span.start) ?: continue
+                val spanEnd = parseDate(span.end) ?: continue
+                if (spanEnd.isBefore(start)) continue
+                if (kotlin.math.abs(ChronoUnit.DAYS.between(spanStart, start)) <= 35L) {
+                    end = spanEnd
+                    break
+                }
+            }
+        }
+        if (end == null && explicitStart == null) {
+            val parsed = extractAcademicYearAndTerm(semester)
+            if (parsed != null) {
+                end = when {
+                    parsed.isAutumn -> LocalDate.of(parsed.endYear, 1, 31).takeIf { !it.isBefore(start) }
+                    parsed.isSpring -> LocalDate.of(parsed.endYear, 7, 31).takeIf { !it.isBefore(start) }
+                    else -> null
+                }
+            }
+        }
+        var resolvedEnd = end ?: start.plusDays(153)
+        if (nextStart != null && !resolvedEnd.isBefore(nextStart)) {
+            val dayBeforeNext = nextStart.minusDays(1)
+            resolvedEnd = if (dayBeforeNext.isBefore(start)) start else minOf(resolvedEnd, dayBeforeNext)
+        }
+        if (resolvedEnd.isBefore(start)) resolvedEnd = start
+        return start to resolvedEnd
+    }
+
+    fun resolveCurrentSemesterId(
+        semesters: List<Semester>,
+        serverSemesterId: String?,
+        calendarSpans: List<SemesterSpan> = emptyList(),
+        today: LocalDate = schoolToday()
+    ): String {
+        val trimmedServer = serverSemesterId?.trim().orEmpty()
+        if (semesters.isEmpty()) return trimmedServer
+
+        data class StartEntry(val index: Int, val semester: Semester, val start: LocalDate)
+        val sortedStarts = semesters.mapIndexedNotNull { idx, sem ->
+            val start = parseDate(sem.startDate) ?: inferMonday(sem, calendarSpans, today) ?: return@mapIndexedNotNull null
+            StartEntry(idx, sem, start)
+        }.sortedWith(compareBy<StartEntry> { it.start }.thenBy { it.index })
+
+        data class RangedSemester(val index: Int, val semester: Semester, val start: LocalDate, val end: LocalDate)
+        val ranged = mutableListOf<RangedSemester>()
+        for (pos in sortedStarts.indices) {
+            val entry = sortedStarts[pos]
+            val nextStart = sortedStarts.drop(pos + 1).firstOrNull { it.start.isAfter(entry.start) }?.start
+            val range = inferRange(entry.semester, nextStart, calendarSpans, today) ?: continue
+            ranged.add(RangedSemester(entry.index, entry.semester, range.first, range.second))
+        }
+
+        if (ranged.isEmpty()) {
+            if (trimmedServer.isNotEmpty() && semesters.any { it.id == trimmedServer }) {
+                return trimmedServer
+            }
+            return semesters.first().id
+        }
+
+        val active = ranged.filter { !today.isBefore(it.start) && !today.isAfter(it.end) }
+        if (active.isNotEmpty()) {
+            val best = active.maxWithOrNull(
+                compareBy<RangedSemester> { it.start }
+                    .thenBy { it.semester.id == trimmedServer }
+                    .thenByDescending { it.index }
+            )
+            if (best != null) return best.semester.id
+        }
+
+        val latestPast = ranged.filter { !it.start.isAfter(today) }
+            .maxWithOrNull(compareBy<RangedSemester> { it.start }.thenByDescending { it.index })
+        val earliestFuture = ranged.filter { it.start.isAfter(today) }
+            .minWithOrNull(compareBy<RangedSemester> { it.start }.thenBy { it.index })
+
+        if (earliestFuture != null) {
+            val daysUntilStart = ChronoUnit.DAYS.between(today, earliestFuture.start)
+            if (daysUntilStart <= 21L) {
+                return earliestFuture.semester.id
+            }
+        }
+
+        if (trimmedServer.isNotEmpty() && (trimmedServer == latestPast?.semester?.id || trimmedServer == earliestFuture?.semester?.id)) {
+            return trimmedServer
+        }
+
+        return latestPast?.semester?.id ?: earliestFuture?.semester?.id ?: semesters.first().id
+    }
+}
 enum class TableKind(val wire: String, val title: String) { STUDENT("std", "学生课表"), CLASS("class", "班级课表") }
 data class Shell(val studentId: String, val classId: String?, val semesterId: String, val tagId: String, val projectId: String)
 data class Course(

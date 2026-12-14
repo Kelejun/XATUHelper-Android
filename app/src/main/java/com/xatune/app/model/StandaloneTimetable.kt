@@ -88,6 +88,17 @@ data class StandaloneWorkspace(
     val selectedSemester: StandaloneSemester
         get() = semesters.firstOrNull { it.id == selectedSemesterId } ?: semesters.first()
 
+    fun currentSemester(today: LocalDate = schoolToday()): StandaloneSemester {
+        if (semesters.size <= 1) return selectedSemester
+        val resolvedId = SemesterMatcher.resolveCurrentSemesterId(
+            semesters = semesters.map { it.asSemester() },
+            serverSemesterId = selectedSemesterId,
+            calendarSpans = emptyList(),
+            today = today
+        )
+        return semesters.firstOrNull { it.id == resolvedId } ?: selectedSemester
+    }
+
     fun normalized(today: LocalDate = schoolToday()): StandaloneWorkspace {
         val safeSchedule = periodSchedule.copy(allowsJiaoSanEarly = false).normalized()
         if (semesters.isEmpty()) {
