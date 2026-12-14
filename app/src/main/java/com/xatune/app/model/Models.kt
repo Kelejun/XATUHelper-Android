@@ -282,6 +282,16 @@ data class Timetable(
     val fetchedAt: Long,
     val includesHiddenCourses: Boolean? = null
 )
+
+fun Timetable.parsedMonday(): LocalDate? =
+    monday.takeIf { it.isNotBlank() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+
+fun Timetable.firstWeekWithCourses(hideRemoteCourses: Boolean = true): Int =
+    courses.asSequence()
+        .filter { it.shouldDisplay(hideRemoteCourses) }
+        .flatMap { it.weeks.asSequence() }
+        .filter { it in 1..30 }
+        .minOrNull() ?: 1
 data class ParsedTable(val courses: List<Course>, val unitCount: Int, val rawCount: Int)
 
 // Filter by week BEFORE merging periods; otherwise alternating weeks create phantom lessons.
@@ -316,8 +326,8 @@ fun blocksFor(courses: List<Course>, week: Int, hideRemoteCourses: Boolean = fal
 
 /** Keep calendar consumers outside the teaching range empty; weekOf is for the bounded UI selector. */
 fun coursesOn(table: Timetable?, date: LocalDate, hideRemoteCourses: Boolean = false): List<CourseBlock> {
-    if (table == null) return emptyList()
-    val week = Math.floorDiv(ChronoUnit.DAYS.between(LocalDate.parse(table.monday), date), 7).toInt() + 1
+    val monday = table?.parsedMonday() ?: return emptyList()
+    val week = Math.floorDiv(ChronoUnit.DAYS.between(monday, date), 7).toInt() + 1
     return if (week in 1..30) blocksFor(table.courses, week, hideRemoteCourses).filter { it.day == date.dayOfWeek.value } else emptyList()
 }
 

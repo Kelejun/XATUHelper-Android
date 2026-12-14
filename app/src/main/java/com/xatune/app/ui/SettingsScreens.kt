@@ -694,7 +694,9 @@ fun TimetableSettingsScreen(
                             GroupedNavigationRow(
                                 shape = shape,
                                 title = "校准第一周日期",
-                                subtitle = state.table?.monday?.let { "当前第一周周一：$it" } ?: "按当前教学周修正本地课表",
+                                subtitle = state.table?.let { table ->
+                                    table.parsedMonday()?.let { "当前第一周周一：$it" } ?: "当前学期未设置开学日期"
+                                } ?: "按当前教学周修正本地课表",
                                 icon = Icons.Default.EditCalendar,
                                 onClick = onCalibrate
                             )

@@ -8,7 +8,10 @@ fun Course.occurrenceId(): String = localId ?: listOf(key, name, teacher, room, 
 fun teachingWeek(date: LocalDate, monday: LocalDate): Int = Math.floorDiv(ChronoUnit.DAYS.between(monday, date), 7).toInt() + 1
 
 data class WeekAnchor(val week: Int? = null, val date: String? = null) {
-    fun resolve(monday: LocalDate): Int = date?.let { teachingWeek(LocalDate.parse(it), monday) } ?: requireNotNull(week)
+    fun resolve(monday: LocalDate?): Int? = when {
+        date != null -> monday?.let { teachingWeek(LocalDate.parse(date), it) }
+        else -> week
+    }
 }
 data class ManualCourse(
     val name: String,
@@ -23,10 +26,13 @@ data class ManualCourse(
     val lastDate: String? = null,
     val weekList: List<Int>? = null
 ) {
-    fun weeks(day: Int, monday: LocalDate): List<Int> = when {
-        firstDate != null && lastDate != null -> (1..30).filter { week ->
-            val date = monday.plusDays(((week - 1) * 7 + day - 1).toLong())
-            date >= LocalDate.parse(firstDate) && date <= LocalDate.parse(lastDate)
+    fun weeks(day: Int, monday: LocalDate?): List<Int> = when {
+        firstDate != null && lastDate != null -> {
+            val baseMonday = monday ?: return emptyList()
+            (1..30).filter { week ->
+                val date = baseMonday.plusDays(((week - 1) * 7 + day - 1).toLong())
+                date >= LocalDate.parse(firstDate) && date <= LocalDate.parse(lastDate)
+            }
         }
         weekList != null -> weekList.filter { it in 1..30 }.distinct().sorted()
         else -> (1..30).filter { it in firstWeek..lastWeek }
@@ -44,7 +50,7 @@ data class EditedTimetable(val table: Timetable, val pending: Map<String, List<I
 
 fun editTimetable(base: Timetable, edits: List<TimetableEdit>): EditedTimetable {
     if (base.kind != TableKind.STUDENT || edits.isEmpty()) return EditedTimetable(base, emptyMap())
-    val monday = LocalDate.parse(base.monday)
+    val monday = base.parsedMonday()
     val courses = base.courses.associateBy { it.occurrenceId() }.toMutableMap()
     val pending = mutableMapOf<String, MutableList<Int>>()
     fun insert(course: Course) {
@@ -71,7 +77,7 @@ fun editTimetable(base: Timetable, edits: List<TimetableEdit>): EditedTimetable 
             val target = if (edit.kind == EditKind.MOVE) requireNotNull(edit.destination) else null
             require(source.ids.isNotEmpty() && source.anchors.isNotEmpty())
             source.anchors.forEachIndexed { index, anchor ->
-                val week = anchor.resolve(monday)
+                val week = anchor.resolve(monday) ?: return@forEachIndexed
                 if (week !in 1..30) return@forEachIndexed
                 val targetWeek = if (target != null) week + target.weekOffset else week
                 val ids = source.replacements[index] ?: source.ids
@@ -99,9 +105,9 @@ fun sourceFor(table: Timetable, block: CourseBlock, weeks: List<Int>): EditSourc
         week in 1..30 && blocksFor(table.courses, week).any { it.key == block.key && it.day == block.day && it.start == block.start && it.end == block.end && it.room == block.room && it.teacher == block.teacher }
     }) { "课程安排已变化，请重新选择课程。" }
     val initial = matches(weeks.first())
-    val monday = LocalDate.parse(table.monday)
+    val monday = table.parsedMonday()
     return EditSource(initial.map { it.occurrenceId() }, block.name, block.key, weeks.map { week ->
-        if (initial.any { it.fixedDates }) WeekAnchor(date = monday.plusDays(((week - 1) * 7 + block.day - 1).toLong()).toString()) else WeekAnchor(week = week)
+        if (initial.any { it.fixedDates } && monday != null) WeekAnchor(date = monday.plusDays(((week - 1) * 7 + block.day - 1).toLong()).toString()) else WeekAnchor(week = week)
     }, weeks.mapIndexed { index, week -> index to matches(week).map { it.occurrenceId() } }.toMap())
 }
 

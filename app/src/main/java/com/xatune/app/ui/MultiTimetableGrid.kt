@@ -79,7 +79,7 @@ fun DualWeekGrid(
     first: TimetableParticipant,
     second: TimetableParticipant,
     units: Int,
-    monday: LocalDate,
+    monday: LocalDate?,
     weekend: Boolean,
     periodSchedule: PeriodScheduleConfig = Periods.current,
     onSelect: (DualSlotSelection) -> Unit
@@ -327,7 +327,7 @@ private fun DualItemCard(
 fun GroupWeekGrid(
     participants: List<TimetableParticipant>,
     units: Int,
-    monday: LocalDate,
+    monday: LocalDate?,
     weekend: Boolean,
     periodSchedule: PeriodScheduleConfig = Periods.current,
     onSelect: (GroupGridRun) -> Unit
@@ -437,7 +437,7 @@ private fun MultiWeekGridScaffold(
     days: Int,
     periods: Int,
     units: Int,
-    monday: LocalDate,
+    monday: LocalDate?,
     periodSchedule: PeriodScheduleConfig = Periods.current,
     content: @Composable androidx.compose.foundation.layout.BoxScope.(gutter: Dp, dayWidth: Dp, row: Dp) -> Unit
 ) {
@@ -467,27 +467,30 @@ private fun MultiWeekGridScaffold(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(Modifier.width(gutter).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                        modifier = Modifier.semantics { contentDescription = "${monday.monthValue}月" }
-                    ) {
-                        Text(
-                            "${monday.monthValue}",
-                            style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, platformStyle = compactText),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            "月",
-                            style = TextStyle(fontSize = 9.5.sp, fontWeight = FontWeight.Normal, platformStyle = compactText),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    if (monday != null) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                            modifier = Modifier.semantics { contentDescription = "${monday.monthValue}月" }
+                        ) {
+                            Text(
+                                "${monday.monthValue}",
+                                style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, platformStyle = compactText),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                "月",
+                                style = TextStyle(fontSize = 9.5.sp, fontWeight = FontWeight.Normal, platformStyle = compactText),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
                 repeat(days) { day ->
-                    val date = monday.plusDays(day.toLong())
+                    val mondayMonth = monday?.monthValue
+                    val date = monday?.plusDays(day.toLong())
                     val today = date == schoolToday()
-                    val isCrossMonthFirstDay = date.dayOfMonth == 1 && date.monthValue != monday.monthValue
+                    val isCrossMonthFirstDay = date != null && date.dayOfMonth == 1 && date.monthValue != mondayMonth
                     Column(
                         Modifier.width(dayWidth).fillMaxHeight(),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -498,22 +501,24 @@ private fun MultiWeekGridScaffold(
                             style = TextStyle(fontSize = 11.sp, fontWeight = if (today) FontWeight.SemiBold else FontWeight.Normal, platformStyle = compactText),
                             color = if (today) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Spacer(Modifier.height(1.dp))
-                        Text(
-                            if (isCrossMonthFirstDay) "${date.monthValue}月" else "${date.dayOfMonth}",
-                            style = TextStyle(
-                                fontSize = if (isCrossMonthFirstDay) 11.5.sp else 14.sp,
-                                fontWeight = when {
-                                    today -> FontWeight.Bold
-                                    isCrossMonthFirstDay -> FontWeight.SemiBold
-                                    else -> FontWeight.Normal
-                                },
-                                platformStyle = compactText
-                            ),
-                            maxLines = 1,
-                            softWrap = false,
-                            color = if (today) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                        )
+                        if (date != null) {
+                            Spacer(Modifier.height(1.dp))
+                            Text(
+                                if (isCrossMonthFirstDay) "${date.monthValue}月" else "${date.dayOfMonth}",
+                                style = TextStyle(
+                                    fontSize = if (isCrossMonthFirstDay) 11.5.sp else 14.sp,
+                                    fontWeight = when {
+                                        today -> FontWeight.Bold
+                                        isCrossMonthFirstDay -> FontWeight.SemiBold
+                                        else -> FontWeight.Normal
+                                    },
+                                    platformStyle = compactText
+                                ),
+                                maxLines = 1,
+                                softWrap = false,
+                                color = if (today) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                     }
                 }
             }
@@ -530,7 +535,7 @@ private fun MultiWeekGridScaffold(
                         val g = gutter.toPx(); val step = row.toPx(); val dayW = dayWidth.toPx()
                         drawRect(color = axisBg, topLeft = Offset.Zero, size = Size(g, size.height))
                         for (d in 0 until days) {
-                            val isToday = monday.plusDays(d.toLong()) == schoolToday()
+                            val isToday = monday?.plusDays(d.toLong()) == schoolToday()
                             val fill = when {
                                 isToday -> todayTint
                                 d >= 5 -> weekendTint

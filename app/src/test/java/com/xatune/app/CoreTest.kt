@@ -119,6 +119,27 @@ class CoreTest {
         assertEquals("10:20", Periods.starts[2])
         assertEquals("09:15", Periods.gridStartLabel(2))
     }
+    @Test fun undatedTimetableHelpersDegradeSafely() {
+        val undated = Timetable(
+            account = "a",
+            semester = Semester("100", "2024-2025学年2学期"),
+            kind = TableKind.STUDENT,
+            courses = listOf(
+                Course("R1", "线上", "", "线上教学", 1, 1, listOf(1), isRemote = true),
+                Course("C1", "高数", "张老师", "教1-101", 2, 3, listOf(4, 6))
+            ),
+            unitCount = 12,
+            monday = "",
+            fetchedAt = 1L
+        )
+        assertNull(undated.parsedMonday())
+        assertNull(undated.copy(monday = "invalid-date").parsedMonday())
+        assertEquals(LocalDate.of(2026, 9, 7), undated.copy(monday = "2026-09-07").parsedMonday())
+        assertTrue(coursesOn(undated, LocalDate.of(2026, 9, 7), hideRemoteCourses = false).isEmpty())
+        assertEquals(4, undated.firstWeekWithCourses(hideRemoteCourses = true))
+        assertEquals(1, undated.firstWeekWithCourses(hideRemoteCourses = false))
+        assertEquals(1, undated.copy(courses = emptyList()).firstWeekWithCourses())
+    }
     @Test fun sanitizedOriginalEamsScriptParses() {
         val html = javaClass.getResource("/eams-table.html")!!.readText()
         val parsed = TimetableParser.parse(html)

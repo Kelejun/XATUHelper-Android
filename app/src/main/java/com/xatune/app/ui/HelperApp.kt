@@ -882,7 +882,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                                                 onSelect = { semester -> model.select(semester.id, state.kind) },
                                                 selectedKind = if (!state.demo && !state.isGraduate) state.kind else null,
                                                 showReturnCurrent = !state.demo && (state.selectedSemester != state.currentSemester || (!state.isGraduate && state.kind != TableKind.STUDENT)),
-                                                onReturnCurrent = { model.select(state.currentSemester, TableKind.STUDENT) },
+                                                onReturnCurrent = { model.returnToCurrentStudent() },
                                                 onSelectKind = if (state.isGraduate) null else ({ kind -> model.select(state.selectedSemester, kind) })
                                             )
                                         }
@@ -1418,8 +1418,8 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
     if (history) TimetableHistoryDialog(state, { history = false }, model::saveEdits)
 
     if (showCalibration) {
-        var date by remember { mutableStateOf(state.table?.monday.orEmpty()) }
-        var actualWeek by remember { mutableIntStateOf(state.table?.let { weekOf(LocalDate.parse(it.monday), schoolToday()) } ?: 1) }
+        var date by remember { mutableStateOf(state.table?.parsedMonday()?.toString().orEmpty()) }
+        var actualWeek by remember { mutableIntStateOf(state.table?.parsedMonday()?.let { weekOf(it, schoolToday()) } ?: state.week.coerceIn(1, 30)) }
         var weekMenu by remember { mutableStateOf(false) }
         ModalBottomSheet(onDismissRequest = { showCalibration = false }) {
             Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -1479,7 +1479,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
     } ?: state.table?.takeIf {
         it.kind == TableKind.STUDENT && (state.currentSemester.isBlank() || it.semester.id == state.currentSemester)
     }
-    val week = table?.let { weekOf(LocalDate.parse(it.monday), now.toLocalDate()) } ?: 0
+    val week = table?.parsedMonday()?.let { weekOf(it, now.toLocalDate()) } ?: 0
     val current = table != null && (state.currentSemester.isBlank() || table.semester.id == state.currentSemester)
     val schedule = homeSchedule(table, current, now.toLocalDate(), now.toLocalTime(), state.hideRemoteCourses, state.periodSchedule)
     val anchor = examAnchor(state)
@@ -1759,7 +1759,8 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
     LaunchedEffect(state.week) { if (pager.currentPage != state.week - 1) pager.animateScrollToPage(state.week - 1, animationSpec = tween(AppMotion.EnterMillis, easing = AppMotion.Easing)) }
     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.distinctUntilChanged().collect { model.changeWeek(it + 1) } }
     val isCurrentSemester = state.selectedSemester == state.currentSemester
-    val currentWeekNumber = state.table?.let { weekOf(LocalDate.parse(it.monday), schoolToday()) }
+    val currentWeekNumber = state.table?.parsedMonday()?.let { weekOf(it, schoolToday()) }
+    val isCurrentStudent = isCurrentSemester && (state.isStandalone || state.isGraduate || state.kind == TableKind.STUDENT)
     val currentParticipants = remember(state.selectedParticipantIds, state.peerTimetables, state.table, state.week, state.hideRemoteCourses) {
         participantsForWeek(state, state.week)
     }
@@ -1813,7 +1814,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                 Icon(Icons.AutoMirrored.Filled.NavigateNext, "下一周", Modifier.size(20.dp))
             }
             Spacer(Modifier.weight(1f))
-            if (isCurrentSemester && currentWeekNumber != null && state.week != currentWeekNumber) {
+            if (isCurrentStudent && currentWeekNumber != null && state.week != currentWeekNumber) {
                 TextButton(
                     onClick = { model.changeWeek(currentWeekNumber) },
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
@@ -1821,9 +1822,9 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                 ) {
                     Text(if (state.peerTimetables.isEmpty()) "回到本周" else "本周", style = MaterialTheme.typography.labelLarge)
                 }
-            } else if (!isCurrentSemester && state.currentSemester.isNotBlank()) {
+            } else if (!isCurrentStudent && (state.currentSemester.isNotBlank() || (!state.isStandalone && !state.isGraduate && state.kind != TableKind.STUDENT))) {
                 TextButton(
-                    onClick = { model.select(state.currentSemester, TableKind.STUDENT) },
+                    onClick = { model.returnToCurrentStudent() },
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                     modifier = Modifier.height(32.dp)
                 ) {
@@ -1946,7 +1947,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                 }
             }
         } else {
-            val baseMonday = state.table?.let { LocalDate.parse(it.monday) } ?: mondayOf(schoolToday())
+            val baseMonday = state.table?.parsedMonday()
             val unitCount = if (state.isStandalone) state.periodSchedule.periodCount else (state.table?.unitCount ?: state.periodSchedule.periodCount)
             val selfCourseColors = remember(state.table?.courses) {
                 CoursePalette.regularIndices(state.table?.courses.orEmpty())
@@ -1958,7 +1959,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
             }
             HorizontalPager(state = pager, modifier = Modifier.weight(1f).testTag("weekPager"), key = { it }) { page ->
                 val targetWeek = page + 1
-                val monday = baseMonday.plusWeeks(page.toLong())
+                val monday = baseMonday?.plusWeeks(page.toLong())
                 val active = remember(state.selectedParticipantIds, state.peerTimetables, state.table, targetWeek, state.hideRemoteCourses) {
                     participantsForWeek(state, targetWeek)
                 }
@@ -2021,7 +2022,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
     blocks: List<CourseBlock>,
     courseColors: Map<String, Int>,
     units: Int,
-    monday: LocalDate,
+    monday: LocalDate?,
     weekend: Boolean,
     periodSchedule: PeriodScheduleConfig = Periods.current,
     emptyMessage: String = "本周没有课程安排",
@@ -2058,27 +2059,30 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(Modifier.width(gutter).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                        modifier = Modifier.semantics { contentDescription = "${monday.monthValue}月" }
-                    ) {
-                        Text(
-                            "${monday.monthValue}",
-                            style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, platformStyle = compactText),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            "月",
-                            style = TextStyle(fontSize = 9.5.sp, fontWeight = FontWeight.Normal, platformStyle = compactText),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    if (monday != null) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                            modifier = Modifier.semantics { contentDescription = "${monday.monthValue}月" }
+                        ) {
+                            Text(
+                                "${monday.monthValue}",
+                                style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, platformStyle = compactText),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                "月",
+                                style = TextStyle(fontSize = 9.5.sp, fontWeight = FontWeight.Normal, platformStyle = compactText),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
                 repeat(days) { day ->
-                    val date = monday.plusDays(day.toLong())
+                    val mondayMonth = monday?.monthValue
+                    val date = monday?.plusDays(day.toLong())
                     val today = date == schoolToday()
-                    val isCrossMonthFirstDay = date.dayOfMonth == 1 && date.monthValue != monday.monthValue
+                    val isCrossMonthFirstDay = date != null && date.dayOfMonth == 1 && date.monthValue != mondayMonth
                     Column(
                         Modifier.width(dayWidth).fillMaxHeight(),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -2089,22 +2093,24 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                             style = TextStyle(fontSize = 11.sp, fontWeight = if (today) FontWeight.SemiBold else FontWeight.Normal, platformStyle = compactText),
                             color = if (today) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Spacer(Modifier.height(1.dp))
-                        Text(
-                            if (isCrossMonthFirstDay) "${date.monthValue}月" else "${date.dayOfMonth}",
-                            style = TextStyle(
-                                fontSize = if (isCrossMonthFirstDay) 11.5.sp else 14.sp,
-                                fontWeight = when {
-                                    today -> FontWeight.Bold
-                                    isCrossMonthFirstDay -> FontWeight.SemiBold
-                                    else -> FontWeight.Normal
-                                },
-                                platformStyle = compactText
-                            ),
-                            maxLines = 1,
-                            softWrap = false,
-                            color = if (today) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                        )
+                        if (date != null) {
+                            Spacer(Modifier.height(1.dp))
+                            Text(
+                                if (isCrossMonthFirstDay) "${date.monthValue}月" else "${date.dayOfMonth}",
+                                style = TextStyle(
+                                    fontSize = if (isCrossMonthFirstDay) 11.5.sp else 14.sp,
+                                    fontWeight = when {
+                                        today -> FontWeight.Bold
+                                        isCrossMonthFirstDay -> FontWeight.SemiBold
+                                        else -> FontWeight.Normal
+                                    },
+                                    platformStyle = compactText
+                                ),
+                                maxLines = 1,
+                                softWrap = false,
+                                color = if (today) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                     }
                 }
             }
@@ -2121,7 +2127,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                         val g = gutter.toPx(); val step = row.toPx(); val dayW = dayWidth.toPx()
                         drawRect(color = axisBg, topLeft = androidx.compose.ui.geometry.Offset.Zero, size = androidx.compose.ui.geometry.Size(g, size.height))
                         for (d in 0 until days) {
-                            val isToday = monday.plusDays(d.toLong()) == schoolToday()
+                            val isToday = monday?.plusDays(d.toLong()) == schoolToday()
                             val fill = when {
                                 isToday -> todayTint
                                 d >= 5 -> weekendTint

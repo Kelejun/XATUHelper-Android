@@ -327,7 +327,7 @@ class HelperViewModel(
                     semesters = savedSemesters,
                     selectedSemester = semester,
                     kind = kind,
-                    week = table?.let { weekOf(LocalDate.parse(it.monday), schoolToday()) } ?: 1,
+                    week = defaultWeekFor(table, resolvedCurrent, hideRemoteCourses),
                     demo = demo,
                     currentSemester = resolvedCurrent,
                     reducedInformationUpdates = reducedUpdates,
@@ -574,6 +574,15 @@ class HelperViewModel(
         }
     }
     private fun parseMonday(text: String): LocalDate? = if (text.isBlank()) null else runCatching { LocalDate.parse(text) }.getOrElse { throw IllegalArgumentException("日期格式应为 yyyy-MM-dd，例如 2026-09-07") }
+    private fun defaultWeekFor(table: Timetable?, currentSemester: String, hideRemoteCourses: Boolean): Int {
+        if (table == null) return 1
+        val isCurrent = currentSemester.isBlank() || table.semester.id == currentSemester
+        return if (isCurrent) {
+            table.parsedMonday()?.let { weekOf(it, schoolToday()) } ?: table.firstWeekWithCourses(hideRemoteCourses)
+        } else {
+            table.firstWeekWithCourses(hideRemoteCourses)
+        }
+    }
     fun finishWeb() {
         if (mutable.value.busy) return
         val account = mutable.value.webAccount
@@ -630,7 +639,7 @@ class HelperViewModel(
         }
         val peers = withContext(Dispatchers.IO) { peerStore.peers(STANDALONE_ACCOUNT_ID, base.semester.id) }
         val resolvedWeek = preserveWeek?.coerceIn(1, 30)
-            ?: weekOf(LocalDate.parse(table.monday), schoolToday())
+            ?: defaultWeekFor(table, currentSem.id, hideRemoteCourses)
         mutable.update { prev ->
             val sameSemester = prev.isStandalone && prev.selectedSemester == base.semester.id
             val nextSelected = normalizeParticipants(
@@ -864,7 +873,7 @@ class HelperViewModel(
                 showGraduateRelogin = false,
                 webLoginNotice = null,
                 demo = isDemo,
-                week = weekOf(LocalDate.parse(table.monday), schoolToday()),
+                week = defaultWeekFor(table, currentSemester, it.hideRemoteCourses),
                 peerTimetables = nextPeers,
                 selectedParticipantIds = nextSelected,
                 appMode = AppMode.CAMPUS,
@@ -883,6 +892,26 @@ class HelperViewModel(
         campus?.load()
         runCatching { syncSystems() }
         startAutomaticUpdates()
+    }
+    fun returnToCurrentStudent() {
+        val s = state.value
+        if (s.isStandalone) {
+            val target = s.currentSemester.ifBlank { s.selectedSemester }
+            if (target.isNotBlank() && target != s.selectedSemester) {
+                selectStandaloneSemester(target)
+            } else {
+                s.table?.parsedMonday()?.let { changeWeek(weekOf(it, schoolToday())) }
+            }
+            return
+        }
+        val targetSemester = s.currentSemester.ifBlank { s.selectedSemester }
+        val targetKind = TableKind.STUDENT
+        if (targetSemester.isBlank()) return
+        if (targetSemester != s.selectedSemester || (!s.isGraduate && s.kind != targetKind)) {
+            select(targetSemester, targetKind)
+        } else {
+            s.table?.parsedMonday()?.let { changeWeek(weekOf(it, schoolToday())) }
+        }
     }
     fun select(semester: String, kind: TableKind) {
         if (state.value.isStandalone) {

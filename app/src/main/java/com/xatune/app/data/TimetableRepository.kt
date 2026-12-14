@@ -277,13 +277,19 @@ class TimetableRepository(
         val parsed = network.table(info, target, kind)
         checkSession(version)
         val cached = store.table(account, target, kind)
-        val start = firstMonday?.let(::mondayOf) ?: store.monday(account, target)?.let(LocalDate::parse) ?: runCatching { LocalDate.parse(semester.startDate?.take(10)) }.getOrNull()?.let(::mondayOf)
-            ?: cached?.monday?.let(LocalDate::parse)
-            ?: if (target == resolvedCurrentId) runCatching { network.officialWeek() }.getOrNull()?.let { mondayOf(schoolToday()).minusWeeks((it - 1).toLong()) } else null
-            ?: throw ParseFailure("未取得学期开学日期。请先校准第一周周一，再刷新课表。")
+        val start: LocalDate? = firstMonday?.let(::mondayOf)
+            ?: store.monday(account, target)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }?.let(::mondayOf)
+            ?: runCatching { LocalDate.parse(semester.startDate?.take(10)) }.getOrNull()?.let(::mondayOf)
+            ?: cached?.parsedMonday()?.let(::mondayOf)
+            ?: if (target == resolvedCurrentId) {
+                runCatching { network.officialWeek() }.getOrNull()?.let { mondayOf(schoolToday()).minusWeeks((it - 1).toLong()) }
+                    ?: throw ParseFailure("未取得学期开学日期。请先校准第一周周一，再刷新课表。")
+            } else {
+                null
+            }
         checkSession(version)
         if (firstMonday != null) store.monday(account, target, mondayOf(firstMonday).toString())
-        val table = Timetable(account, semester, kind, parsed.courses, parsed.unitCount, start.toString(), System.currentTimeMillis(), includesHiddenCourses = true)
+        val table = Timetable(account, semester, kind, parsed.courses, parsed.unitCount, start?.toString().orEmpty(), System.currentTimeMillis(), includesHiddenCourses = true)
         checkSession(version)
         store.save(table)
         checkSession(version)
@@ -324,7 +330,7 @@ class TimetableRepository(
         val cached = store.table(account, semester.id, TableKind.STUDENT)
         val start = firstMonday?.let(::mondayOf)
             ?: store.monday(account, semester.id)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-            ?: cached?.monday?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            ?: cached?.parsedMonday()
             ?: GraduateParser.inferGraduateSemesterMonday(semester.name, calendars)
         checkSession(version)
         if (firstMonday != null) store.monday(account, semester.id, mondayOf(firstMonday).toString())

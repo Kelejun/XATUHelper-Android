@@ -62,8 +62,9 @@ private fun weekOffsetLabel(offset: Int): String = when {
     var mode by remember { mutableIntStateOf(0) }
     var first by remember { mutableIntStateOf(state.week) }
     var addSelectedWeeks by remember { mutableStateOf(setOf(state.week.coerceIn(1, 30))) }
-    val monday = LocalDate.parse(table.monday)
-    var firstDate by remember { mutableStateOf(monday.plusWeeks((state.week - 1).toLong()).toString()) }
+    val monday = table.parsedMonday()
+    val canUseDates = monday != null
+    var firstDate by remember { mutableStateOf((monday?.plusWeeks((state.week - 1).toLong()) ?: schoolToday()).toString()) }
     var lastDate by remember { mutableStateOf(firstDate) }
     val available = remember { if (block == null) emptyList() else (1..30).filter { runCatching { sourceFor(table, block, listOf(it)) }.isSuccess } }
     var selected by remember { mutableStateOf(setOf(state.week).intersect(available.toSet()).ifEmpty { available.take(1).toSet() }) }
@@ -83,8 +84,9 @@ private fun weekOffsetLabel(offset: Int): String = when {
                 require(name.isNotBlank()) { "请填写课程名。" }
                 require(days.isNotEmpty()) { "请选择上课日。" }
                 if (mode == 2) {
+                    val baseMonday = requireNotNull(monday) { "当前学期未设置开学日期，请改用按教学周添加。" }
                     val from = LocalDate.parse(firstDate); val to = LocalDate.parse(lastDate)
-                    require(from <= to && from >= monday && to <= monday.plusDays(209)) { "日期应在本学期 30 周内，且结束日期不早于开始日期。" }
+                    require(from <= to && from >= baseMonday && to <= baseMonday.plusDays(209)) { "日期应在本学期 30 周内，且结束日期不早于开始日期。" }
                 }
                 val added = when (mode) {
                     0 -> ManualCourse(name.trim(), teacher.trim(), room.trim(), days.sorted(), start, end, firstWeek = first, lastWeek = first)
@@ -152,7 +154,8 @@ private fun weekOffsetLabel(offset: Int): String = when {
                     } }
                 }
                 if (kind == EditKind.ADD) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("只上一次", "按教学周", "按日期").forEachIndexed { index, label ->
+                    val modes = if (canUseDates) listOf("只上一次", "按教学周", "按日期") else listOf("只上一次", "按教学周")
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { modes.forEachIndexed { index, label ->
                         FilterChip(mode == index, { mode = index; if (index == 0) days = setOf(days.firstOrNull() ?: 1) }, label = { Text(label) })
                     } }
                     when (mode) {
@@ -223,8 +226,9 @@ private fun weekOffsetLabel(offset: Int): String = when {
                                 )
                                 if (added.room.isNotBlank()) Text(added.room)
                             }
+                            val baseMonday = base.parsedMonday()
                             edit.source?.let { source ->
-                                val weeks = source.anchors.map { it.resolve(LocalDate.parse(base.monday)) }
+                                val weeks = source.anchors.mapNotNull { it.resolve(baseMonday) }
                                 Text("影响周次：${weeks.joinToString("、")}")
                                 edit.destination?.takeIf { it.weekOffset != 0 }?.let { dest ->
                                     Text("调至周次：${weeks.map { it + dest.weekOffset }.joinToString("、")}")
@@ -241,7 +245,8 @@ private fun weekOffsetLabel(offset: Int): String = when {
                                         val candidates = blocksFor(previous.courses, week).filter { it.key == source.key && it.end - it.start + 1 == source.ids.size }
                                         if (candidates.isEmpty()) Text("第 $week 周没有可重新应用的安排。")
                                         candidates.forEach { candidate -> TextButton(onClick = {
-                                            val index = source.anchors.indexOfFirst { it.resolve(LocalDate.parse(base.monday)) == week }
+                                            val index = source.anchors.indexOfFirst { it.resolve(baseMonday) == week }
+                                            if (index < 0) return@TextButton
                                             val ids = sourceFor(previous, candidate, listOf(week)).ids
                                             val updated = edit.copy(source = source.copy(replacements = source.replacements + (index to ids)))
                                             val after = editTimetable(base, earlier + updated).table

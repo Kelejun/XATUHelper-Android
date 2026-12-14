@@ -106,4 +106,21 @@ class TimetableEditTest {
         val legacyDest = Gson().fromJson("""{"day":4,"start":5,"room":"教3-201"}""", EditDestination::class.java)
         assertEquals(0, legacyDest.weekOffset)
     }
+
+    @Test fun undatedTimetableSupportsWeekEditsWithoutCrashing() {
+        val undated = Timetable("a", Semester("100", "历史学期"), TableKind.STUDENT, listOf(lesson(3, listOf(2, 3)), lesson(4, listOf(2, 3))), 12, "", 1L)
+        val addWeeks = TimetableEdit(kind = EditKind.ADD, added = ManualCourse("自习", "", "图书馆", listOf(2), 5, 6, firstWeek = 3, lastWeek = 4))
+        val move = TimetableEdit(kind = EditKind.MOVE, source = sourceFor(undated, blocksFor(undated.courses, 3).single(), listOf(3)), destination = EditDestination(5, 1, "教2-101"))
+        val edited = editTimetable(undated, listOf(addWeeks, move))
+        assertTrue(edited.pending.isEmpty())
+        assertTrue(blocksFor(edited.table.courses, 3).any { it.name == "自习" && it.day == 2 })
+        assertTrue(blocksFor(edited.table.courses, 3).any { it.key == "EN" && it.day == 5 && it.room == "教2-101" })
+
+        val remove = TimetableEdit(kind = EditKind.REMOVE, source = sourceFor(edited.table, blocksFor(edited.table.courses, 3).first { it.key == "EN" }, listOf(3)))
+        assertFalse(blocksFor(editTimetable(undated, listOf(addWeeks, move, remove)).table.courses, 3).any { it.key == "EN" })
+
+        val fixedDated = TimetableEdit(kind = EditKind.ADD, added = ManualCourse("按日期", "", "", listOf(1), 1, 2, firstDate = "2026-09-07", lastDate = "2026-09-14"))
+        val safeResult = editTimetable(undated, listOf(fixedDated))
+        assertFalse(safeResult.table.courses.any { it.name == "按日期" })
+    }
 }

@@ -204,4 +204,126 @@ class DataConsistencyDeviceTest {
             assertTrue(restarted.state.value.currentTable?.courses?.any { it.name == "当前学生课程-已刷新" } == true)
         }
     }
+
+    @Test fun undatedPastFutureSemesterLoadsWithoutCalibrationAndReturnToCurrentStudentRestoresWeek() = runBlocking {
+        val today = schoolToday()
+        val currentStart = mondayOf(today).minusWeeks(2)
+        val currentEnd = currentStart.plusWeeks(18)
+        val dayIndex = today.dayOfWeek.value - 1
+        val currentMask = "0" + "1".repeat(20)
+        val pastWeek4Mask = "000011"
+        val serverSemester = AtomicReference("102")
+
+        fun parseForm(body: String): Map<String, String> = body.split("&")
+            .filter { "=" in it }
+            .associate {
+                val (k, v) = it.split("=", limit = 2)
+                URLDecoder.decode(k, "UTF-8") to URLDecoder.decode(v, "UTF-8")
+            }
+
+        fun courseHtml(title: String, mask: String): String = """
+            var table0 = new CourseTable(2026, 84); var unitCount = 12;
+            var actTeachers = [{name:"李老师"}];
+            new TaskActivity("1","李老师","C200","$title(C200)","r1","教2-201","$mask",null);
+            index=$dayIndex*unitCount+0;
+        """.trimIndent()
+
+        val semestersJson = """
+            {semesters:{y0:[
+              {id:101,schoolYear:"2024-2025",name:"2"},
+              {id:102,schoolYear:"2026-2027",name:"1",startDate:"$currentStart",endDate:"$currentEnd"},
+              {id:103,schoolYear:"2027-2028",name:"1"}
+            ]}}
+        """.trimIndent()
+
+        MockWebServer().use { server ->
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val path = request.path.orEmpty()
+                    val body = request.body.readUtf8()
+                    return when {
+                        path.contains("courseTableForStd!courseTable.action") -> {
+                            val form = parseForm(body)
+                            val semId = form["semester.id"].orEmpty()
+                            val kind = form["setting.kind"].orEmpty()
+                            serverSemester.set(semId)
+                            when (semId to kind) {
+                                "101" to "std" -> MockResponse().setBody(courseHtml("无日期历史课程", pastWeek4Mask))
+                                "103" to "class" -> MockResponse().setBody(courseHtml("无日期未来班级课程", currentMask))
+                                "102" to "class" -> MockResponse().setBody(courseHtml("本学期班级课程", currentMask))
+                                else -> MockResponse().setBody(courseHtml("本学期学生课程", currentMask))
+                            }
+                        }
+                        path.contains("courseTableForStd.action") -> MockResponse().setBody(
+                            """<div id='semesterBar7Semester'></div><script>semesterCalendar({value:"${serverSemester.get()}"}); add("ids","111"); add("ids","222");</script>"""
+                        )
+                        path.contains("dataQuery.action") -> {
+                            val form = parseForm(body)
+                            if (form["dataType"] == "projectId") MockResponse().setBody("1")
+                            else MockResponse().setBody(semestersJson)
+                        }
+                        else -> MockResponse().setResponseCode(404)
+                    }
+                }
+            }
+            server.start()
+
+            val repository = TimetableRepository(
+                app.store,
+                SecretVault(app),
+                app.cookies,
+                SchoolNetwork(app.cookies, server.url("/eams/").toString(), server.url("/login").toString())
+            )
+            app.store.setAppMode(AppMode.CAMPUS)
+            app.store.setCampusIdentity(CampusIdentity.UNDERGRADUATE)
+            app.store.select(account, "102", TableKind.STUDENT)
+            repository.refresh(account, "102", TableKind.STUDENT)
+
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            lateinit var model: HelperViewModel
+            instrumentation.runOnMainSync { model = HelperViewModel(repository) }
+
+            suspend fun awaitState(timeoutMs: Long = 10_000, predicate: (UiState) -> Boolean) {
+                val deadline = System.currentTimeMillis() + timeoutMs
+                while (System.currentTimeMillis() < deadline) {
+                    if (predicate(model.state.value)) return
+                    delay(40)
+                }
+                fail("Timed out waiting for UiState; current=${model.state.value}")
+            }
+
+            awaitState { !it.starting && !it.busy && it.currentTable != null }
+            val expectedCurrentWeek = weekOf(currentStart, today)
+
+            // Past semester without startDate loads cleanly without calibration error and omits dates.
+            instrumentation.runOnMainSync { model.select("101", TableKind.STUDENT) }
+            awaitState { !it.busy && it.selectedSemester == "101" && it.table?.courses?.any { c -> c.name == "无日期历史课程" } == true }
+            assertNull(model.state.value.error)
+            assertEquals("", model.state.value.table?.monday)
+            assertNull(model.state.value.table?.parsedMonday())
+            assertEquals(4, model.state.value.week)
+            assertEquals("102", model.state.value.currentTable?.semester?.id)
+
+            // Future semester class table without startDate also loads cleanly without dates.
+            instrumentation.runOnMainSync { model.select("103", TableKind.CLASS) }
+            awaitState { !it.busy && it.selectedSemester == "103" && it.kind == TableKind.CLASS && it.table?.courses?.any { c -> c.name == "无日期未来班级课程" } == true }
+            assertNull(model.state.value.error)
+            assertNull(model.state.value.table?.parsedMonday())
+
+            // Return to current student timetable switches semester + kind + week.
+            instrumentation.runOnMainSync { model.returnToCurrentStudent() }
+            awaitState { !it.busy && it.selectedSemester == "102" && it.kind == TableKind.STUDENT && it.table?.courses?.any { c -> c.name == "本学期学生课程" } == true }
+            assertEquals(currentStart, model.state.value.table?.parsedMonday())
+            assertEquals(expectedCurrentWeek, model.state.value.week)
+
+            // Viewing current semester class timetable on another week also returns to student timetable + current week.
+            instrumentation.runOnMainSync { model.select("102", TableKind.CLASS) }
+            awaitState { !it.busy && it.kind == TableKind.CLASS && it.table?.courses?.any { c -> c.name == "本学期班级课程" } == true }
+            instrumentation.runOnMainSync { model.changeWeek(15) }
+            awaitState { it.week == 15 }
+            instrumentation.runOnMainSync { model.returnToCurrentStudent() }
+            awaitState { !it.busy && it.selectedSemester == "102" && it.kind == TableKind.STUDENT }
+            assertEquals(expectedCurrentWeek, model.state.value.week)
+        }
+    }
 }
