@@ -83,6 +83,9 @@ class TimetableEditingUiTest {
         shot("course-conflict.png")
         compose.onNodeWithText("仍然保存").performClick()
         compose.waitUntil(5000) { model.state.value.edits.size == 1 && !model.state.value.busy }
+        compose.onNodeWithText("2 门课冲突").assertIsDisplayed()
+        compose.onNodeWithText("2 门课冲突").performClick()
+        compose.onNodeWithText("课程冲突").assertIsDisplayed()
         compose.onNodeWithText("高等数学").assertIsDisplayed()
         compose.onNodeWithText("冲突课程").assertIsDisplayed()
     }

@@ -53,6 +53,33 @@ class CoreTest {
         assertEquals(2, placed.first().count); assertNotEquals(placed[0].lane, placed[1].lane)
         assertEquals(1, placed.last().count)
     }
+    @Test fun overlappingBlocksGroupIntoConflictClusters() {
+        fun block(key: String, day: Int, start: Int, end: Int) = CourseBlock(key, key, "", "", day, start, end, listOf(1))
+        val peCourses = (1..9).map { block("体育$it", 3, 5, 6) }
+        val peGrouped = groupOverlappingBlocks(peCourses)
+        assertEquals(1, peGrouped.size)
+        assertTrue(peGrouped.single().isConflict)
+        assertEquals(9, peGrouped.single().blocks.size)
+        assertEquals(5, peGrouped.single().start)
+        assertEquals(6, peGrouped.single().end)
+
+        val mixed = listOf(
+            block("a", 1, 1, 3),
+            block("b", 1, 2, 4),
+            block("c", 1, 5, 6),
+            block("d", 2, 1, 3)
+        )
+        val grouped = groupOverlappingBlocks(mixed)
+        assertEquals(3, grouped.size)
+        assertEquals(listOf("a", "b"), grouped[0].blocks.map { it.key })
+        assertTrue(grouped[0].isConflict)
+        assertEquals(1, grouped[0].start)
+        assertEquals(4, grouped[0].end)
+        assertFalse(grouped[1].isConflict)
+        assertEquals(listOf("c"), grouped[1].blocks.map { it.key })
+        assertFalse(grouped[2].isConflict)
+        assertEquals(2, grouped[2].day)
+    }
     @Test fun datesCrossYearsAndUseCalendarMonday() {
         val start = LocalDate.parse("2026-12-28")
         assertEquals(1, weekOf(start, LocalDate.parse("2027-01-03")))

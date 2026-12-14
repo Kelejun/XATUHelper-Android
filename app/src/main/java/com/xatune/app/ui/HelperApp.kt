@@ -431,11 +431,18 @@ import java.time.format.DateTimeFormatter
 }
 
 private data class CourseDetailTarget(
-    val block: CourseBlock,
+    val blocks: List<CourseBlock>,
     val readOnly: Boolean = false,
     val ownerName: String? = null,
     val manualPeerId: String? = null
-)
+) {
+    constructor(
+        block: CourseBlock,
+        readOnly: Boolean = false,
+        ownerName: String? = null,
+        manualPeerId: String? = null
+    ) : this(listOf(block), readOnly, ownerName, manualPeerId)
+}
 
 private data class DecodedPeerImport(
     val payload: TimetableShareCodec.Payload,
@@ -1114,18 +1121,27 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
     }
     courseDetail?.let { detail ->
         val manualPeer = detail.manualPeerId?.let { id -> state.peerTimetables.firstOrNull { it.id == id } }
-        val selected = remember(detail, manualPeer) {
-            if (manualPeer != null && detail.block.occurrenceIds.isNotEmpty()) {
-                manualPeer.allCourseBlocks.firstOrNull { it.occurrenceIds == detail.block.occurrenceIds } ?: detail.block
-            } else detail.block
+        val resolvedBlocks = remember(detail, manualPeer) {
+            detail.blocks.map { block ->
+                if (manualPeer != null && block.occurrenceIds.isNotEmpty()) {
+                    manualPeer.allCourseBlocks.firstOrNull { it.occurrenceIds == block.occurrenceIds } ?: block
+                } else {
+                    block
+                }
+            }
         }
         ModalBottomSheet(onDismissRequest = { courseDetail = null }) {
-            Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(selected.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+            @Composable
+            fun CourseBlockDetailContent(selected: CourseBlock, isConflictItem: Boolean) {
+                Text(
+                    selected.name,
+                    style = if (isConflictItem) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
                 detail.ownerName?.let { owner ->
                     DetailRow(Icons.Default.Groups, "成员：$owner")
                 }
-                DetailRow(Icons.Default.Schedule, "周${"一二三四五六日"[selected.day - 1]} · ${selected.periodText} · ${Periods.range(selected, state.periodSchedule)}")
+                DetailRow(Icons.Default.Schedule, "周${weekdayLabelFor(selected.day)} · ${selected.periodText} · ${Periods.range(selected, state.periodSchedule)}")
                 DetailRow(Icons.Default.LocationOn, selected.room.ifEmpty { "未提供教室" })
                 DetailRow(Icons.Default.Person, selected.teacher.ifEmpty { "未提供教师" })
                 DetailRow(Icons.Default.DateRange, "上课周次：${selected.weeksText.ifEmpty { selected.weeks.joinToString("、") }}")
@@ -1151,6 +1167,37 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                 }
                 if (!detail.readOnly && !selected.key.startsWith("local-") && !selected.key.startsWith("ext-") && selected.key.isNotEmpty()) {
                     Text("课程号 ${selected.key}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+
+            if (resolvedBlocks.size <= 1) {
+                resolvedBlocks.firstOrNull()?.let { selected ->
+                    Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        CourseBlockDetailContent(selected, isConflictItem = false)
+                    }
+                }
+            } else {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 24.dp)
+                        .padding(bottom = 32.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text("课程冲突", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "共 ${resolvedBlocks.size} 门课程在此时段重叠",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    resolvedBlocks.forEach { selected ->
+                        OutlinedCard(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                CourseBlockDetailContent(selected, isConflictItem = true)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1999,10 +2046,10 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                                 weekend = showWeekend,
                                 periodSchedule = state.periodSchedule,
                                 emptyMessage = emptyMessage,
-                                onCourse = { block ->
+                                onCourses = { blocks ->
                                     onCourse(
                                         CourseDetailTarget(
-                                            block = block,
+                                            blocks = blocks,
                                             readOnly = !single.isSelf,
                                             ownerName = if (single.isSelf) null else single.name,
                                             manualPeerId = manualPeer?.id
@@ -2026,7 +2073,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
     weekend: Boolean,
     periodSchedule: PeriodScheduleConfig = Periods.current,
     emptyMessage: String = "本周没有课程安排",
-    onCourse: (CourseBlock) -> Unit
+    onCourses: (List<CourseBlock>) -> Unit
 ) {
     val days = if (weekend) 7 else 5
     val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
@@ -2038,7 +2085,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
     val axisBg = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.55f)
     val dark = isSystemInDarkTheme()
     val visibleBlocks = remember(blocks, days) { blocks.filter { it.day <= days } }
-    val placements = remember(visibleBlocks) { placeBlocks(visibleBlocks) }
+    val blockGroups = remember(visibleBlocks) { groupOverlappingBlocks(visibleBlocks) }
     val periods = remember(visibleBlocks) { maxOf(visibleBlocks.maxOfOrNull { it.end } ?: 0, 4) }
     val compactText = remember { PlatformTextStyle(includeFontPadding = false) }
 
@@ -2165,44 +2212,83 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                             )
                         }
                     }
-                    placements.forEach { placement ->
-                        val block = placement.block
-                        val color = CoursePalette.colorFor(block, courseColors, dark)
-                        val width = dayWidth / placement.count
-                        val shortRoom = block.room.substringBefore('(').substringBefore('（')
-                        Surface(
-                            onClick = { onCourse(block) },
-                            shape = RoundedCornerShape(12.dp),
-                            color = color.background,
-                            contentColor = color.content,
-                            modifier = Modifier
-                                .offset(x = gutter + dayWidth * (block.day - 1) + width * placement.lane + 2.dp, y = row * (block.start - 1) + 2.dp)
-                                .width(width - 4.dp)
-                                .height(row * (block.end - block.start + 1) - 4.dp)
-                                .semantics { contentDescription = "${block.name}，${block.room}，${block.periodText}" }
-                        ) {
-                            Box(Modifier.fillMaxSize()) {
-                                Box(Modifier.fillMaxHeight().width(3.dp).background(color.accent))
+                    blockGroups.forEach { group ->
+                        if (group.isConflict) {
+                            val conflictBg = if (dark) Color(0xFFFF9800).copy(alpha = 0.26f) else Color(0xFFF57C00).copy(alpha = 0.20f)
+                            val conflictAccent = if (dark) Color(0xFFFFB74D) else Color(0xFFE65100)
+                            val conflictContent = if (dark) Color(0xFFFFE0B2) else Color(0xFF4E2600)
+                            Surface(
+                                onClick = { onCourses(group.blocks) },
+                                shape = RoundedCornerShape(12.dp),
+                                color = conflictBg,
+                                contentColor = conflictContent,
+                                modifier = Modifier
+                                    .offset(x = gutter + dayWidth * (group.day - 1) + 2.dp, y = row * (group.start - 1) + 2.dp)
+                                    .width(dayWidth - 4.dp)
+                                    .height(row * (group.end - group.start + 1) - 4.dp)
+                                    .semantics { contentDescription = "${group.blocks.size} 门课冲突，周${weekdayLabelFor(group.day)} 第 ${group.start}–${group.end} 节" }
+                            ) {
                                 Column(
-                                    Modifier.fillMaxSize().padding(start = 7.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
-                                    verticalArrangement = Arrangement.SpaceBetween
+                                    Modifier.fillMaxSize().padding(horizontal = 3.dp, vertical = 4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
                                 ) {
-                                    Text(
-                                        block.name,
-                                        fontSize = 11.sp,
-                                        lineHeight = 14.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false).padding(bottom = 4.dp)
+                                    Icon(
+                                        Icons.Default.Warning,
+                                        contentDescription = null,
+                                        tint = conflictAccent,
+                                        modifier = Modifier.size(16.dp)
                                     )
-                                    if (shortRoom.isNotBlank()) {
+                                    Spacer(Modifier.height(3.dp))
+                                    Text(
+                                        "${group.blocks.size} 门课冲突",
+                                        fontSize = 10.5.sp,
+                                        lineHeight = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        } else {
+                            val block = group.blocks.first()
+                            val color = CoursePalette.colorFor(block, courseColors, dark)
+                            val shortRoom = block.room.substringBefore('(').substringBefore('（')
+                            Surface(
+                                onClick = { onCourses(listOf(block)) },
+                                shape = RoundedCornerShape(12.dp),
+                                color = color.background,
+                                contentColor = color.content,
+                                modifier = Modifier
+                                    .offset(x = gutter + dayWidth * (block.day - 1) + 2.dp, y = row * (block.start - 1) + 2.dp)
+                                    .width(dayWidth - 4.dp)
+                                    .height(row * (block.end - block.start + 1) - 4.dp)
+                                    .semantics { contentDescription = "${block.name}，${block.room}，${block.periodText}" }
+                            ) {
+                                Box(Modifier.fillMaxSize()) {
+                                    Box(Modifier.fillMaxHeight().width(3.dp).background(color.accent))
+                                    Column(
+                                        Modifier.fillMaxSize().padding(start = 7.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
+                                        verticalArrangement = Arrangement.SpaceBetween
+                                    ) {
                                         Text(
-                                            shortRoom,
-                                            fontSize = 9.sp,
-                                            lineHeight = 12.sp,
-                                            maxLines = 3,
-                                            overflow = TextOverflow.Ellipsis
+                                            block.name,
+                                            fontSize = 11.sp,
+                                            lineHeight = 14.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false).padding(bottom = 4.dp)
                                         )
+                                        if (shortRoom.isNotBlank()) {
+                                            Text(
+                                                shortRoom,
+                                                fontSize = 9.sp,
+                                                lineHeight = 12.sp,
+                                                maxLines = 3,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
                                 }
                             }
