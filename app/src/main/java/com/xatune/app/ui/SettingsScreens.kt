@@ -72,7 +72,10 @@ fun SettingsScreen(
     showBack: Boolean = true,
     onSwitchToCampusLogin: () -> Unit = {},
     onOpenSourceLicenses: (() -> Unit)? = null,
-    onManageGraduateCas: (() -> Unit)? = null
+    onManageGraduateCas: (() -> Unit)? = null,
+    onScheduleSettings: (() -> Unit)? = null,
+    onChaoxingSync: (() -> Unit)? = null,
+    chaoxingStatusText: String? = null
 ) {
     var confirmLogout by remember { mutableStateOf(false) }
     var privacy by remember { mutableStateOf(false) }
@@ -251,6 +254,31 @@ fun SettingsScreen(
                             }
                         }
 
+                        if (onScheduleSettings != null) {
+                            item { shape ->
+                                GroupedNavigationRow(
+                                    shape = shape,
+                                    title = "日程",
+                                    subtitle = "线上考试展示与日程提醒",
+                                    icon = Icons.Default.EventNote,
+                                    onClick = onScheduleSettings
+                                )
+                            }
+                        }
+
+                        if (!state.demo && onChaoxingSync != null) {
+                            item { shape ->
+                                GroupedNavigationRow(
+                                    shape = shape,
+                                    title = "学习通同步",
+                                    subtitle = "同步作业、线上考试与课程任务点",
+                                    value = chaoxingStatusText,
+                                    icon = Icons.Default.CloudSync,
+                                    onClick = onChaoxingSync
+                                )
+                            }
+                        }
+
                         if (!state.demo) {
                             if (!state.isStandalone) {
                                 if (onInformationUpdates != null) {
@@ -302,8 +330,8 @@ fun SettingsScreen(
                                 shape = shape,
                                 title = "桌面小组件",
                                 subtitle = when {
-                                    state.isStandalone -> "在桌面查看今日与明日课程"
-                                    else -> "在桌面查看课程、电费和假期"
+                                    state.isStandalone -> "在桌面查看课程、DDL 与考试"
+                                    else -> "在桌面查看课程、DDL、考试与假期"
                                 },
                                 icon = Icons.Default.Widgets,
                                 onClick = onWidgets

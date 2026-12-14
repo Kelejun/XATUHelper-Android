@@ -14,11 +14,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.xatune.app.data.ChaoxingUiState
 import com.xatune.app.model.*
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -36,10 +40,15 @@ fun AcademicScreen(
     onBack: () -> Unit,
     onRelogin: () -> Unit,
     onWeb: () -> Unit,
-    initialScope: String? = null
+    initialScope: String? = null,
+    onEditExam: ((ScheduleItem?) -> Unit)? = null,
+    onOpenChaoxingSync: (() -> Unit)? = null
 ) {
     var selectedSemester by rememberSaveable(kind, initialScope) { mutableStateOf(initialScope?.takeUnless { it == "all" }.orEmpty()) }
     val isGraduateGrades = kind == AcademicKind.GRADES && state.isGraduate
+    val isExams = kind == AcademicKind.EXAMS
+    val supportsOfficialExams = !isExams || state.isUndergraduate
+    val chaoxing by model.chaoxingState.collectAsStateWithLifecycle()
     val semester = selectedSemester.ifEmpty { state.currentSemester.ifEmpty { state.selectedSemester } }
     val allGrades = state.allGrades
     var semesterMenu by remember { mutableStateOf(false) }
@@ -48,13 +57,19 @@ fun AcademicScreen(
         kind == AcademicKind.PLAN || kind == AcademicKind.GRADES && allGrades -> "all"
         else -> semester
     }
-    val reading = state.academic[academicKey(kind, scope)] ?: AcademicUi(loading = true)
+    val reading = if (supportsOfficialExams) state.academic[academicKey(kind, scope)] ?: AcademicUi(loading = true) else AcademicUi(loading = false)
     val selectionLoading = reading.loading || kind == AcademicKind.GRADES && state.academic.any { (key, value) -> key.startsWith("GRADES:") && value.loading }
     val semesterName = state.semesters.firstOrNull { it.id == semester }?.name ?: "当前学期"
-    val canPickSemester = !isGraduateGrades && kind != AcademicKind.PLAN && state.semesters.isNotEmpty() && (!allGrades || kind == AcademicKind.EXAMS)
+    val canPickSemester = supportsOfficialExams && !isGraduateGrades && kind != AcademicKind.PLAN && state.semesters.isNotEmpty() && (!allGrades || isExams)
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
-    LaunchedEffect(kind, scope) { model.loadAcademic(kind, scope) }
+    LaunchedEffect(kind, scope, supportsOfficialExams, chaoxing.isConnected) {
+        if (supportsOfficialExams) {
+            model.loadAcademic(kind, scope)
+        } else if (isExams && !state.demo && chaoxing.isConnected) {
+            model.syncChaoxing(force = false)
+        }
+    }
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -65,7 +80,7 @@ fun AcademicScreen(
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
                 },
                 actions = {
-                    if (kind != AcademicKind.PLAN && !isGraduateGrades) {
+                    if (supportsOfficialExams && kind != AcademicKind.PLAN && !isGraduateGrades) {
                         Box {
                             TextButton(
                                 onClick = { semesterMenu = true },
@@ -92,22 +107,39 @@ fun AcademicScreen(
                             )
                         }
                     }
-                    IconButton(onClick = { model.loadAcademic(kind, scope, true) }, enabled = !reading.loading) {
-                        Icon(Icons.Default.Refresh, "刷新${kind.title}")
+                    if (isExams && !supportsOfficialExams && !state.demo && onOpenChaoxingSync != null) {
+                        ChaoxingToolbarButton(chaoxing = chaoxing, onClick = onOpenChaoxingSync)
+                    }
+                    if (isExams && onEditExam != null) {
+                        IconButton(
+                            onClick = { onEditExam(null) },
+                            modifier = Modifier.testTag("addExamButton")
+                        ) {
+                            Icon(Icons.Default.Add, "添加考试")
+                        }
+                    }
+                    if (supportsOfficialExams) {
+                        IconButton(onClick = { model.loadAcademic(kind, scope, true) }, enabled = !reading.loading) {
+                            Icon(Icons.Default.Refresh, "刷新${kind.title}")
+                        }
                     }
                 },
                 scrollBehavior = scrollBehavior
             )
         }
     ) { padding ->
+        val isRefreshing = if (supportsOfficialExams) reading.loading else (isExams && chaoxing.isSyncing)
         androidx.compose.material3.pulltorefresh.PullToRefreshBox(
-            isRefreshing = reading.loading,
-            onRefresh = { model.loadAcademic(kind, scope, true) },
+            isRefreshing = isRefreshing,
+            onRefresh = {
+                if (supportsOfficialExams) model.loadAcademic(kind, scope, true)
+                else if (isExams && !state.demo && chaoxing.isConnected) model.syncChaoxing(force = true)
+            },
             modifier = Modifier.padding(padding).fillMaxSize().testTag("academicRefresh")
         ) {
             ResponsiveWidthBox(modifier = Modifier.fillMaxSize()) {
                 Column(Modifier.fillMaxSize()) {
-                    LoadingProgress(reading.loading)
+                    LoadingProgress(isRefreshing)
                     if (state.demo) {
                         Text(
                             "示例数据 · 未连接学校账号",
@@ -137,6 +169,35 @@ fun AcademicScreen(
                             )
                         }
                     }
+                    if (isExams && !supportsOfficialExams && !state.demo && onOpenChaoxingSync != null) {
+                        val bannerMsg = when {
+                            chaoxing.authExpired -> "学习通登录态已失效，点击重新登录后继续同步线上考试与待办"
+                            !chaoxing.error.isNullOrBlank() -> "学习通同步失败：${chaoxing.error}"
+                            else -> null
+                        }
+                        bannerMsg?.let { msg ->
+                            Surface(
+                                onClick = onOpenChaoxingSync,
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (chaoxing.authExpired) Color(0xFFEA580C).copy(alpha = 0.14f) else MaterialTheme.colorScheme.secondaryContainer,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)
+                            ) {
+                                Row(
+                                    Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        if (chaoxing.authExpired) Icons.Default.Warning else Icons.Default.Info,
+                                        null,
+                                        tint = if (chaoxing.authExpired) Color(0xFFEA580C) else MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(msg, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                    Text("查看", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                        }
+                    }
                     reading.error?.let { message ->
                         Card(
                             Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
@@ -156,13 +217,30 @@ fun AcademicScreen(
                             }
                         }
                     }
-                    if (state.showDiagnostics) {
+                    if (supportsOfficialExams && state.showDiagnostics) {
                         Box(Modifier.padding(horizontal = 20.dp)) {
                             DiagnosticExport(kind.title) { diagnosticSummary(state) }
                         }
                     }
                     val data = reading.data
-                    if (data == null) {
+                    if (isExams) {
+                        val includesCustom = !supportsOfficialExams || state.currentSemester.isBlank() || semester == state.currentSemester
+                        val customItems = if (includesCustom) state.scheduleItems else emptyList()
+                        ExamList(
+                            officialExams = if (supportsOfficialExams) data?.exams.orEmpty() else emptyList(),
+                            scheduleItems = customItems,
+                            includeOnlineExams = state.includeOnlineExamInNextExam,
+                            supportsOfficialExams = supportsOfficialExams,
+                            demo = state.demo,
+                            chaoxing = chaoxing,
+                            semester = state.semesters.firstOrNull { it.id == semester },
+                            fetchedAt = data?.fetchedAt ?: 0L,
+                            onShowOnlineExams = { model.setIncludeOnlineExamInNextExam(true) },
+                            onEditExam = { onEditExam?.invoke(it) },
+                            onToggleOnlineCompleted = model::toggleScheduleItemCompleted,
+                            onOpenChaoxingSync = { onOpenChaoxingSync?.invoke() }
+                        )
+                    } else if (data == null) {
                         if (!reading.loading && reading.error == null) {
                             Box(Modifier.padding(20.dp)) {
                                 EmptyMessage("尚无本地数据", "下拉或点击右上角刷新获取最新内容。")
@@ -170,7 +248,7 @@ fun AcademicScreen(
                         }
                     } else {
                         when (kind) {
-                            AcademicKind.EXAMS -> ExamList(data.exams, state.semesters.firstOrNull { it.id == semester }, data.fetchedAt)
+                            AcademicKind.EXAMS -> Unit
                             AcademicKind.GRADES -> data.grades?.let { GradeList(it, "$scope:${state.gradeRevision}", data.fetchedAt, isGraduate = state.isGraduate) }
                             AcademicKind.PLAN -> data.plan?.let { PlanList(it, data.catalog, data.catalogWarning, data.fetchedAt) }
                         }
@@ -182,19 +260,53 @@ fun AcademicScreen(
 }
 
 @Composable
-private fun ExamList(exams: List<Exam>, semester: Semester?, fetchedAt: Long) {
+private fun ExamList(
+    officialExams: List<Exam>,
+    scheduleItems: List<ScheduleItem>,
+    includeOnlineExams: Boolean,
+    supportsOfficialExams: Boolean,
+    demo: Boolean,
+    chaoxing: ChaoxingUiState,
+    semester: Semester?,
+    fetchedAt: Long,
+    onShowOnlineExams: () -> Unit,
+    onEditExam: (ScheduleItem?) -> Unit,
+    onToggleOnlineCompleted: (String) -> Unit,
+    onOpenChaoxingSync: () -> Unit
+) {
     val anchor = runCatching { LocalDate.parse(semester?.startDate?.take(10)) }.getOrNull() ?: schoolToday()
     var now by remember { mutableStateOf(java.time.ZonedDateTime.now(SchoolZone)) }
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { now = java.time.ZonedDateTime.now(SchoolZone) }
     LaunchedEffect(Unit) { while (true) { now = java.time.ZonedDateTime.now(SchoolZone); kotlinx.coroutines.delay(30_000) } }
-    val sorted = remember(exams, anchor, now) { orderedExams(exams, anchor, now) }
-    val upcoming = remember(sorted, anchor, now) { sorted.filter { it.isUpcoming(now, anchor) && it.date(anchor) != null } }
-    val nextExam = upcoming.firstOrNull()
-    val laterByDate = remember(upcoming, nextExam) {
-        upcoming.drop(if (nextExam != null) 1 else 0).groupBy { it.date(anchor) }
+    val nowMillis = now.toInstant().toEpochMilli()
+
+    val allMerged = remember(officialExams, scheduleItems) {
+        ScheduleAggregator.mergedExamItems(officialExams, scheduleItems)
     }
-    val pendingExams = remember(sorted, anchor, now) { sorted.filter { it.date(anchor) == null } }
-    val completedExams = remember(sorted, anchor, now) { sorted.filter { it.date(anchor) != null && !it.isUpcoming(now, anchor) } }
+    val hiddenOnlineExamCount = remember(allMerged, includeOnlineExams) {
+        if (includeOnlineExams) 0 else allMerged.count { it.isOnline }
+    }
+    val visibleItems = remember(allMerged, includeOnlineExams) {
+        allMerged.filter { includeOnlineExams || !it.isOnline }
+    }
+
+    val upcoming = remember(visibleItems, anchor, nowMillis) {
+        visibleItems
+            .filter { !it.isEnded(nowMillis, anchor) && it.exam.date(anchor) != null }
+            .sortedWith(compareBy<ExamDisplayItem>({ it.startMillis(anchor) ?: Long.MAX_VALUE }, { it.exam.time }, { it.exam.course }))
+    }
+    val nextExam = upcoming.firstOrNull()
+    val laterByDate = remember(upcoming, nextExam, anchor) {
+        upcoming.drop(if (nextExam != null) 1 else 0).groupBy { it.exam.date(anchor) }
+    }
+    val pendingExams = remember(visibleItems, anchor) {
+        visibleItems.filter { it.exam.date(anchor) == null && !it.isCompleted }
+    }
+    val completedExams = remember(visibleItems, anchor, nowMillis) {
+        visibleItems.filter {
+            it.isEnded(nowMillis, anchor) || (it.isCompleted && it.exam.date(anchor) == null)
+        }.sortedWith(compareByDescending<ExamDisplayItem> { it.startMillis(anchor) ?: 0L }.thenBy { it.exam.course })
+    }
     var showCompleted by rememberSaveable { mutableStateOf(false) }
 
     LazyColumn(
@@ -202,19 +314,65 @@ private fun ExamList(exams: List<Exam>, semester: Semester?, fetchedAt: Long) {
         verticalArrangement = Arrangement.spacedBy(16.dp),
         modifier = Modifier.fillMaxSize().testTag("examsList")
     ) {
-        if (sorted.isEmpty()) {
-            item { EmptyMessage("当前学期暂无考试安排", "学校公布安排后，可在这里刷新查看。") }
+        if (visibleItems.isEmpty()) {
+            item {
+                if (hiddenOnlineExamCount > 0) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        EmptyMessage(
+                            "有 $hiddenOnlineExamCount 场线上考试未在此显示",
+                            "当前未开启「考试安排显示线上考试」，仅在日程与 DDL 中展示。"
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(onClick = onShowOnlineExams) { Text("显示线上考试") }
+                            OutlinedButton(onClick = { onEditExam(null) }) { Text("添加考试") }
+                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        EmptyMessage(
+                            "还没有考试安排",
+                            if (supportsOfficialExams) {
+                                "学校排考后会出现在这里，也可点击右上角 + 添加四六级或线上考试。"
+                            } else {
+                                "可点击右上角 + 手动添加考试，或同步学习通自动获取线上考试。"
+                            }
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(onClick = { onEditExam(null) }) { Text("添加考试") }
+                            if (!supportsOfficialExams && !demo && !chaoxing.isConnected) {
+                                OutlinedButton(onClick = onOpenChaoxingSync) { Text("同步学习通线上考试") }
+                            }
+                        }
+                    }
+                }
+            }
         } else {
-            nextExam?.let { exam ->
-                item(key = "next:${exam.id}") {
+            nextExam?.let { item ->
+                val exam = item.exam
+                item(key = "next:${item.id}") {
                     Card(
-                        Modifier.fillMaxWidth(),
+                        onClick = { item.scheduleItem?.let(onEditExam) },
+                        enabled = item.scheduleItem != null,
+                        modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(24.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
                     ) {
                         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("下一场考试", style = MaterialTheme.typography.labelLarge)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("下一场考试", style = MaterialTheme.typography.labelLarge)
+                                    if (item.isCustom) {
+                                        ExamTypeBadge(isOnline = item.isOnline)
+                                    }
+                                }
                                 val remaining = exam.remainingText(anchor, now)
                                 if (remaining.isNotEmpty()) {
                                     Surface(shape = RoundedCornerShape(999.dp), color = MaterialTheme.colorScheme.primary) {
@@ -229,10 +387,13 @@ private fun ExamList(exams: List<Exam>, semester: Semester?, fetchedAt: Long) {
                             }
                             Text(exam.course.ifBlank { exam.name.ifBlank { "考试" } }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                             Text(exam.time.ifEmpty { "考试时间待公布" }, style = MaterialTheme.typography.bodyMedium)
+                            val placePrefix = if (item.isOnline) "平台：" else "考场："
+                            val seatSuffix = if (!item.isOnline && exam.seat.isNotBlank()) " · 座位 ${exam.seat}" else ""
                             Text(
-                                "考场：${exam.room.ifEmpty { "待公布" }}${if (exam.seat.isNotBlank()) " · 座位 ${exam.seat}" else ""}",
+                                "$placePrefix${exam.room.ifEmpty { "待公布" }}$seatSuffix",
                                 style = MaterialTheme.typography.bodyMedium
                             )
+                            if (exam.name.isNotBlank()) Text(exam.name, style = MaterialTheme.typography.bodySmall)
                             if (exam.note.isNotBlank()) Text(exam.note, style = MaterialTheme.typography.bodySmall)
                         }
                     }
@@ -242,8 +403,17 @@ private fun ExamList(exams: List<Exam>, semester: Semester?, fetchedAt: Long) {
             laterByDate.forEach { (date, list) ->
                 item(key = "date:$date") {
                     GroupedSection(title = "$date · ${list.size} 场") {
-                        list.forEach { exam ->
-                            item { shape -> ExamRow(exam, anchor, now, shape) }
+                        list.forEach { item ->
+                            item { shape ->
+                                ExamRow(
+                                    item = item,
+                                    anchor = anchor,
+                                    now = now,
+                                    shape = shape,
+                                    onClick = item.scheduleItem?.let { s -> ({ onEditExam(s) }) },
+                                    onToggleOnlineCompleted = item.scheduleItem?.takeIf { item.isOnline }?.let { s -> ({ onToggleOnlineCompleted(s.id) }) }
+                                )
+                            }
                         }
                     }
                 }
@@ -252,8 +422,17 @@ private fun ExamList(exams: List<Exam>, semester: Semester?, fetchedAt: Long) {
             if (pendingExams.isNotEmpty()) {
                 item(key = "pending") {
                     GroupedSection(title = "时间待定 · ${pendingExams.size} 场") {
-                        pendingExams.forEach { exam ->
-                            item { shape -> ExamRow(exam, anchor, now, shape) }
+                        pendingExams.forEach { item ->
+                            item { shape ->
+                                ExamRow(
+                                    item = item,
+                                    anchor = anchor,
+                                    now = now,
+                                    shape = shape,
+                                    onClick = item.scheduleItem?.let { s -> ({ onEditExam(s) }) },
+                                    onToggleOnlineCompleted = item.scheduleItem?.takeIf { item.isOnline }?.let { s -> ({ onToggleOnlineCompleted(s.id) }) }
+                                )
+                            }
                         }
                     }
                 }
@@ -279,55 +458,115 @@ private fun ExamList(exams: List<Exam>, semester: Semester?, fetchedAt: Long) {
                             }
                         }
                         if (showCompleted) {
-                            completedExams.forEach { exam ->
-                                item { shape -> ExamRow(exam, anchor, now, shape, muted = true) }
+                            completedExams.forEach { item ->
+                                item { shape ->
+                                    ExamRow(
+                                        item = item,
+                                        anchor = anchor,
+                                        now = now,
+                                        shape = shape,
+                                        muted = true,
+                                        onClick = item.scheduleItem?.let { s -> ({ onEditExam(s) }) },
+                                        onToggleOnlineCompleted = item.scheduleItem?.takeIf { item.isOnline }?.let { s -> ({ onToggleOnlineCompleted(s.id) }) }
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
         }
-        item {
-            Text(
-                "更新于 ${updated(fetchedAt)} · 可离线查看",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
-            )
+        if (supportsOfficialExams && fetchedAt > 0L) {
+            item {
+                Text(
+                    "更新于 ${updated(fetchedAt)} · 可离线查看",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun ExamRow(exam: Exam, anchor: LocalDate, now: java.time.ZonedDateTime, shape: androidx.compose.ui.graphics.Shape, muted: Boolean = false) {
-    Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    exam.course.ifBlank { exam.name.ifBlank { "考试" } },
-                    Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = if (muted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
-                )
-                val remaining = exam.remainingText(anchor, now)
-                if (remaining.isNotEmpty()) {
+private fun ExamTypeBadge(isOnline: Boolean) {
+    val color = if (isOnline) Color(0xFF0D9488) else Color(0xFF5B65DC)
+    Surface(shape = RoundedCornerShape(999.dp), color = color.copy(alpha = 0.14f)) {
+        Text(
+            if (isOnline) "线上" else "自定义",
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+            style = MaterialTheme.typography.labelSmall,
+            color = color
+        )
+    }
+}
+
+@Composable
+private fun ExamRow(
+    item: ExamDisplayItem,
+    anchor: LocalDate,
+    now: java.time.ZonedDateTime,
+    shape: androidx.compose.ui.graphics.Shape,
+    muted: Boolean = false,
+    onClick: (() -> Unit)? = null,
+    onToggleOnlineCompleted: (() -> Unit)? = null
+) {
+    val exam = item.exam
+    Surface(
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clip(shape).clickable(onClick = onClick) else Modifier)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        remaining,
-                        modifier = Modifier.testTag("examCountdown:${exam.id}"),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (muted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
+                        exam.course.ifBlank { exam.name.ifBlank { "考试" } },
+                        Modifier.weight(1f, fill = false),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Medium,
+                        textDecoration = if (item.isCompleted) TextDecoration.LineThrough else TextDecoration.None,
+                        color = if (muted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
                     )
+                    if (item.isCustom) {
+                        ExamTypeBadge(isOnline = item.isOnline)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    val remaining = exam.remainingText(anchor, now)
+                    if (remaining.isNotEmpty() && !item.isCompleted) {
+                        Text(
+                            remaining,
+                            modifier = Modifier.testTag("examCountdown:${exam.id}"),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (muted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
+                Text(exam.time.ifEmpty { "考试时间待公布" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val placePrefix = if (item.isOnline) "平台：" else "考场："
+                val seatSuffix = if (!item.isOnline && exam.seat.isNotBlank()) " · 座位 ${exam.seat}" else ""
+                Text(
+                    "$placePrefix${exam.room.ifEmpty { "待公布" }}$seatSuffix",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (exam.name.isNotBlank()) Text(exam.name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (exam.note.isNotBlank()) Text(exam.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text(exam.time.ifEmpty { "考试时间待公布" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(
-                "考场：${exam.room.ifEmpty { "待公布" }}${if (exam.seat.isNotBlank()) " · 座位 ${exam.seat}" else ""}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            if (exam.name.isNotBlank()) Text(exam.name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (exam.note.isNotBlank()) Text(exam.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (onToggleOnlineCompleted != null) {
+                DeadlineCheckCircle(
+                    checked = item.isCompleted,
+                    accent = Color(0xFF0D9488),
+                    onToggle = onToggleOnlineCompleted
+                )
+            }
         }
     }
 }

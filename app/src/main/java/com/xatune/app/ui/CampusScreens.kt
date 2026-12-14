@@ -702,12 +702,13 @@ private fun CalendarSyncSection(
 
     fun enableAfterGrant() {
         val current = CalendarSyncManager.refreshState(context)
-        val ensureBoth = !current.includeCourses && !current.includeExams
+        val ensureAll = !current.includeCourses && !current.includeExams && !current.includeScheduleItems
         CalendarSyncManager.updateSettings(
             context = context,
             enabled = true,
-            includeCourses = if (ensureBoth) true else current.includeCourses,
-            includeExams = if (ensureBoth) true else current.includeExams
+            includeCourses = if (ensureAll) true else current.includeCourses,
+            includeExams = if (ensureAll) true else current.includeExams,
+            includeScheduleItems = if (ensureAll) true else current.includeScheduleItems
         )
         scope.launch {
             CalendarSyncManager.syncCurrentAccount(context, manual = true)
@@ -753,17 +754,13 @@ private fun CalendarSyncSection(
     }
 
     val footer = if (!syncState.enabled) {
-        if (coursesOnly) {
-            "将当前学期课程写入系统日历专属分组，不添加系统日历提醒闹钟，退出登录不删除已写入日程。"
-        } else {
-            "将当前学期课程与考试写入系统日历专属分组，不添加系统日历提醒闹钟，退出登录不删除已写入日程。"
-        }
+        "将当前学期课程、考试、日程与 DDL 写入系统日历专属分组，不添加系统日历提醒闹钟，退出登录不删除已写入日程。"
     } else {
         when {
             !hasPermission -> "未获得系统日历读写权限，开启后才会同步。"
             !syncState.lastError.isNullOrBlank() -> syncState.lastError
             syncState.lastSyncedAt != null -> "上次更新：${moneyTime(syncState.lastSyncedAt!!)}"
-            else -> if (coursesOnly) "已开启自动更新，课表更新时自动同步。" else "已开启自动更新，课表或考试更新时自动同步。"
+            else -> "已开启自动更新，课表、考试或日程更新时自动同步。"
         }
     }
 
@@ -772,7 +769,7 @@ private fun CalendarSyncSection(
             GroupedToggleRow(
                 shape = shape,
                 title = "写入日历日程",
-                subtitle = if (coursesOnly) "自动同步当前学期课程到系统日历" else "自动同步当前学期课程与考试到系统日历",
+                subtitle = "自动同步当前学期课程、考试、日程与 DDL 到系统日历",
                 checked = syncState.enabled,
                 onCheckedChange = { target ->
                     if (busy || target == syncState.enabled) return@GroupedToggleRow
@@ -796,30 +793,28 @@ private fun CalendarSyncSection(
         }
 
         if (syncState.enabled) {
-            if (!coursesOnly) {
-                item { shape ->
-                    Box {
-                        GroupedNavigationRow(
-                            shape = shape,
-                            title = "日历方式",
-                            value = syncState.layout.label,
-                            enabled = !busy && !syncState.syncing,
-                            modifier = Modifier.testTag("calendarSyncLayout"),
-                            onClick = { layoutMenuOpen = true }
-                        )
-                        DropdownMenu(layoutMenuOpen, { layoutMenuOpen = false }) {
-                            CalendarSyncLayout.entries.forEach { option ->
-                                DropdownMenuItem(
-                                    text = { Text(option.label) },
-                                    onClick = {
-                                        layoutMenuOpen = false
-                                        if (option != syncState.layout) {
-                                            CalendarSyncManager.updateSettings(context, layout = option)
-                                            scope.launch { CalendarSyncManager.syncCurrentAccount(context, manual = true) }
-                                        }
+            item { shape ->
+                Box {
+                    GroupedNavigationRow(
+                        shape = shape,
+                        title = "日历方式",
+                        value = syncState.layout.label,
+                        enabled = !busy && !syncState.syncing,
+                        modifier = Modifier.testTag("calendarSyncLayout"),
+                        onClick = { layoutMenuOpen = true }
+                    )
+                    DropdownMenu(layoutMenuOpen, { layoutMenuOpen = false }) {
+                        CalendarSyncLayout.entries.forEach { option ->
+                            DropdownMenuItem(
+                                text = { Text(option.label) },
+                                onClick = {
+                                    layoutMenuOpen = false
+                                    if (option != syncState.layout) {
+                                        CalendarSyncManager.updateSettings(context, layout = option)
+                                        scope.launch { CalendarSyncManager.syncCurrentAccount(context, manual = true) }
                                     }
-                                )
-                            }
+                                }
+                            )
                         }
                     }
                 }
@@ -832,7 +827,7 @@ private fun CalendarSyncSection(
                     checked = syncState.includeCourses,
                     onCheckedChange = { target ->
                         if (busy || syncState.syncing || target == syncState.includeCourses) return@GroupedToggleRow
-                        if (!target && (coursesOnly || !syncState.includeExams)) {
+                        if (!target && !syncState.includeExams && !syncState.includeScheduleItems) {
                             requestDisable()
                         } else {
                             CalendarSyncManager.updateSettings(context, includeCourses = target)
@@ -844,25 +839,42 @@ private fun CalendarSyncSection(
                 )
             }
 
-            if (!coursesOnly) {
-                item { shape ->
-                    GroupedToggleRow(
-                        shape = shape,
-                        title = "写入考试",
-                        checked = syncState.includeExams,
-                        onCheckedChange = { target ->
-                            if (busy || syncState.syncing || target == syncState.includeExams) return@GroupedToggleRow
-                            if (!target && !syncState.includeCourses) {
-                                requestDisable()
-                            } else {
-                                CalendarSyncManager.updateSettings(context, includeExams = target)
-                                scope.launch { CalendarSyncManager.syncCurrentAccount(context, manual = true) }
-                            }
-                        },
-                        enabled = !busy && !syncState.syncing,
-                        switchModifier = Modifier.testTag("calendarSyncExams")
-                    )
-                }
+            item { shape ->
+                GroupedToggleRow(
+                    shape = shape,
+                    title = "写入考试",
+                    checked = syncState.includeExams,
+                    onCheckedChange = { target ->
+                        if (busy || syncState.syncing || target == syncState.includeExams) return@GroupedToggleRow
+                        if (!target && !syncState.includeCourses && !syncState.includeScheduleItems) {
+                            requestDisable()
+                        } else {
+                            CalendarSyncManager.updateSettings(context, includeExams = target)
+                            scope.launch { CalendarSyncManager.syncCurrentAccount(context, manual = true) }
+                        }
+                    },
+                    enabled = !busy && !syncState.syncing,
+                    switchModifier = Modifier.testTag("calendarSyncExams")
+                )
+            }
+
+            item { shape ->
+                GroupedToggleRow(
+                    shape = shape,
+                    title = "写入日程与 DDL",
+                    checked = syncState.includeScheduleItems,
+                    onCheckedChange = { target ->
+                        if (busy || syncState.syncing || target == syncState.includeScheduleItems) return@GroupedToggleRow
+                        if (!target && !syncState.includeCourses && !syncState.includeExams) {
+                            requestDisable()
+                        } else {
+                            CalendarSyncManager.updateSettings(context, includeScheduleItems = target)
+                            scope.launch { CalendarSyncManager.syncCurrentAccount(context, manual = true) }
+                        }
+                    },
+                    enabled = !busy && !syncState.syncing,
+                    switchModifier = Modifier.testTag("calendarSyncSchedule")
+                )
             }
 
             if (!hasPermission) {
@@ -969,10 +981,17 @@ fun ReminderScreen(
         pending = null
     }
     fun update(settings: ReminderSettings) {
-        if ((settings.classes || settings.exams) && Build.VERSION.SDK_INT >= 33 && !SystemCoordinator.notificationsAllowed(context)) {
+        if ((settings.classes || settings.exams || settings.ddlEnabled || settings.eventEnabled) &&
+            Build.VERSION.SDK_INT >= 33 && !SystemCoordinator.notificationsAllowed(context)
+        ) {
             pending = settings
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else controller.saveReminders(settings)
+    }
+    fun formatLeadLabel(minutes: Int): String = when {
+        minutes == 0 -> "准时"
+        minutes >= 60 && minutes % 60 == 0 -> "${minutes / 60} 小时"
+        else -> "$minutes 分钟"
     }
     var editingTime by remember { mutableStateOf<String?>(null) }
     var leadMenu by remember { mutableStateOf<String?>(null) }
@@ -1024,85 +1043,181 @@ fun ReminderScreen(
                 }
             }
 
-            if (!coursesOnly) {
-                item {
-                    GroupedSection(title = "考试提醒") {
+            item {
+                GroupedSection(title = "考试提醒") {
+                    item { shape ->
+                        GroupedToggleRow(
+                            shape = shape,
+                            title = "考试提醒",
+                            subtitle = if (coursesOnly) "根据手动添加的考试安排发送通知" else "根据当前学期考试与手动考试安排发送通知",
+                            checked = options.exams,
+                            onCheckedChange = { update(options.copy(exams = it)) },
+                            icon = Icons.Default.Assignment,
+                            enabled = !state.busy
+                        )
+                    }
+                    if (options.exams) {
                         item { shape ->
                             GroupedToggleRow(
                                 shape = shape,
-                                title = "考试提醒",
-                                subtitle = "根据当前学期的考试安排发送通知",
-                                checked = options.exams,
-                                onCheckedChange = { update(options.copy(exams = it)) },
-                                icon = Icons.Default.Assignment,
+                                title = "前一天提醒",
+                                subtitle = "考前一天 ${"%02d:%02d".format(options.eveMinutes / 60, options.eveMinutes % 60)}",
+                                checked = options.eve,
+                                onCheckedChange = { update(options.copy(eve = it)) },
                                 enabled = !state.busy
                             )
                         }
-                        if (options.exams) {
+                        if (options.eve) {
                             item { shape ->
-                                GroupedToggleRow(
+                                GroupedNavigationRow(
                                     shape = shape,
-                                    title = "前一天提醒",
-                                    subtitle = "考前一天 ${"%02d:%02d".format(options.eveMinutes / 60, options.eveMinutes % 60)}",
-                                    checked = options.eve,
-                                    onCheckedChange = { update(options.copy(eve = it)) },
-                                    enabled = !state.busy
+                                    title = "前一天提醒时间",
+                                    value = "%02d:%02d".format(options.eveMinutes / 60, options.eveMinutes % 60),
+                                    onClick = { editingTime = "eve" }
                                 )
                             }
-                            if (options.eve) {
-                                item { shape ->
+                        }
+                        item { shape ->
+                            GroupedToggleRow(
+                                shape = shape,
+                                title = "当天早间提醒",
+                                subtitle = "考试当天 ${"%02d:%02d".format(options.morningMinutes / 60, options.morningMinutes % 60)}",
+                                checked = options.morning,
+                                onCheckedChange = { update(options.copy(morning = it)) },
+                                enabled = !state.busy
+                            )
+                        }
+                        if (options.morning) {
+                            item { shape ->
+                                GroupedNavigationRow(
+                                    shape = shape,
+                                    title = "当天早间时间",
+                                    value = "%02d:%02d".format(options.morningMinutes / 60, options.morningMinutes % 60),
+                                    onClick = { editingTime = "morning" }
+                                )
+                            }
+                        }
+                        item { shape ->
+                            GroupedToggleRow(
+                                shape = shape,
+                                title = "开考前提醒",
+                                subtitle = "开考前 ${options.examLead} 分钟再次提醒",
+                                checked = options.before,
+                                onCheckedChange = { update(options.copy(before = it)) },
+                                enabled = !state.busy
+                            )
+                        }
+                        if (options.before) {
+                            item { shape ->
+                                Box {
                                     GroupedNavigationRow(
                                         shape = shape,
-                                        title = "前一天提醒时间",
-                                        value = "%02d:%02d".format(options.eveMinutes / 60, options.eveMinutes % 60),
-                                        onClick = { editingTime = "eve" }
+                                        title = "开考前提前时间",
+                                        value = "${options.examLead} 分钟",
+                                        onClick = { leadMenu = "exam" }
                                     )
-                                }
-                            }
-                            item { shape ->
-                                GroupedToggleRow(
-                                    shape = shape,
-                                    title = "当天早间提醒",
-                                    subtitle = "考试当天 ${"%02d:%02d".format(options.morningMinutes / 60, options.morningMinutes % 60)}",
-                                    checked = options.morning,
-                                    onCheckedChange = { update(options.copy(morning = it)) },
-                                    enabled = !state.busy
-                                )
-                            }
-                            if (options.morning) {
-                                item { shape ->
-                                    GroupedNavigationRow(
-                                        shape = shape,
-                                        title = "当天早间时间",
-                                        value = "%02d:%02d".format(options.morningMinutes / 60, options.morningMinutes % 60),
-                                        onClick = { editingTime = "morning" }
-                                    )
-                                }
-                            }
-                            item { shape ->
-                                GroupedToggleRow(
-                                    shape = shape,
-                                    title = "开考前提醒",
-                                    subtitle = "开考前 ${options.examLead} 分钟再次提醒",
-                                    checked = options.before,
-                                    onCheckedChange = { update(options.copy(before = it)) },
-                                    enabled = !state.busy
-                                )
-                            }
-                            if (options.before) {
-                                item { shape ->
-                                    Box {
-                                        GroupedNavigationRow(
-                                            shape = shape,
-                                            title = "开考前提前时间",
-                                            value = "${options.examLead} 分钟",
-                                            onClick = { leadMenu = "exam" }
-                                        )
-                                        DropdownMenu(leadMenu == "exam", { leadMenu = null }) {
-                                            listOf(10, 15, 20, 30, 45, 60).forEach { minutes ->
-                                                DropdownMenuItem(text = { Text("$minutes 分钟") }, onClick = { leadMenu = null; update(options.copy(examLead = minutes)) })
-                                            }
+                                    DropdownMenu(leadMenu == "exam", { leadMenu = null }) {
+                                        listOf(10, 15, 20, 30, 45, 60).forEach { minutes ->
+                                            DropdownMenuItem(text = { Text("$minutes 分钟") }, onClick = { leadMenu = null; update(options.copy(examLead = minutes)) })
                                         }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                GroupedSection(
+                    title = "DDL 提醒",
+                    footer = "对未完成的作业、线上考试和线上学习按截止时间排期提醒。"
+                ) {
+                    item { shape ->
+                        GroupedToggleRow(
+                            shape = shape,
+                            title = "DDL 截止提醒",
+                            subtitle = "未来 14 天未完成 DDL 提前及当天提醒",
+                            checked = options.ddlEnabled,
+                            onCheckedChange = { update(options.copy(ddlEnabled = it)) },
+                            icon = Icons.Default.Checklist,
+                            enabled = !state.busy
+                        )
+                    }
+                    if (options.ddlEnabled) {
+                        item { shape ->
+                            Box {
+                                GroupedNavigationRow(
+                                    shape = shape,
+                                    title = "提前提醒",
+                                    value = "截止前 ${formatLeadLabel(options.effectiveDdlLead)}",
+                                    onClick = { leadMenu = "ddl" }
+                                )
+                                DropdownMenu(leadMenu == "ddl", { leadMenu = null }) {
+                                    listOf(30, 60, 120, 360, 720, 1440).forEach { minutes ->
+                                        DropdownMenuItem(
+                                            text = { Text(formatLeadLabel(minutes)) },
+                                            onClick = { leadMenu = null; update(options.copy(ddlLead = minutes)) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        item { shape ->
+                            GroupedToggleRow(
+                                shape = shape,
+                                title = "当天早间提醒",
+                                subtitle = "截止当天 ${"%02d:%02d".format(options.effectiveDdlMorningMinutes / 60, options.effectiveDdlMorningMinutes % 60)}",
+                                checked = options.effectiveDdlMorning,
+                                onCheckedChange = { update(options.copy(ddlMorning = it)) },
+                                enabled = !state.busy
+                            )
+                        }
+                        if (options.effectiveDdlMorning) {
+                            item { shape ->
+                                GroupedNavigationRow(
+                                    shape = shape,
+                                    title = "早间提醒时间",
+                                    value = "%02d:%02d".format(options.effectiveDdlMorningMinutes / 60, options.effectiveDdlMorningMinutes % 60),
+                                    onClick = { editingTime = "ddlMorning" }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                GroupedSection(
+                    title = "日程提醒",
+                    footer = "全天日程会在当天 08:30 提醒。"
+                ) {
+                    item { shape ->
+                        GroupedToggleRow(
+                            shape = shape,
+                            title = "日程提醒",
+                            subtitle = "未来 14 天自建日程开始前提醒",
+                            checked = options.eventEnabled,
+                            onCheckedChange = { update(options.copy(eventEnabled = it)) },
+                            icon = Icons.Default.EventNote,
+                            enabled = !state.busy
+                        )
+                    }
+                    if (options.eventEnabled) {
+                        item { shape ->
+                            Box {
+                                GroupedNavigationRow(
+                                    shape = shape,
+                                    title = "提前提醒",
+                                    value = if (options.effectiveEventLead == 0) "准时" else "开始前 ${formatLeadLabel(options.effectiveEventLead)}",
+                                    onClick = { leadMenu = "event" }
+                                )
+                                DropdownMenu(leadMenu == "event", { leadMenu = null }) {
+                                    listOf(0, 10, 15, 30, 60).forEach { minutes ->
+                                        DropdownMenuItem(
+                                            text = { Text(formatLeadLabel(minutes)) },
+                                            onClick = { leadMenu = null; update(options.copy(eventLead = minutes)) }
+                                        )
                                     }
                                 }
                             }
@@ -1155,7 +1270,11 @@ fun ReminderScreen(
     }
 
     editingTime?.let { kind ->
-        val minutes = if (kind == "eve") options.eveMinutes else options.morningMinutes
+        val minutes = when (kind) {
+            "eve" -> options.eveMinutes
+            "ddlMorning" -> options.effectiveDdlMorningMinutes
+            else -> options.morningMinutes
+        }
         val time = rememberTimePickerState(minutes / 60, minutes % 60, true)
         AlertDialog(
             onDismissRequest = { editingTime = null },
@@ -1165,7 +1284,13 @@ fun ReminderScreen(
                 TextButton(onClick = {
                     val value = time.hour * 60 + time.minute
                     editingTime = null
-                    update(if (kind == "eve") options.copy(eveMinutes = value) else options.copy(morningMinutes = value))
+                    update(
+                        when (kind) {
+                            "eve" -> options.copy(eveMinutes = value)
+                            "ddlMorning" -> options.copy(ddlMorningMinutes = value)
+                            else -> options.copy(morningMinutes = value)
+                        }
+                    )
                 }) { Text("保存") }
             },
             dismissButton = { TextButton(onClick = { editingTime = null }) { Text("取消") } }
@@ -1195,14 +1320,21 @@ fun WidgetSettings(onBack: () -> Unit, state: CampusState, isStandalone: Boolean
         if (!WidgetPinning.openPermissionSettings(context)) message = "无法打开设置，请手动进入系统设置 → 应用 → XATune → 权限。"
     }
     val widgets = when {
-        isStandalone -> listOf(Triple("课程", "今日课程安排，上完后自动切换明天", CourseWidget::class.java))
+        isStandalone -> listOf(
+            Triple("课程", "今日课程安排，上完后自动切换明天", CourseWidget::class.java),
+            Triple("DDL 与待办", "即将截止的作业、线上考试和学习任务", DeadlineWidget::class.java),
+            Triple("考试倒计时", "自建考试与线上考试倒计时", ExamWidget::class.java)
+        )
         isGraduate -> listOf(
             Triple("课程", "今日课程安排，上完后自动切换明天", CourseWidget::class.java),
+            Triple("DDL 与待办", "即将截止的作业、线上考试和学习任务", DeadlineWidget::class.java),
+            Triple("考试倒计时", "自建考试与线上考试倒计时", ExamWidget::class.java),
             Triple("宿舍电费", "电费余额一眼可见，支持手动刷新", ElectricityWidget::class.java),
             Triple("假期倒计时", "查看距离下一个校园假期还有几天", HolidayWidget::class.java)
         )
         else -> listOf(
             Triple("课程", "今日课程安排，上完后自动切换明天", CourseWidget::class.java),
+            Triple("DDL 与待办", "即将截止的作业、线上考试和学习任务", DeadlineWidget::class.java),
             Triple("考试倒计时", "最近一场考试倒计时、考场与后续场次", ExamWidget::class.java),
             Triple("宿舍电费", "电费余额一眼可见，支持手动刷新", ElectricityWidget::class.java),
             Triple("假期倒计时", "查看距离下一个校园假期还有几天", HolidayWidget::class.java)
@@ -1228,6 +1360,7 @@ fun WidgetSettings(onBack: () -> Unit, state: CampusState, isStandalone: Boolean
                                 value = "添加",
                                 icon = when (label) {
                                     "课程" -> Icons.Default.CalendarMonth
+                                    "DDL 与待办" -> Icons.Default.Checklist
                                     "考试倒计时" -> Icons.Default.School
                                     "宿舍电费" -> Icons.Default.Bolt
                                     else -> Icons.Default.EventAvailable

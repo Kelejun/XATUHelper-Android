@@ -32,7 +32,9 @@ data class UiState(
     val periodSchedule: PeriodScheduleConfig = PeriodScheduleConfig.xatuDefault,
     val standaloneSchoolName: String? = null,
     val standaloneSemesters: List<StandaloneSemester> = emptyList(),
-    val lastImportedSchoolId: String? = null
+    val lastImportedSchoolId: String? = null,
+    val scheduleItems: List<ScheduleItem> = emptyList(),
+    val includeOnlineExamInNextExam: Boolean = false
 ) {
     val isStandalone: Boolean get() = appMode == AppMode.STANDALONE
     val isCampus: Boolean get() = appMode == AppMode.CAMPUS
@@ -52,6 +54,9 @@ class HelperViewModel(
     private val onLogoutCleanup: () -> Unit = {},
     private val onCasUnbindCleanup: () -> Unit = {},
     private val freeClassroomService: FreeClassroomService? = null,
+    private val scheduleStore: ScheduleStorage = InMemoryScheduleStore(),
+    private val schedulePreferences: SchedulePreferencesStorage = InMemorySchedulePreferences(),
+    private val chaoxingController: ChaoxingController? = null,
     private val syncSystems: suspend () -> Unit = {}
 ) : ViewModel() {
     val updateState = updates?.state ?: MutableStateFlow(UpdateUi()).asStateFlow()
@@ -75,8 +80,12 @@ class HelperViewModel(
     fun automaticUpdates(enabled: Boolean) {
         viewModelScope.launch { updates?.configure { it.copy(automatic = enabled) }; updateSchedule() }
     }
-    private val mutable = MutableStateFlow(UiState())
+    private val mutable = MutableStateFlow(UiState(includeOnlineExamInNextExam = schedulePreferences.includeOnlineExamInNextExam))
     val state = mutable.asStateFlow()
+    val chaoxingState: StateFlow<ChaoxingUiState> =
+        chaoxingController?.state ?: MutableStateFlow(ChaoxingUiState()).asStateFlow()
+    val hubSegmentFlow: StateFlow<String> = schedulePreferences.hubSegmentFlow
+    val scheduleDisplayModeFlow: StateFlow<ScheduleDisplayMode> = schedulePreferences.displayModeFlow
     val campus = campusRepository?.let { CampusController(it, viewModelScope, syncSystems) }
     val destination = MutableStateFlow<String?>(null)
     fun webSessionExpired() { mutable.update { it.copy(needsLogin = true) } }
@@ -85,14 +94,29 @@ class HelperViewModel(
     fun consumeDestination() { destination.value = null }
     fun resume() {
         automaticForeground = true
-        if (state.value.isStandalone) {
-            if (state.value.starting) return
-            viewModelScope.launch { campus?.load(); runCatching { syncSystems() } }
+        val s = state.value
+        mutable.update { it.copy(includeOnlineExamInNextExam = schedulePreferences.includeOnlineExamInNextExam) }
+        if (s.isStandalone) {
+            if (s.starting) return
+            viewModelScope.launch {
+                campus?.load()
+                runCatching { syncSystems() }
+                if (!s.demo && chaoxingState.value.isConnected) {
+                    syncChaoxing(force = false)
+                }
+            }
             return
         }
         campus?.resumeAutomaticUpdates()
-        if (state.value.starting) return
-        viewModelScope.launch { campus?.load(); runCatching { syncSystems() }; startAutomaticUpdates() }
+        if (s.starting) return
+        viewModelScope.launch {
+            campus?.load()
+            runCatching { syncSystems() }
+            startAutomaticUpdates()
+            if (!s.demo && s.appMode != AppMode.UNAUTHENTICATED && chaoxingState.value.isConnected) {
+                syncChaoxing(force = false)
+            }
+        }
     }
     fun pauseAutomaticUpdates() { automaticForeground = false; campus?.pauseAutomaticUpdates(); automaticJob?.cancel(); planSyncJob?.cancel(); automaticAcademicKeys.toList().forEach { academicJobs[it]?.cancel() } }
     private var automaticForeground = true
@@ -261,6 +285,7 @@ class HelperViewModel(
                         reducedInformationUpdates = reducedUpdates,
                         lastImportedSchoolId = lastSchoolId
                     )
+                    reloadScheduleAndChaoxing(STANDALONE_ACCOUNT_ID)
                     campus?.load()
                     runCatching { syncSystems() }
                     return@launch
@@ -340,8 +365,10 @@ class HelperViewModel(
                     campusIdentity = savedIdentity,
                     graduateCasBound = savedIdentity == CampusIdentity.GRADUATE && repository.isGraduateCasBound(account),
                     periodSchedule = PeriodScheduleConfig.xatuDefault,
-                    lastImportedSchoolId = lastSchoolId
+                    lastImportedSchoolId = lastSchoolId,
+                    includeOnlineExamInNextExam = schedulePreferences.includeOnlineExamInNextExam
                 )
+                reloadScheduleAndChaoxing(account)
                 warmCurrentTable()
                 if (savedIdentity != CampusIdentity.GRADUATE) {
                     warmExams()
@@ -693,6 +720,7 @@ class HelperViewModel(
             val lastSchoolId = state.value.lastImportedSchoolId
                 ?: repository.store.extra("universal.lastImportedSchoolId", String::class.java)
             publishStandaloneWorkspace(workspace = workspace, lastImportedSchoolId = lastSchoolId)
+            reloadScheduleAndChaoxing(STANDALONE_ACCOUNT_ID)
             campus?.load()
             runCatching { syncSystems() }
         }
@@ -700,6 +728,7 @@ class HelperViewModel(
 
     fun leaveStandaloneMode() {
         resetSessionWork()
+        chaoxingController?.clearMemory()
         Periods.current = PeriodScheduleConfig.xatuDefault
         val showWeekend = state.value.showWeekend
         val hideRemoteCourses = state.value.hideRemoteCourses
@@ -889,6 +918,7 @@ class HelperViewModel(
             warmExams()
             warmPlan()
         }
+        reloadScheduleAndChaoxing(table.account)
         campus?.load()
         runCatching { syncSystems() }
         startAutomaticUpdates()
@@ -1272,13 +1302,15 @@ class HelperViewModel(
     fun logout() {
         resetSessionWork()
         onLogoutCleanup()
+        chaoxingController?.clearMemory()
         Periods.current = PeriodScheduleConfig.xatuDefault
         val preservedIdentity = state.value.campusIdentity
         mutable.value = UiState(
             starting = false,
             appMode = AppMode.UNAUTHENTICATED,
             campusIdentity = preservedIdentity,
-            periodSchedule = PeriodScheduleConfig.xatuDefault
+            periodSchedule = PeriodScheduleConfig.xatuDefault,
+            includeOnlineExamInNextExam = schedulePreferences.includeOnlineExamInNextExam
         )
         action {
             repository.logout { campus?.load(); runCatching { syncSystems() } }
@@ -1442,6 +1474,142 @@ class HelperViewModel(
         FreeClassroom("demo-6", "教二楼-201", "教二楼", "金花", "多媒体", 100),
         FreeClassroom("demo-7", "教三楼-308", "教三楼", "金花", "普通", 70)
     )
+
+    fun scheduleAccountKey(s: UiState = state.value): String = when {
+        s.isStandalone -> STANDALONE_ACCOUNT_ID
+        s.appMode == AppMode.UNAUTHENTICATED -> ""
+        else -> s.account
+    }
+
+    private suspend fun reloadScheduleAndChaoxing(accountKey: String) {
+        val loaded = if (accountKey.isBlank()) emptyList() else withContext(Dispatchers.IO) { scheduleStore.load(accountKey) }
+        mutable.update {
+            it.copy(
+                scheduleItems = loaded,
+                includeOnlineExamInNextExam = schedulePreferences.includeOnlineExamInNextExam
+            )
+        }
+        chaoxingController?.reload(accountKey)
+    }
+
+    fun setTimetableHubSegment(segment: String) {
+        schedulePreferences.timetableHubSegment = segment
+    }
+
+    fun setScheduleDisplayMode(mode: ScheduleDisplayMode) {
+        schedulePreferences.scheduleDisplayMode = mode
+    }
+
+    fun setIncludeOnlineExamInNextExam(enabled: Boolean) {
+        schedulePreferences.includeOnlineExamInNextExam = enabled
+        mutable.update { it.copy(includeOnlineExamInNextExam = enabled) }
+        viewModelScope.launch { runCatching { syncSystems() } }
+    }
+
+    fun upsertScheduleItem(item: ScheduleItem) {
+        val account = scheduleAccountKey()
+        if (account.isBlank()) return
+        viewModelScope.launch {
+            val updated = withContext(Dispatchers.IO) { scheduleStore.upsert(account, item) }
+            mutable.update { it.copy(scheduleItems = updated) }
+            runCatching { syncSystems() }
+        }
+    }
+
+    fun deleteScheduleItem(id: String) {
+        val account = scheduleAccountKey()
+        if (account.isBlank()) return
+        viewModelScope.launch {
+            val updated = withContext(Dispatchers.IO) { scheduleStore.delete(account, id) }
+            mutable.update { it.copy(scheduleItems = updated) }
+            runCatching { syncSystems() }
+        }
+    }
+
+    fun toggleScheduleItemCompleted(id: String) {
+        val account = scheduleAccountKey()
+        if (account.isBlank()) return
+        viewModelScope.launch {
+            val updated = withContext(Dispatchers.IO) { scheduleStore.toggleCompleted(account, id) }
+            mutable.update { it.copy(scheduleItems = updated) }
+            runCatching { syncSystems() }
+        }
+    }
+
+    fun postponeScheduleItemDeadline(id: String, days: Int = 1) {
+        val account = scheduleAccountKey()
+        if (account.isBlank()) return
+        viewModelScope.launch {
+            val updated = withContext(Dispatchers.IO) { scheduleStore.postponeDeadline(account, id, days) }
+            mutable.update { it.copy(scheduleItems = updated) }
+            runCatching { syncSystems() }
+        }
+    }
+
+    fun syncChaoxing(force: Boolean = false) {
+        val s = state.value
+        val account = scheduleAccountKey(s)
+        val controller = chaoxingController ?: return
+        if (s.demo || account.isBlank()) return
+        viewModelScope.launch {
+            val updated = controller.sync(account, force)
+            if (updated != null) {
+                mutable.update { it.copy(scheduleItems = updated) }
+                runCatching { syncSystems() }
+            }
+        }
+    }
+
+    suspend fun verifyChaoxingCookie(cookieHeader: String): Boolean {
+        return chaoxingController?.verifySession(cookieHeader) ?: false
+    }
+
+    fun chaoxingCookie(): String? {
+        val account = scheduleAccountKey()
+        return if (account.isBlank()) null else chaoxingController?.cookieFor(account)
+    }
+
+    suspend fun completeChaoxingLogin(cookieHeader: String, uidHint: String?) {
+        val s = state.value
+        val account = scheduleAccountKey(s)
+        val controller = chaoxingController ?: return
+        if (s.demo || account.isBlank()) return
+        val updated = controller.completeLogin(account, cookieHeader, uidHint)
+        if (updated != null) {
+            mutable.update { it.copy(scheduleItems = updated) }
+            runCatching { syncSystems() }
+        }
+    }
+
+    fun disconnectChaoxing(removeSyncedItems: Boolean) {
+        val account = scheduleAccountKey()
+        val controller = chaoxingController ?: return
+        if (account.isBlank()) return
+        viewModelScope.launch {
+            val updated = controller.disconnect(account, removeSyncedItems)
+            if (updated != null) {
+                mutable.update { it.copy(scheduleItems = updated) }
+                runCatching { syncSystems() }
+            }
+        }
+    }
+
+    fun suggestedCourseNames(s: UiState = state.value): List<String> {
+        val tableCourses = (s.currentTable ?: s.table)?.courses.orEmpty()
+            .filter { !it.isPlaceholder }
+            .map { it.name.trim() }
+        val chaoxingCourses = chaoxingState.value.snapshot.courses.map { it.courseName.trim() }
+        return (tableCourses + chaoxingCourses)
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .sorted()
+    }
+
+    fun activeOfficialExams(s: UiState = state.value): List<Exam> = when {
+        s.demo -> demoAcademic(AcademicKind.EXAMS).exams
+        s.isUndergraduate -> s.academic[academicKey(AcademicKind.EXAMS, s.currentSemester)]?.data?.exams.orEmpty()
+        else -> emptyList()
+    }
 
     fun demo() {
         if (!BuildConfig.DEMO_ENABLED) return

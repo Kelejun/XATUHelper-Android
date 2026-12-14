@@ -199,4 +199,44 @@ class WidgetFormattingTest {
         assertNull(card.primary)
         assertEquals("暂无待考科目", card.emptyTitle)
     }
+
+    @Test fun deadlineWidgetFormatsRelativeTimesOverdueCountsTop8LimitAndRefresh() {
+        val now = ZonedDateTime.of(2026, 12, 14, 14, 0, 0, 0, SchoolZone)
+        val items = (1..10).map { idx ->
+            val ddl = when (idx) {
+                1 -> now.minusHours(2)
+                2 -> now.plusHours(3)
+                3 -> now.plusDays(1).withHour(20).withMinute(0)
+                else -> now.plusDays(idx.toLong())
+            }
+            ScheduleItem(
+                id = "ddl-$idx",
+                kind = ScheduleItemKind.HOMEWORK,
+                title = "作业$idx",
+                courseName = "课程$idx",
+                deadlineMillis = ddl.toInstant().toEpochMilli()
+            )
+        } + listOf(
+            ScheduleItem(id = "done", kind = ScheduleItemKind.HOMEWORK, title = "已完成", deadlineMillis = now.plusHours(1).toInstant().toEpochMilli(), isCompleted = true),
+            ScheduleItem(id = "noddl", kind = ScheduleItemKind.ONLINE_STUDY, title = "无DDL")
+        )
+
+        val snap = widgetDeadlineSnapshot("u1", items, now)
+        assertEquals(8, snap.deadlines.size)
+        val card = formatDeadlineWidgetCard(snap, now)
+        assertEquals(8, card.totalCount)
+        assertEquals(1, card.overdueCount)
+        assertEquals("逾期 1", card.badgeText)
+        assertEquals("项待办（1逾期）", card.summaryLabel)
+        assertEquals("已逾期", card.items[0].relativeText)
+        assertEquals("今天 17:00", card.items[1].relativeText)
+        assertEquals("明天 20:00", card.items[2].relativeText)
+
+        val emptyCard = formatDeadlineWidgetCard(widgetDeadlineSnapshot("u1", emptyList(), now), now)
+        assertEquals("暂无待办 DDL", emptyCard.emptyTitle)
+
+        val courseSnap = widgetSnapshot("u1", null, now.toLocalDate())
+        val nextRefresh = nextWidgetRefresh(courseSnap, now, deadlineSnapshot = snap)
+        assertEquals(now.plusHours(3).toInstant().toEpochMilli(), nextRefresh)
+    }
 }

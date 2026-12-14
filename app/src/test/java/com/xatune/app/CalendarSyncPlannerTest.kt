@@ -210,4 +210,72 @@ class CalendarSyncPlannerTest {
         assertEquals("abcdef0123456789", CalendarSyncPlanner.parseSyncKey(null, uri))
         assertNull(CalendarSyncPlanner.parseSyncKey("", "https://example.com"))
     }
+
+    @Test
+    fun makePlanIncludesScheduleSlotCustomExamsAndDdlDedup() {
+        val scheduleItems = listOf(
+            ScheduleItem(
+                id = "ev-all",
+                kind = ScheduleItemKind.EVENT,
+                title = "校园马拉松",
+                startMillis = LocalDate.of(2026, 12, 21).atStartOfDay(SchoolZone).toInstant().toEpochMilli(),
+                isAllDay = true
+            ),
+            ScheduleItem(
+                id = "hw-1",
+                kind = ScheduleItemKind.HOMEWORK,
+                title = "编译原理作业",
+                courseName = "编译原理",
+                deadlineMillis = LocalDate.of(2026, 12, 22).atTime(23, 59).atZone(SchoolZone).toInstant().toEpochMilli()
+            ),
+            ScheduleItem(
+                id = "hw-done",
+                kind = ScheduleItemKind.HOMEWORK,
+                title = "已完成作业",
+                deadlineMillis = LocalDate.of(2026, 12, 22).atTime(20, 0).atZone(SchoolZone).toInstant().toEpochMilli(),
+                isCompleted = true
+            ),
+            ScheduleItem(
+                id = "oe-1",
+                kind = ScheduleItemKind.ONLINE_EXAM,
+                title = "线性代数线上考",
+                deadlineMillis = LocalDate.of(2026, 12, 23).atTime(18, 0).atZone(SchoolZone).toInstant().toEpochMilli()
+            ),
+            ScheduleItem(
+                id = "ce-1",
+                kind = ScheduleItemKind.CUSTOM_EXAM,
+                title = "英语六级",
+                startMillis = LocalDate.of(2026, 12, 19).atTime(15, 0).atZone(SchoolZone).toInstant().toEpochMilli(),
+                endMillis = LocalDate.of(2026, 12, 19).atTime(17, 25).atZone(SchoolZone).toInstant().toEpochMilli()
+            )
+        )
+
+        val separateWithOnlineInExams = CalendarSyncPlanner.makePlan(
+            table = sampleTable(),
+            exams = sampleExams(),
+            layout = CalendarSyncLayout.SEPARATE,
+            includeCourses = true,
+            includeExams = true,
+            examAnchor = monday,
+            scheduleItems = scheduleItems,
+            includeScheduleItems = true,
+            includeOnlineExams = true,
+            manageScheduleSlot = true
+        )
+        assertEquals(
+            listOf(CalendarSyncSlot.COURSES, CalendarSyncSlot.EXAMS, CalendarSyncSlot.SCHEDULE),
+            separateWithOnlineInExams.activeBuckets.map { it.slot }
+        )
+        assertEquals("XATune 日程", CalendarSyncSlot.SCHEDULE.calendarTitle)
+
+        val examTitles = separateWithOnlineInExams.activeBuckets[1].events.map { it.title }
+        assertTrue("英语六级" in examTitles)
+        assertTrue("线性代数线上考" in examTitles)
+
+        val scheduleTitles = separateWithOnlineInExams.activeBuckets[2].events.map { it.title }
+        assertEquals(listOf("校园马拉松", "作业截止：编译原理作业"), scheduleTitles)
+        val marathon = separateWithOnlineInExams.activeBuckets[2].events.first { it.title == "校园马拉松" }
+        assertTrue(marathon.isAllDay)
+        assertEquals(LocalDate.of(2026, 12, 21).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(), marathon.startMillis)
+    }
 }

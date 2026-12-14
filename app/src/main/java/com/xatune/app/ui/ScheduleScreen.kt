@@ -1,0 +1,1078 @@
+package com.xatune.app.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.xatune.app.data.ChaoxingUiState
+import com.xatune.app.model.*
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+
+private const val WEEK_PAGER_CENTER = 300
+private const val WEEK_PAGER_COUNT = 601
+
+@Composable
+fun ScheduleScreen(
+    state: UiState,
+    model: HelperViewModel,
+    isActive: Boolean = true,
+    showModeHeader: Boolean = true,
+    showToolbarActions: Boolean = true,
+    onCourse: (CourseBlock) -> Unit,
+    onOpenChaoxingSync: () -> Unit,
+    onEditItem: (ScheduleItem?, ScheduleItemKind, LocalDate) -> Unit
+) {
+    val chaoxing by model.chaoxingState.collectAsStateWithLifecycle()
+    val displayMode by model.scheduleDisplayModeFlow.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            nowMillis = System.currentTimeMillis()
+            delay(30_000)
+        }
+    }
+
+    LaunchedEffect(isActive, chaoxing.isConnected, state.demo) {
+        if (isActive && !state.demo && chaoxing.isConnected) {
+            model.syncChaoxing(force = false)
+        }
+    }
+
+    val pendingToggleJobs = remember { mutableStateMapOf<String, Job>() }
+    val pendingToggleIds = remember { mutableStateListOf<String>() }
+
+    fun handleToggleCheck(item: ScheduleItem) {
+        val existingJob = pendingToggleJobs.remove(item.id)
+        if (existingJob != null) {
+            existingJob.cancel()
+            pendingToggleIds.remove(item.id)
+            return
+        }
+        if (item.isCompleted) {
+            model.toggleScheduleItemCompleted(item.id)
+            return
+        }
+        pendingToggleIds.add(item.id)
+        pendingToggleJobs[item.id] = scope.launch {
+            delay(320)
+            pendingToggleJobs.remove(item.id)
+            pendingToggleIds.remove(item.id)
+            model.toggleScheduleItemCompleted(item.id)
+        }
+    }
+
+    val table = state.currentTable?.takeIf {
+        it.kind == TableKind.STUDENT && (state.currentSemester.isBlank() || it.semester.id == state.currentSemester)
+    } ?: state.table?.takeIf {
+        it.kind == TableKind.STUDENT && (state.currentSemester.isBlank() || it.semester.id == state.currentSemester)
+    }
+    val officialExams = remember(state.academic, state.currentSemester, state.isUndergraduate, state.demo) {
+        model.activeOfficialExams(state)
+    }
+    val examAnchorDate = remember(state.semesters, state.currentSemester, table) {
+        table?.parsedMonday() ?: examAnchor(state)
+    }
+    val dataIndex = remember(
+        table,
+        officialExams,
+        state.scheduleItems,
+        state.hideRemoteCourses,
+        state.periodSchedule,
+        examAnchorDate
+    ) {
+        ScheduleDataIndex(
+            table = table,
+            officialExams = officialExams,
+            scheduleItems = state.scheduleItems,
+            hideRemoteCourses = state.hideRemoteCourses,
+            periodSchedule = state.periodSchedule,
+            examAnchor = examAnchorDate
+        )
+    }
+
+    Column(Modifier.fillMaxSize().testTag("scheduleScreen")) {
+        if (showModeHeader) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.weight(1f)) {
+                    ScheduleDisplayMode.entries.forEachIndexed { idx, mode ->
+                        SegmentedButton(
+                            selected = displayMode == mode,
+                            onClick = { model.setScheduleDisplayMode(mode) },
+                            shape = SegmentedButtonDefaults.itemShape(idx, ScheduleDisplayMode.entries.size),
+                            modifier = Modifier.testTag("scheduleMode_${mode.wireName}"),
+                            label = { Text(mode.label) }
+                        )
+                    }
+                }
+                if (showToolbarActions) {
+                    if (!state.demo) {
+                        ChaoxingToolbarButton(chaoxing = chaoxing, onClick = onOpenChaoxingSync)
+                    }
+                    FilledTonalIconButton(
+                        onClick = {
+                            val kind = if (displayMode == ScheduleDisplayMode.DEADLINES) ScheduleItemKind.HOMEWORK else ScheduleItemKind.EVENT
+                            onEditItem(null, kind, schoolToday())
+                        },
+                        modifier = Modifier.testTag("scheduleAddButton")
+                    ) {
+                        Icon(Icons.Default.Add, "新建")
+                    }
+                }
+            }
+        }
+
+        ChaoxingStatusBanner(chaoxing = chaoxing, onClick = onOpenChaoxingSync)
+
+        if (displayMode == ScheduleDisplayMode.DAY) {
+            ScheduleDayModeContent(
+                dataIndex = dataIndex,
+                table = table,
+                nowMillis = nowMillis,
+                pendingToggleIds = pendingToggleIds,
+                isRefreshing = chaoxing.isSyncing,
+                canRefresh = !state.demo && chaoxing.isConnected,
+                onRefresh = { model.syncChaoxing(force = true) },
+                onCourse = onCourse,
+                onToggleCheck = ::handleToggleCheck,
+                onEditItem = onEditItem,
+                onPostpone = { model.postponeScheduleItemDeadline(it, 1) },
+                onDelete = model::deleteScheduleItem
+            )
+        } else {
+            ScheduleDeadlineBoardContent(
+                items = state.scheduleItems,
+                nowMillis = nowMillis,
+                demo = state.demo,
+                chaoxing = chaoxing,
+                pendingToggleIds = pendingToggleIds,
+                isRefreshing = chaoxing.isSyncing,
+                canRefresh = !state.demo && chaoxing.isConnected,
+                onRefresh = { model.syncChaoxing(force = true) },
+                onToggleCheck = ::handleToggleCheck,
+                onEditItem = { item -> onEditItem(item, item?.kind ?: ScheduleItemKind.HOMEWORK, schoolToday()) },
+                onAddDdl = { onEditItem(null, ScheduleItemKind.HOMEWORK, schoolToday()) },
+                onPostpone = { model.postponeScheduleItemDeadline(it, 1) },
+                onDelete = model::deleteScheduleItem,
+                onOpenChaoxingSync = onOpenChaoxingSync
+            )
+        }
+    }
+}
+
+@Composable
+fun ChaoxingToolbarButton(
+    chaoxing: ChaoxingUiState,
+    onClick: () -> Unit
+) {
+    IconButton(onClick = onClick, modifier = Modifier.testTag("chaoxingToolbarButton")) {
+        when {
+            chaoxing.isSyncing -> CircularProgressIndicator(
+                modifier = Modifier.size(20.dp),
+                strokeWidth = 2.dp
+            )
+            chaoxing.authExpired -> Icon(
+                Icons.Default.CloudOff,
+                contentDescription = "学习通登录已失效",
+                tint = Color(0xFFEA580C)
+            )
+            chaoxing.isConnected -> Icon(
+                Icons.Default.CloudDone,
+                contentDescription = "学习通已连接",
+                tint = Color(0xFF0D9488)
+            )
+            else -> Icon(
+                Icons.Default.CloudQueue,
+                contentDescription = "连接学习通"
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChaoxingStatusBanner(
+    chaoxing: ChaoxingUiState,
+    onClick: () -> Unit
+) {
+    val bannerText = when {
+        chaoxing.authExpired -> "学习通登录态已失效，点击重新登录"
+        !chaoxing.error.isNullOrBlank() -> "学习通同步提示：${chaoxing.error}"
+        else -> null
+    } ?: return
+
+    val isExpired = chaoxing.authExpired
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = if (isExpired) Color(0xFFEA580C).copy(alpha = 0.14f) else MaterialTheme.colorScheme.secondaryContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 4.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                if (isExpired) Icons.Default.Warning else Icons.Default.Info,
+                contentDescription = null,
+                tint = if (isExpired) Color(0xFFEA580C) else MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                bannerText,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text("查看", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ScheduleDayModeContent(
+    dataIndex: ScheduleDataIndex,
+    table: Timetable?,
+    nowMillis: Long,
+    pendingToggleIds: List<String>,
+    isRefreshing: Boolean,
+    canRefresh: Boolean,
+    onRefresh: () -> Unit,
+    onCourse: (CourseBlock) -> Unit,
+    onToggleCheck: (ScheduleItem) -> Unit,
+    onEditItem: (ScheduleItem?, ScheduleItemKind, LocalDate) -> Unit,
+    onPostpone: (String) -> Unit,
+    onDelete: (String) -> Unit
+) {
+    val today = Instant.ofEpochMilli(nowMillis).atZone(SchoolZone).toLocalDate()
+    val anchorMonday = remember(today) { mondayOf(today) }
+    var selectedDate by remember { mutableStateOf(today) }
+    val pagerState = rememberPagerState(initialPage = WEEK_PAGER_CENTER, pageCount = { WEEK_PAGER_COUNT })
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    var programmaticScroll by remember { mutableStateOf(false) }
+
+    val displayedWeekStart = remember(pagerState.currentPage, anchorMonday) {
+        anchorMonday.plusWeeks((pagerState.currentPage - WEEK_PAGER_CENTER).toLong())
+    }
+
+    LaunchedEffect(dataIndex.activeDays) {
+        dataIndex.targetRowIndex(selectedDate)?.let { idx ->
+            programmaticScroll = true
+            listState.scrollToItem(idx)
+            programmaticScroll = false
+        }
+    }
+
+    LaunchedEffect(listState.firstVisibleItemIndex, dataIndex.activeDays) {
+        if (programmaticScroll) return@LaunchedEffect
+        val day = dataIndex.activeDays.getOrNull(listState.firstVisibleItemIndex) ?: return@LaunchedEffect
+        if (day != selectedDate) {
+            selectedDate = day
+            val weekDiff = Math.floorDiv(ChronoUnit.DAYS.between(anchorMonday, mondayOf(day)), 7).toInt()
+            val targetPage = (WEEK_PAGER_CENTER + weekDiff).coerceIn(0, WEEK_PAGER_COUNT - 1)
+            if (targetPage != pagerState.currentPage) {
+                pagerState.animateScrollToPage(targetPage)
+            }
+        }
+    }
+
+    fun jumpToDate(day: LocalDate) {
+        selectedDate = day
+        val weekDiff = Math.floorDiv(ChronoUnit.DAYS.between(anchorMonday, mondayOf(day)), 7).toInt()
+        val targetPage = (WEEK_PAGER_CENTER + weekDiff).coerceIn(0, WEEK_PAGER_COUNT - 1)
+        scope.launch {
+            if (targetPage != pagerState.currentPage) {
+                pagerState.animateScrollToPage(targetPage)
+            }
+            dataIndex.targetRowIndex(day)?.let { idx ->
+                programmaticScroll = true
+                listState.animateScrollToItem(idx)
+                programmaticScroll = false
+            }
+        }
+    }
+
+    val tableMonday = table?.parsedMonday()
+    val headerWeek = tableMonday?.let {
+        val w = Math.floorDiv(ChronoUnit.DAYS.between(it, displayedWeekStart), 7).toInt() + 1
+        w.takeIf { wk -> wk in 1..30 }
+    }
+    val monthText = displayedWeekStart.format(DateTimeFormatter.ofPattern("yyyy年M月", Locale.CHINA))
+    val headerLabel = if (headerWeek != null) "$monthText · 第 $headerWeek 周" else monthText
+
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(headerLabel, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                AnimatedVisibility(visible = selectedDate != today) {
+                    AssistChip(
+                        onClick = { jumpToDate(today) },
+                        label = { Text("今天") },
+                        modifier = Modifier.padding(start = 4.dp)
+                    )
+                }
+            }
+            Row {
+                IconButton(
+                    onClick = {
+                        scope.launch { pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0)) }
+                    },
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "上一周", Modifier.size(20.dp))
+                }
+                IconButton(
+                    onClick = {
+                        scope.launch { pagerState.animateScrollToPage((pagerState.currentPage + 1).coerceAtMost(WEEK_PAGER_COUNT - 1)) }
+                    },
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "下一周", Modifier.size(20.dp))
+                }
+            }
+        }
+
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+        ) { page ->
+            val weekStart = anchorMonday.plusWeeks((page - WEEK_PAGER_CENTER).toLong())
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                for (offset in 0L..6L) {
+                    val day = weekStart.plusDays(offset)
+                    val isSelected = day == selectedDate
+                    val isToday = day == today
+                    val hasActivity = dataIndex.hasActivity(day)
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { jumpToDate(day) }
+                            .padding(vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            weekdayLabelFor(day.dayOfWeek.value),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    when {
+                                        isSelected -> MaterialTheme.colorScheme.primary
+                                        isToday -> MaterialTheme.colorScheme.primaryContainer
+                                        else -> Color.Transparent
+                                    }
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                day.dayOfMonth.toString(),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (isSelected || isToday) FontWeight.SemiBold else FontWeight.Normal,
+                                color = when {
+                                    isSelected -> MaterialTheme.colorScheme.onPrimary
+                                    isToday -> MaterialTheme.colorScheme.onPrimaryContainer
+                                    else -> MaterialTheme.colorScheme.onSurface
+                                }
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(5.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (hasActivity) {
+                                        if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                                    } else Color.Transparent
+                                )
+                        )
+                    }
+                }
+            }
+        }
+
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = { if (canRefresh) onRefresh() },
+            modifier = Modifier.weight(1f).fillMaxWidth()
+        ) {
+            if (dataIndex.activeDays.isEmpty()) {
+                Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                    EmptyState("暂无日程安排", "点击右上角 + 添加日程、作业或考试。", Icons.Default.EventNote)
+                }
+            } else {
+                ResponsiveWidthBox(modifier = Modifier.fillMaxSize()) {
+                    LazyColumn(
+                        state = listState,
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        modifier = Modifier.fillMaxSize().testTag("scheduleDayList")
+                    ) {
+                        items(dataIndex.activeDays, key = { it.toString() }) { day ->
+                            val summary = remember(day, dataIndex) { dataIndex.daySchedule(day) }
+                            val dayWeek = tableMonday?.let {
+                                val w = Math.floorDiv(ChronoUnit.DAYS.between(it, day), 7).toInt() + 1
+                                w.takeIf { wk -> wk in 1..30 }
+                            }
+                            ScheduleDayCard(
+                                summary = summary,
+                                today = today,
+                                weekNumber = dayWeek,
+                                nowMillis = nowMillis,
+                                periodSchedule = dataIndex.periodSchedule,
+                                pendingToggleIds = pendingToggleIds,
+                                onAddForDay = { onEditItem(null, ScheduleItemKind.EVENT, day) },
+                                onCourse = onCourse,
+                                onToggleCheck = onToggleCheck,
+                                onEditItem = { item -> onEditItem(item, item.kind, day) },
+                                onPostpone = onPostpone,
+                                onDelete = onDelete
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScheduleDayCard(
+    summary: ScheduleDaySummary,
+    today: LocalDate,
+    weekNumber: Int?,
+    nowMillis: Long,
+    periodSchedule: PeriodScheduleConfig,
+    pendingToggleIds: List<String>,
+    onAddForDay: () -> Unit,
+    onCourse: (CourseBlock) -> Unit,
+    onToggleCheck: (ScheduleItem) -> Unit,
+    onEditItem: (ScheduleItem) -> Unit,
+    onPostpone: (String) -> Unit,
+    onDelete: (String) -> Unit
+) {
+    val relLabel = when (ChronoUnit.DAYS.between(today, summary.date)) {
+        0L -> "今天"
+        1L -> "明天"
+        -1L -> "昨天"
+        else -> null
+    }
+    val dateHeader = "${summary.date.monthValue}月${summary.date.dayOfMonth}日 周${weekdayLabelFor(summary.date.dayOfWeek.value)}"
+
+    ContentCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        dateHeader,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (relLabel == "今天") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                    )
+                    relLabel?.let {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (it == "今天") MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
+                        ) {
+                            Text(
+                                it,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (it == "今天") MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    weekNumber?.let {
+                        Text("第 $it 周", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                IconButton(onClick = onAddForDay, modifier = Modifier.size(30.dp)) {
+                    Icon(Icons.Default.Add, "在该日添加日程", Modifier.size(18.dp))
+                }
+            }
+
+            if (summary.pinnedItems.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    summary.pinnedItems.forEach { item ->
+                        ScheduleItemTimelineRow(
+                            timeTop = if (item.isAllDay) "全天" else "DDL",
+                            timeBottom = null,
+                            accent = scheduleKindAccent(item.kind),
+                            item = item,
+                            badgeText = null,
+                            isActive = false,
+                            isMuted = item.isEnded(nowMillis),
+                            isOptimisticChecked = item.id in pendingToggleIds,
+                            onClick = { onEditItem(item) },
+                            onToggleCheck = { onToggleCheck(item) },
+                            onPostpone = { onPostpone(item.id) },
+                            onDelete = { onDelete(item.id) }
+                        )
+                    }
+                }
+                if (summary.timelineEntries.isNotEmpty()) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                summary.timelineEntries.forEach { entry ->
+                    when (entry) {
+                        is ScheduleDayEntry.CourseEntry -> {
+                            val range = Periods.range(entry.block, periodSchedule)
+                            val startStr = range.substringBefore('–')
+                            val endStr = range.substringAfter('–', "")
+                            val isActive = nowMillis in entry.startMillis until entry.endMillis
+                            val isMuted = nowMillis >= entry.endMillis
+                            TimelineBasicRow(
+                                timeTop = startStr,
+                                timeBottom = endStr.ifEmpty { null },
+                                accent = MaterialTheme.colorScheme.primary,
+                                title = entry.block.name,
+                                subtitle = listOf(entry.block.room, entry.block.teacher).filter { it.isNotBlank() }.joinToString(" · "),
+                                pillText = if (isActive) "进行中" else "课程",
+                                isActive = isActive,
+                                isMuted = isMuted,
+                                onClick = { onCourse(entry.block) }
+                            )
+                        }
+                        is ScheduleDayEntry.OfficialExamEntry -> {
+                            val fmt = DateTimeFormatter.ofPattern("HH:mm")
+                            val startStr = Instant.ofEpochMilli(entry.startMillis).atZone(SchoolZone).format(fmt)
+                            val endStr = Instant.ofEpochMilli(entry.endMillis).atZone(SchoolZone).format(fmt)
+                            val isActive = nowMillis in entry.startMillis until entry.endMillis
+                            val isMuted = nowMillis >= entry.endMillis
+                            TimelineBasicRow(
+                                timeTop = startStr,
+                                timeBottom = endStr,
+                                accent = Color(0xFF5B65DC),
+                                title = entry.exam.course.ifBlank { entry.exam.name },
+                                subtitle = listOf(entry.exam.room, entry.exam.seat.takeIf { it.isNotBlank() }?.let { "座位 $it" }.orEmpty())
+                                    .filter { it.isNotBlank() }.joinToString(" · "),
+                                pillText = if (isActive) "进行中" else "考试",
+                                isActive = isActive,
+                                isMuted = isMuted,
+                                onClick = {}
+                            )
+                        }
+                        is ScheduleDayEntry.ItemEntry -> {
+                            val fmt = DateTimeFormatter.ofPattern("HH:mm")
+                            val startStr = Instant.ofEpochMilli(entry.sortMillis).atZone(SchoolZone).format(fmt)
+                            val endStr = entry.secondaryLabel ?: entry.endMillis?.takeIf { it > entry.sortMillis }?.let {
+                                Instant.ofEpochMilli(it).atZone(SchoolZone).format(fmt)
+                            }
+                            val isActive = entry.endMillis != null && entry.endMillis > entry.sortMillis &&
+                                nowMillis in entry.sortMillis until entry.endMillis && !entry.item.isCompleted
+                            ScheduleItemTimelineRow(
+                                timeTop = startStr,
+                                timeBottom = endStr,
+                                accent = scheduleKindAccent(entry.item.kind),
+                                item = entry.item,
+                                badgeText = if (isActive) "进行中" else null,
+                                isActive = isActive,
+                                isMuted = entry.item.isEnded(nowMillis),
+                                isOptimisticChecked = entry.item.id in pendingToggleIds,
+                                onClick = { onEditItem(entry.item) },
+                                onToggleCheck = { onToggleCheck(entry.item) },
+                                onPostpone = { onPostpone(entry.item.id) },
+                                onDelete = { onDelete(entry.item.id) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimelineBasicRow(
+    timeTop: String,
+    timeBottom: String?,
+    accent: Color,
+    title: String,
+    subtitle: String,
+    pillText: String,
+    isActive: Boolean,
+    isMuted: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = if (isActive) accent.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth().alpha(if (isMuted) 0.56f else 1f)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Column(Modifier.width(44.dp), horizontalAlignment = Alignment.End) {
+                Text(timeTop, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                timeBottom?.let {
+                    Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Box(Modifier.width(3.dp).height(28.dp).clip(RoundedCornerShape(2.dp)).background(accent))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (subtitle.isNotBlank()) {
+                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Surface(shape = RoundedCornerShape(999.dp), color = accent.copy(alpha = 0.14f)) {
+                Text(pillText, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp), style = MaterialTheme.typography.labelSmall, color = accent)
+            }
+        }
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun ScheduleItemTimelineRow(
+    timeTop: String,
+    timeBottom: String?,
+    accent: Color,
+    item: ScheduleItem,
+    badgeText: String?,
+    isActive: Boolean,
+    isMuted: Boolean,
+    isOptimisticChecked: Boolean,
+    onClick: () -> Unit,
+    onToggleCheck: () -> Unit,
+    onPostpone: () -> Unit,
+    onDelete: () -> Unit
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    val showChecked = item.isCompleted || isOptimisticChecked
+    Box {
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = if (isActive) accent.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier
+                .fillMaxWidth()
+                .alpha(if (isMuted || isOptimisticChecked) 0.56f else 1f)
+                .clip(RoundedCornerShape(14.dp))
+                .combinedClickable(onClick = onClick, onLongClick = { menuOpen = true })
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Column(Modifier.width(44.dp), horizontalAlignment = Alignment.End) {
+                    Text(timeTop, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    timeBottom?.let {
+                        Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Box(Modifier.width(3.dp).height(28.dp).clip(RoundedCornerShape(2.dp)).background(accent))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            item.title,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            textDecoration = if (showChecked) TextDecoration.LineThrough else TextDecoration.None,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (item.source == ScheduleItemSource.CHAOXING) {
+                            ChaoxingBadgePill(item.remoteStatusText)
+                        }
+                    }
+                    val meta = listOfNotNull(
+                        item.courseName.takeIf { it.isNotBlank() && it != item.title },
+                        item.remainingTaskLabel,
+                        item.location.takeIf { it.isNotBlank() }
+                    ).joinToString(" · ")
+                    if (meta.isNotBlank()) {
+                        Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                badgeText?.let {
+                    Surface(shape = RoundedCornerShape(999.dp), color = accent.copy(alpha = 0.14f)) {
+                        Text(it, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp), style = MaterialTheme.typography.labelSmall, color = accent)
+                    }
+                }
+                if (item.kind.supportsCompletion) {
+                    DeadlineCheckCircle(checked = showChecked, accent = accent, onToggle = onToggleCheck)
+                }
+            }
+        }
+        ScheduleItemContextMenu(
+            expanded = menuOpen,
+            item = item,
+            onDismiss = { menuOpen = false },
+            onToggleCheck = { menuOpen = false; onToggleCheck() },
+            onPostpone = { menuOpen = false; onPostpone() },
+            onEdit = { menuOpen = false; onClick() },
+            onDelete = { menuOpen = false; onDelete() }
+        )
+    }
+}
+
+@Composable
+private fun ChaoxingBadgePill(remoteStatusText: String?) {
+    val label = if (remoteStatusText == "待批阅") "待批阅" else "学习通"
+    val color = Color(0xFF4F46E5)
+    Surface(shape = RoundedCornerShape(999.dp), color = color.copy(alpha = 0.13f)) {
+        Text(
+            label,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            style = MaterialTheme.typography.labelSmall,
+            color = color
+        )
+    }
+}
+
+@Composable
+private fun ScheduleItemContextMenu(
+    expanded: Boolean,
+    item: ScheduleItem,
+    onDismiss: () -> Unit,
+    onToggleCheck: () -> Unit,
+    onPostpone: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        if (item.kind.supportsCompletion) {
+            DropdownMenuItem(
+                text = { Text(if (item.isCompleted) "标记为未完成" else "标记为已完成") },
+                onClick = onToggleCheck
+            )
+        }
+        if (item.kind.isDeadlineBased && !item.isCompleted) {
+            DropdownMenuItem(
+                text = { Text("截止时间推迟 1 天") },
+                onClick = onPostpone
+            )
+        }
+        DropdownMenuItem(text = { Text("编辑") }, onClick = onEdit)
+        DropdownMenuItem(
+            text = { Text("删除", color = MaterialTheme.colorScheme.error) },
+            onClick = onDelete
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ScheduleDeadlineBoardContent(
+    items: List<ScheduleItem>,
+    nowMillis: Long,
+    demo: Boolean,
+    chaoxing: ChaoxingUiState,
+    pendingToggleIds: List<String>,
+    isRefreshing: Boolean,
+    canRefresh: Boolean,
+    onRefresh: () -> Unit,
+    onToggleCheck: (ScheduleItem) -> Unit,
+    onEditItem: (ScheduleItem?) -> Unit,
+    onAddDdl: () -> Unit,
+    onPostpone: (String) -> Unit,
+    onDelete: (String) -> Unit,
+    onOpenChaoxingSync: () -> Unit
+) {
+    var filter by rememberSaveable { mutableStateOf<ScheduleItemKind?>(null) }
+    var showCompleted by rememberSaveable { mutableStateOf(false) }
+
+    val buckets = remember(items, filter, nowMillis) {
+        ScheduleAggregator.deadlineBuckets(items, filter = filter, nowMillis = nowMillis)
+    }
+    val completed = remember(items, filter) {
+        ScheduleAggregator.completedDeadlines(items, filter = filter)
+    }
+    val filterOptions = listOf<ScheduleItemKind?>(
+        null,
+        ScheduleItemKind.HOMEWORK,
+        ScheduleItemKind.ONLINE_EXAM,
+        ScheduleItemKind.ONLINE_STUDY
+    )
+
+    Column(Modifier.fillMaxSize()) {
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            items(filterOptions, key = { it?.name ?: "ALL" }) { option ->
+                val count = remember(items, option) {
+                    items.count {
+                        val n = it.normalized()
+                        n.kind.isDeadlineBased && !n.isCompleted && (option == null || n.kind == option)
+                    }
+                }
+                val label = (option?.label ?: "全部") + if (count > 0) " $count" else ""
+                FilterChip(
+                    selected = filter == option,
+                    onClick = { filter = option },
+                    label = { Text(label) }
+                )
+            }
+        }
+
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = { if (canRefresh) onRefresh() },
+            modifier = Modifier.weight(1f).fillMaxWidth()
+        ) {
+            if (buckets.isEmpty() && completed.isEmpty()) {
+                Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        EmptyState("暂无待办 DDL", "记录作业、线上考试与线上学习任务，不再错过截止时间。", Icons.Default.Checklist)
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(onClick = onAddDdl) { Text("添加 DDL") }
+                            if (!demo && !chaoxing.isConnected) {
+                                OutlinedButton(onClick = onOpenChaoxingSync) { Text("连接学习通同步") }
+                            }
+                        }
+                    }
+                }
+            } else {
+                ResponsiveWidthBox(modifier = Modifier.fillMaxSize()) {
+                    LazyColumn(
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        modifier = Modifier.fillMaxSize().testTag("ddlBoardList")
+                    ) {
+                        buckets.forEach { bucket ->
+                            item(key = "bucket:${bucket.urgency.name}") {
+                                GroupedSection(title = "${bucket.urgency.title} · ${bucket.items.size}") {
+                                    bucket.items.forEach { ddlItem ->
+                                        item { shape ->
+                                            DdlBoardRow(
+                                                item = ddlItem,
+                                                shape = shape,
+                                                nowMillis = nowMillis,
+                                                isOptimisticChecked = ddlItem.id in pendingToggleIds,
+                                                onClick = { onEditItem(ddlItem) },
+                                                onToggleCheck = { onToggleCheck(ddlItem) },
+                                                onPostpone = { onPostpone(ddlItem.id) },
+                                                onDelete = { onDelete(ddlItem.id) }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (completed.isNotEmpty()) {
+                            item(key = "completed_header") {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Surface(
+                                        onClick = { showCompleted = !showCompleted },
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text("已完成（${completed.size}）", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+                                            Icon(if (showCompleted) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
+                                        }
+                                    }
+                                    AnimatedVisibility(visible = showCompleted) {
+                                        GroupedSection {
+                                            completed.forEach { doneItem ->
+                                                item { shape ->
+                                                    DdlBoardRow(
+                                                        item = doneItem,
+                                                        shape = shape,
+                                                        nowMillis = nowMillis,
+                                                        isOptimisticChecked = false,
+                                                        onClick = { onEditItem(doneItem) },
+                                                        onToggleCheck = { onToggleCheck(doneItem) },
+                                                        onPostpone = { onPostpone(doneItem.id) },
+                                                        onDelete = { onDelete(doneItem.id) }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun DdlBoardRow(
+    item: ScheduleItem,
+    shape: androidx.compose.ui.graphics.Shape,
+    nowMillis: Long,
+    isOptimisticChecked: Boolean,
+    onClick: () -> Unit,
+    onToggleCheck: () -> Unit,
+    onPostpone: () -> Unit,
+    onDelete: () -> Unit
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    val showChecked = item.isCompleted || isOptimisticChecked
+    val accent = scheduleKindAccent(item.kind)
+    val countdown = formatDdlCountdownBadge(item.resolvedDeadlineMillis, nowMillis)
+
+    Box {
+        Surface(
+            shape = shape,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier
+                .fillMaxWidth()
+                .alpha(if (showChecked) 0.6f else 1f)
+                .clip(shape)
+                .combinedClickable(onClick = onClick, onLongClick = { menuOpen = true })
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(Modifier.width(3.dp).height(32.dp).clip(RoundedCornerShape(2.dp)).background(accent))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            item.title,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium,
+                            textDecoration = if (showChecked) TextDecoration.LineThrough else TextDecoration.None,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (item.source == ScheduleItemSource.CHAOXING) {
+                            ChaoxingBadgePill(item.remoteStatusText)
+                        }
+                    }
+                    val meta = listOfNotNull(
+                        item.kind.shortLabel,
+                        item.courseName.takeIf { it.isNotBlank() && it != item.title },
+                        item.remainingTaskLabel
+                    ).joinToString(" · ")
+                    Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        countdown.first,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = countdown.second ?: MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    item.resolvedDeadlineMillis?.let { ddl ->
+                        val dateText = Instant.ofEpochMilli(ddl).atZone(SchoolZone)
+                            .format(DateTimeFormatter.ofPattern("M/d HH:mm"))
+                        Text(dateText, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                DeadlineCheckCircle(checked = showChecked, accent = accent, onToggle = onToggleCheck)
+            }
+        }
+        ScheduleItemContextMenu(
+            expanded = menuOpen,
+            item = item,
+            onDismiss = { menuOpen = false },
+            onToggleCheck = { menuOpen = false; onToggleCheck() },
+            onPostpone = { menuOpen = false; onPostpone() },
+            onEdit = { menuOpen = false; onClick() },
+            onDelete = { menuOpen = false; onDelete() }
+        )
+    }
+}
+
+private fun formatDdlCountdownBadge(ddlMillis: Long?, nowMillis: Long): Pair<String, Color?> {
+    if (ddlMillis == null) return "未设截止时间" to null
+    val diffSec = (ddlMillis - nowMillis) / 1000L
+    if (diffSec < 0L) {
+        val overSec = -diffSec
+        val text = if (overSec >= 86_400L) "已逾期 ${overSec / 86_400L} 天"
+        else "已逾期 ${maxOf(1L, overSec / 3_600L)} 小时"
+        return text to Color(0xFFDC2626)
+    }
+    if (diffSec < 3_600L) {
+        return "还剩 ${maxOf(1L, diffSec / 60L)} 分钟" to Color(0xFFEA580C)
+    }
+    if (diffSec < 86_400L) {
+        return "还剩 ${maxOf(1L, diffSec / 3_600L)} 小时" to Color(0xFFEA580C)
+    }
+    val days = diffSec / 86_400L
+    return if (days == 1L) "明天截止" to Color(0xFFEA580C)
+    else "还剩 $days 天" to if (days <= 3L) Color(0xFFEA580C) else null
+}

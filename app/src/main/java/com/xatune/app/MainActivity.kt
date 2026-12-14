@@ -14,11 +14,26 @@ import com.xatune.app.ui.*
 
 class MainActivity : ComponentActivity() {
     private lateinit var helperModel: HelperViewModel
+    private fun resolveLaunchDestination(intent: android.content.Intent?): String? {
+        if (intent == null) return null
+        val extra = intent.getStringExtra("open_page")?.takeIf { it.isNotBlank() }
+        if (extra != null) return extra
+        val data = intent.data ?: return null
+        if (data.scheme != "xatuhelper") return null
+        return when (data.host) {
+            "timetable" -> "timetable"
+            "exam" -> "exams"
+            "schedule" -> if (data.getQueryParameter("mode") == "deadlines") "schedule:deadlines" else "schedule:day"
+            else -> null
+        }
+    }
+
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        helperModel.openDestination(intent.getStringExtra("open_page"))
+        helperModel.openDestination(resolveLaunchDestination(intent))
         intent.removeExtra("open_page")
+        intent.data = null
     }
     override fun onStart() {
         super.onStart()
@@ -39,26 +54,32 @@ class MainActivity : ComponentActivity() {
         // of its container, especially on cached layers during page transitions.
         if (android.os.Build.VERSION.SDK_INT >= 29) window.decorView.isForceDarkAllowed = false
         val model = ViewModelProvider(this, object : ViewModelProvider.Factory {
-            @Suppress("UNCHECKED_CAST") override fun <T : ViewModel> create(modelClass: Class<T>): T = HelperViewModel(
-                repository = (application as HelperApplication).repository,
-                campusRepository = (application as HelperApplication).campusRepository,
-                updates = (application as HelperApplication).updates,
-                peerStore = (application as HelperApplication).peerStore,
-                standaloneStore = (application as HelperApplication).standaloneStore,
-                onLogoutCleanup = {
-                    val app = application as HelperApplication
-                    app.xgYjService.clearSession(clearWebStorage = true)
-                    app.libraryService.clearSession()
-                },
-                onCasUnbindCleanup = {
-                    (application as HelperApplication).libraryService.clearSession()
-                },
-                freeClassroomService = (application as HelperApplication).freeClassroomService,
-                updateSchedule = { com.xatune.app.platform.UpdateScheduler.synchronize(application) }
-            ) { com.xatune.app.platform.SystemCoordinator.synchronize(application) } as T
+            @Suppress("UNCHECKED_CAST") override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                val app = application as HelperApplication
+                return HelperViewModel(
+                    repository = app.repository,
+                    campusRepository = app.campusRepository,
+                    updates = app.updates,
+                    peerStore = app.peerStore,
+                    standaloneStore = app.standaloneStore,
+                    scheduleStore = app.scheduleStore,
+                    schedulePreferences = app.schedulePreferences,
+                    chaoxingController = app.chaoxingController,
+                    onLogoutCleanup = {
+                        app.xgYjService.clearSession(clearWebStorage = true)
+                        app.libraryService.clearSession()
+                        app.chaoxingController.clearMemory()
+                    },
+                    onCasUnbindCleanup = {
+                        app.libraryService.clearSession()
+                    },
+                    freeClassroomService = app.freeClassroomService,
+                    updateSchedule = { com.xatune.app.platform.UpdateScheduler.synchronize(application) }
+                ) { com.xatune.app.platform.SystemCoordinator.synchronize(application) } as T
+            }
         })[HelperViewModel::class.java]
         helperModel = model
-        model.openDestination(intent.getStringExtra("open_page")); intent.removeExtra("open_page")
+        model.openDestination(resolveLaunchDestination(intent)); intent.removeExtra("open_page"); intent.data = null
         val announcements = ViewModelProvider(this)[AnnouncementViewModel::class.java]
         lifecycle.addObserver(announcements)
         setContent { HelperTheme { HelperApp(model, announcements) } }

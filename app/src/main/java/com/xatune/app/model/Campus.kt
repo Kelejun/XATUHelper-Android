@@ -56,7 +56,28 @@ fun nextCampusEvent(calendar: SchoolCalendar?, today: LocalDate = schoolToday())
     return (starts + breaks).filter { it.date >= today }.minByOrNull { it.date }
 }
 
-data class ReminderSettings(val classes: Boolean = false, val classLead: Int = 30, val exams: Boolean = false, val eve: Boolean = true, val eveMinutes: Int = 1260, val morning: Boolean = true, val morningMinutes: Int = 480, val before: Boolean = true, val examLead: Int = 30)
+data class ReminderSettings(
+    val classes: Boolean = false,
+    val classLead: Int = 30,
+    val exams: Boolean = false,
+    val eve: Boolean = true,
+    val eveMinutes: Int = 1260,
+    val morning: Boolean = true,
+    val morningMinutes: Int = 480,
+    val before: Boolean = true,
+    val examLead: Int = 30,
+    val ddlEnabled: Boolean = false,
+    val ddlLead: Int? = null,
+    val ddlMorning: Boolean? = null,
+    val ddlMorningMinutes: Int? = null,
+    val eventEnabled: Boolean = false,
+    val eventLead: Int? = null
+) {
+    val effectiveDdlLead: Int get() = (ddlLead ?: 120).coerceIn(0, 1440)
+    val effectiveDdlMorning: Boolean get() = ddlMorning ?: true
+    val effectiveDdlMorningMinutes: Int get() = (ddlMorningMinutes ?: 540).coerceIn(0, 1439)
+    val effectiveEventLead: Int get() = (eventLead ?: 15).coerceIn(0, 180)
+}
 enum class ReminderPromptKind { CLASSES, EXAMS }
 object ReminderPrompt {
     fun apply(
@@ -145,5 +166,113 @@ object ReminderPlanner {
             }
         }
         return result.distinctBy { it.id }.sortedBy { it.at }.take(200)
+    }
+}
+
+object ScheduleNotificationPlanner {
+    private val timeFormatter = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
+
+    fun plan(
+        items: List<ScheduleItem>,
+        options: ReminderSettings,
+        now: ZonedDateTime = ZonedDateTime.now(SchoolZone),
+        daysAhead: Long = 14L
+    ): List<Reminder> {
+        if (!options.ddlEnabled && !options.eventEnabled) return emptyList()
+        val nowMillis = now.toInstant().toEpochMilli()
+        val horizonMillis = now.plusDays(daysAhead.coerceAtLeast(1L)).toInstant().toEpochMilli()
+        val ddlLeadMinutes = options.effectiveDdlLead
+        val includeDdlMorning = options.effectiveDdlMorning
+        val ddlMorningMinutes = options.effectiveDdlMorningMinutes
+        val eventLeadMinutes = options.effectiveEventLead
+        val result = mutableListOf<Reminder>()
+
+        for (raw in items) {
+            val item = raw.normalized()
+            if (item.kind.isDeadlineBased) {
+                if (!options.ddlEnabled || item.isCompleted) continue
+                val ddlMillis = item.resolvedDeadlineMillis ?: continue
+                if (ddlMillis <= nowMillis) continue
+                val ddlZoned = Instant.ofEpochMilli(ddlMillis).atZone(SchoolZone)
+                val course = item.courseName.trim().takeIf { it.isNotEmpty() }
+                val taskLabel = item.remainingTaskLabel
+                val location = item.location.trim().takeIf { it.isNotEmpty() }
+
+                val leadMillis = ddlMillis - ddlLeadMinutes.toLong() * 60_000L
+                if (leadMillis > nowMillis && leadMillis <= horizonMillis) {
+                    val leadText = when {
+                        ddlLeadMinutes >= 60 && ddlLeadMinutes % 60 == 0 -> "${ddlLeadMinutes / 60} 小时后截止"
+                        ddlLeadMinutes > 0 -> "$ddlLeadMinutes 分钟后截止"
+                        else -> "已到截止时间"
+                    }
+                    val body = listOfNotNull(course, leadText, taskLabel, location).joinToString(" · ")
+                    result += Reminder(
+                        id = "ddl-${item.id}-lead",
+                        at = leadMillis,
+                        title = "${item.kind.shortLabel}即将截止：${item.title}",
+                        body = body,
+                        page = "schedule:deadlines"
+                    )
+                }
+
+                if (includeDdlMorning) {
+                    val morningZoned = ddlZoned.toLocalDate()
+                        .atStartOfDay(SchoolZone)
+                        .plusMinutes(ddlMorningMinutes.toLong())
+                    val morningMillis = morningZoned.toInstant().toEpochMilli()
+                    val tooCloseToLead = leadMillis > nowMillis && kotlin.math.abs(morningMillis - leadMillis) < 1_800_000L
+                    if (morningMillis > nowMillis && morningMillis < ddlMillis && morningMillis <= horizonMillis && !tooCloseToLead) {
+                        val timeText = "${ddlZoned.format(timeFormatter)} 截止"
+                        val body = listOfNotNull(course, timeText, taskLabel).joinToString(" · ")
+                        result += Reminder(
+                            id = "ddl-${item.id}-morning",
+                            at = morningMillis,
+                            title = "今日截止：${item.title}",
+                            body = body,
+                            page = "schedule:deadlines"
+                        )
+                    }
+                }
+            } else if (item.kind == ScheduleItemKind.EVENT) {
+                if (!options.eventEnabled) continue
+                val startMillis = item.startMillis ?: continue
+                val startZoned = Instant.ofEpochMilli(startMillis).atZone(SchoolZone)
+                val location = item.location.trim().takeIf { it.isNotEmpty() }
+                val note = item.note.trim().takeIf { it.isNotEmpty() }
+
+                if (item.isAllDay) {
+                    val morningMillis = startZoned.toLocalDate()
+                        .atStartOfDay(SchoolZone)
+                        .plusMinutes(8 * 60L + 30L)
+                        .toInstant()
+                        .toEpochMilli()
+                    if (morningMillis > nowMillis && morningMillis <= horizonMillis) {
+                        val body = listOfNotNull(location, note).joinToString(" · ").ifEmpty { "全天日程" }
+                        result += Reminder(
+                            id = "event-${item.id}-allday",
+                            at = morningMillis,
+                            title = "今日日程：${item.title}",
+                            body = body,
+                            page = "schedule:day"
+                        )
+                    }
+                } else {
+                    val leadMillis = startMillis - eventLeadMinutes.toLong() * 60_000L
+                    if (leadMillis > nowMillis && leadMillis <= horizonMillis) {
+                        val titlePrefix = if (eventLeadMinutes == 0) "日程开始：" else "即将开始："
+                        val body = listOfNotNull("${startZoned.format(timeFormatter)} 开始", location).joinToString(" · ")
+                        result += Reminder(
+                            id = "event-${item.id}-lead",
+                            at = leadMillis,
+                            title = "$titlePrefix${item.title}",
+                            body = body,
+                            page = "schedule:day"
+                        )
+                    }
+                }
+            }
+        }
+
+        return result.distinctBy { it.id }.sortedWith(compareBy<Reminder>({ it.at }, { it.id }))
     }
 }

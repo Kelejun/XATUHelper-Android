@@ -12,14 +12,18 @@
     <color name="widget_accent_holiday">#008996</color>
     <color name="widget_accent_exam">#5B65DC</color>
     <color name="widget_accent_electricity">#D97706</color>
+    <color name="widget_accent_deadline">#EA580C</color>
+    <color name="widget_accent_overdue">#DC2626</color>
 
     <color name="widget_tint_course">#1E2563EB</color>
     <color name="widget_tint_holiday">#1E008996</color>
     <color name="widget_tint_exam">#1E5B65DC</color>
     <color name="widget_tint_electricity">#1ED97706</color>
+    <color name="widget_tint_deadline">#1EEA580C</color>
 
     <string name="widget_courses">课程</string>
     <string name="widget_electricity">宿舍电量</string>
     <string name="widget_holidays">假期倒计时</string>
     <string name="widget_exams">考试倒计时</string>
+    <string name="widget_deadlines">DDL 与待办</string>
 </resources>

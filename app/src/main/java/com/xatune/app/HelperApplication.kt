@@ -22,6 +22,12 @@ class HelperApplication : Application() {
     val libraryService by lazy { LibraryService(this, cookies, store, SecretVault(this)) }
     val campusNoticeService by lazy { CampusNoticeService(this) }
     val freeClassroomService by lazy { FreeClassroomService(cookies) }
+    val scheduleStore by lazy { ScheduleStore(this) }
+    val schedulePreferences by lazy { SchedulePreferences(this) }
+    val chaoxingStore by lazy { ChaoxingStore(this) }
+    val chaoxingCredentialStore: ChaoxingCredentialStorage by lazy { EncryptedChaoxingCredentialStore(this) }
+    val chaoxingClient by lazy { ChaoxingClient() }
+    val chaoxingController by lazy { ChaoxingController(chaoxingStore, chaoxingCredentialStore, scheduleStore, chaoxingClient) }
     override fun onCreate() {
         super.onCreate()
         if (android.os.Build.VERSION.SDK_INT >= 28) {

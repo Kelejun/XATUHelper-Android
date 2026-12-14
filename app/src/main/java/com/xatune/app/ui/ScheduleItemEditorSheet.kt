@@ -1,0 +1,850 @@
+package com.xatune.app.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import com.xatune.app.model.*
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import kotlin.math.abs
+
+@Composable
+fun scheduleKindAccent(kind: ScheduleItemKind): Color = when (kind) {
+    ScheduleItemKind.EVENT -> MaterialTheme.colorScheme.primary
+    ScheduleItemKind.HOMEWORK -> Color(0xFFEA580C)
+    ScheduleItemKind.CUSTOM_EXAM, ScheduleItemKind.ONLINE_EXAM -> Color(0xFF5B65DC)
+    ScheduleItemKind.ONLINE_STUDY -> Color(0xFF0D9488)
+}
+
+@Composable
+fun DeadlineCheckCircle(
+    checked: Boolean,
+    accent: Color = MaterialTheme.colorScheme.primary,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = CircleShape,
+        color = if (checked) accent else Color.Transparent,
+        border = BorderStroke(1.8.dp, if (checked) accent else MaterialTheme.colorScheme.outline),
+        modifier = modifier
+            .size(26.dp)
+            .clip(CircleShape)
+            .clickable(role = Role.Checkbox, onClick = onToggle)
+    ) {
+        if (checked) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    Icons.Default.Check,
+                    contentDescription = "已完成",
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+}
+
+fun formatScheduleDateTime(millis: Long, allDay: Boolean = false): String {
+    val z = Instant.ofEpochMilli(millis).atZone(SchoolZone)
+    return if (allDay) {
+        z.format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))
+    } else {
+        z.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
+    }
+}
+
+private fun defaultStartMillis(initialDate: LocalDate, nowMillis: Long): Long {
+    val today = Instant.ofEpochMilli(nowMillis).atZone(SchoolZone).toLocalDate()
+    return if (initialDate == today) {
+        val nowTime = Instant.ofEpochMilli(nowMillis).atZone(SchoolZone).toLocalTime()
+        val nextHour = (nowTime.hour + 1).coerceAtMost(22)
+        initialDate.atTime(nextHour, 0).atZone(SchoolZone).toInstant().toEpochMilli()
+    } else {
+        initialDate.atTime(9, 0).atZone(SchoolZone).toInstant().toEpochMilli()
+    }
+}
+
+private fun defaultDeadlineMillis(initialDate: LocalDate): Long =
+    initialDate.atTime(23, 59).atZone(SchoolZone).toInstant().toEpochMilli()
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun ScheduleItemEditorSheet(
+    editingItem: ScheduleItem? = null,
+    initialKind: ScheduleItemKind = ScheduleItemKind.EVENT,
+    initialDate: LocalDate = schoolToday(),
+    initialCourseName: String = "",
+    allowedKinds: List<ScheduleItemKind> = ScheduleItemKind.entries,
+    suggestedCourses: List<String> = emptyList(),
+    chaoxingCourses: List<ChaoxingCourseProgress> = emptyList(),
+    onOpenChaoxingUrl: ((String, String) -> Unit)? = null,
+    onSave: (ScheduleItem) -> Unit,
+    onDelete: ((String) -> Unit)? = null,
+    onDismiss: () -> Unit
+) {
+    val nowMillis = remember { System.currentTimeMillis() }
+    val normalizedEditing = remember(editingItem) { editingItem?.normalized() }
+    val resolvedInitialKind = remember(normalizedEditing, initialKind, allowedKinds) {
+        val candidate = normalizedEditing?.kind ?: initialKind
+        if (candidate in allowedKinds) candidate else allowedKinds.firstOrNull() ?: ScheduleItemKind.EVENT
+    }
+    val orderedKindOptions = remember(allowedKinds, resolvedInitialKind) {
+        listOf(resolvedInitialKind) + allowedKinds.filter { it != resolvedInitialKind }
+    }
+
+    var kind by remember { mutableStateOf(resolvedInitialKind) }
+    var title by remember { mutableStateOf(normalizedEditing?.title.orEmpty()) }
+    var courseName by remember { mutableStateOf(normalizedEditing?.courseName?.ifBlank { initialCourseName } ?: initialCourseName) }
+    var isAllDay by remember { mutableStateOf(normalizedEditing?.isAllDay ?: false) }
+
+    val initialStart = remember(normalizedEditing, initialDate) {
+        normalizedEditing?.startMillis ?: defaultStartMillis(initialDate, nowMillis)
+    }
+    var startMillis by remember { mutableLongStateOf(initialStart) }
+    var endMillis by remember {
+        mutableLongStateOf(
+            normalizedEditing?.endMillis
+                ?: if (resolvedInitialKind == ScheduleItemKind.CUSTOM_EXAM) initialStart + 2 * 3_600_000L
+                else initialStart + 3_600_000L
+        )
+    }
+    var hasOpenTime by remember {
+        mutableStateOf(normalizedEditing?.kind == ScheduleItemKind.ONLINE_EXAM && normalizedEditing.startMillis != null)
+    }
+
+    val initialResolvedDeadline = remember(normalizedEditing) { normalizedEditing?.resolvedDeadlineMillis }
+    var hasDeadline by remember {
+        mutableStateOf(
+            if (normalizedEditing != null) initialResolvedDeadline != null
+            else resolvedInitialKind.isDeadlineBased
+        )
+    }
+    var deadlineMillis by remember {
+        mutableLongStateOf(initialResolvedDeadline ?: defaultDeadlineMillis(initialDate))
+    }
+    var resetManualDeadline by remember { mutableStateOf(false) }
+
+    var location by remember { mutableStateOf(normalizedEditing?.location.orEmpty()) }
+    var seat by remember { mutableStateOf(normalizedEditing?.seat.orEmpty()) }
+    var hasDuration by remember { mutableStateOf((normalizedEditing?.durationMinutes ?: 0) > 0) }
+    var durationMinutes by remember { mutableIntStateOf(normalizedEditing?.durationMinutes?.takeIf { it > 0 } ?: 90) }
+    var hasTaskCount by remember {
+        mutableStateOf(
+            if (normalizedEditing != null) normalizedEditing.remainingTaskCount != null
+            else resolvedInitialKind == ScheduleItemKind.ONLINE_STUDY
+        )
+    }
+    var remainingTaskCount by remember { mutableIntStateOf(normalizedEditing?.remainingTaskCount ?: 3) }
+    var note by remember { mutableStateOf(normalizedEditing?.note.orEmpty()) }
+
+    var showCoursePicker by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showChapters by remember { mutableStateOf(false) }
+    var pickingTarget by remember { mutableStateOf<String?>(null) }
+    var pickingDateMillis by remember { mutableLongStateOf(nowMillis) }
+
+    val matchingChaoxingCourse = remember(normalizedEditing, chaoxingCourses) {
+        val extId = normalizedEditing?.externalId
+        if (normalizedEditing?.source == ScheduleItemSource.CHAOXING && extId != null && extId.startsWith("course:")) {
+            val idPart = extId.removePrefix("course:")
+            chaoxingCourses.firstOrNull { it.id == idPart }
+        } else null
+    }
+
+    val rankedCourses = remember(suggestedCourses, courseName, title) {
+        ScheduleCourseMatcher.ranked(suggestedCourses, courseName, title)
+    }
+
+    val canSave = title.trim().isNotEmpty() || (kind == ScheduleItemKind.ONLINE_STUDY && courseName.trim().isNotEmpty())
+
+    KeyboardAwareBottomSheet(
+        title = if (normalizedEditing == null) "新建${kind.shortLabel}" else "编辑${kind.shortLabel}",
+        onDismissRequest = onDismiss,
+        sheetTestTag = "scheduleEditorSheet",
+        headerActions = { scope ->
+            if (normalizedEditing != null && onDelete != null) {
+                IconButton(
+                    onClick = { showDeleteConfirm = true },
+                    modifier = Modifier.testTag("scheduleEditorDelete")
+                ) {
+                    Icon(Icons.Default.DeleteOutline, "删除", tint = MaterialTheme.colorScheme.error)
+                }
+            }
+            TextButton(
+                enabled = canSave,
+                onClick = {
+                    scope.hideKeyboard()
+                    val now = System.currentTimeMillis()
+                    val effectiveTitle = title.trim().ifEmpty { courseName.trim() }
+                    val isDeadlineKind = kind.isDeadlineBased
+                    val finalStart: Long? = when {
+                        kind == ScheduleItemKind.EVENT -> startMillis
+                        kind == ScheduleItemKind.CUSTOM_EXAM -> startMillis
+                        kind == ScheduleItemKind.ONLINE_EXAM && hasOpenTime -> startMillis
+                        else -> null
+                    }
+                    val finalEnd: Long? = when {
+                        kind == ScheduleItemKind.EVENT -> if (isAllDay) maxOf(startMillis, endMillis) else maxOf(startMillis, endMillis)
+                        kind == ScheduleItemKind.CUSTOM_EXAM -> maxOf(startMillis, endMillis)
+                        else -> null
+                    }
+
+                    val finalDeadline: Long?
+                    val finalAnchor: Long?
+                    val finalRemaining: Double?
+                    val finalManualDeadline: Boolean
+
+                    if (!isDeadlineKind) {
+                        finalDeadline = null
+                        finalAnchor = null
+                        finalRemaining = null
+                        finalManualDeadline = false
+                    } else if (resetManualDeadline) {
+                        finalDeadline = if (hasDeadline) deadlineMillis else null
+                        finalAnchor = null
+                        finalRemaining = null
+                        finalManualDeadline = false
+                    } else if (!hasDeadline) {
+                        finalDeadline = null
+                        finalAnchor = null
+                        finalRemaining = null
+                        finalManualDeadline = (normalizedEditing?.manualDeadline == true) || (initialResolvedDeadline != null)
+                    } else {
+                        val changed = initialResolvedDeadline == null || abs(deadlineMillis - initialResolvedDeadline) >= 1_000L
+                        finalDeadline = deadlineMillis
+                        finalAnchor = if (changed) null else normalizedEditing?.deadlineAnchorMillis
+                        finalRemaining = if (changed) null else normalizedEditing?.remainingSecondsAtSync
+                        finalManualDeadline = if (normalizedEditing?.source == ScheduleItemSource.CHAOXING && changed) {
+                            true
+                        } else {
+                            normalizedEditing?.manualDeadline == true
+                        }
+                    }
+
+                    val item = ScheduleItem(
+                        id = normalizedEditing?.id ?: java.util.UUID.randomUUID().toString(),
+                        kind = kind,
+                        title = effectiveTitle,
+                        courseName = if (isDeadlineKind) courseName.trim() else "",
+                        startMillis = finalStart,
+                        endMillis = finalEnd,
+                        deadlineMillis = finalDeadline,
+                        deadlineAnchorMillis = finalAnchor,
+                        remainingSecondsAtSync = finalRemaining,
+                        remoteStatusText = normalizedEditing?.remoteStatusText,
+                        isAllDay = if (kind == ScheduleItemKind.EVENT) isAllDay else false,
+                        location = location.trim(),
+                        seat = if (kind == ScheduleItemKind.CUSTOM_EXAM) seat.trim() else "",
+                        durationMinutes = if (kind == ScheduleItemKind.ONLINE_EXAM && hasDuration) durationMinutes else null,
+                        remainingTaskCount = if (kind == ScheduleItemKind.ONLINE_STUDY && hasTaskCount) remainingTaskCount else null,
+                        note = note.trim(),
+                        isCompleted = if (kind.supportsCompletion) (normalizedEditing?.isCompleted ?: false) else false,
+                        completedAtMillis = if (kind.supportsCompletion) normalizedEditing?.completedAtMillis else null,
+                        manualCompleted = if (kind.supportsCompletion) (normalizedEditing?.manualCompleted ?: false) else false,
+                        manualDeadline = finalManualDeadline,
+                        source = normalizedEditing?.source ?: ScheduleItemSource.MANUAL,
+                        externalId = normalizedEditing?.externalId,
+                        sourceUrl = normalizedEditing?.sourceUrl,
+                        createdAtMillis = normalizedEditing?.createdAtMillis ?: now,
+                        updatedAtMillis = now
+                    )
+                    onSave(item)
+                    onDismiss()
+                },
+                modifier = Modifier.testTag("scheduleEditorSave")
+            ) {
+                Text("保存", fontWeight = FontWeight.SemiBold)
+            }
+        }
+    ) { _ ->
+        if (normalizedEditing?.source == ScheduleItemSource.CHAOXING) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("数据来源：学习通自动同步", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
+                        normalizedEditing.remoteStatusText?.takeIf { it.isNotBlank() }?.let { st ->
+                            Surface(shape = RoundedCornerShape(999.dp), color = MaterialTheme.colorScheme.surface) {
+                                Text(st, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                    val url = normalizedEditing.sourceUrl
+                    if (!url.isNullOrBlank() && onOpenChaoxingUrl != null) {
+                        OutlinedButton(
+                            onClick = { onOpenChaoxingUrl(normalizedEditing.title, url) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.OpenInNew, null, Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("在学习通中查看")
+                        }
+                    }
+                }
+            }
+        }
+
+        if (orderedKindOptions.size > 1) {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                items(orderedKindOptions, key = { it.name }) { option ->
+                    FilterChip(
+                        selected = kind == option,
+                        onClick = {
+                            if (kind != option) {
+                                val oldWasExam = kind == ScheduleItemKind.CUSTOM_EXAM
+                                kind = option
+                                if (option == ScheduleItemKind.CUSTOM_EXAM && !oldWasExam && normalizedEditing == null) {
+                                    endMillis = startMillis + 2 * 3_600_000L
+                                }
+                                if (option.isDeadlineBased && normalizedEditing == null && !hasDeadline) {
+                                    hasDeadline = true
+                                }
+                                if (option == ScheduleItemKind.ONLINE_STUDY && normalizedEditing == null) {
+                                    hasTaskCount = true
+                                }
+                            }
+                        },
+                        label = { Text(option.label) }
+                    )
+                }
+            }
+        }
+
+        OutlinedTextField(
+            value = title,
+            onValueChange = { title = it },
+            label = { Text(if (kind == ScheduleItemKind.CUSTOM_EXAM || kind == ScheduleItemKind.ONLINE_EXAM) "考试名称" else "标题") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().testTag("scheduleTitleInput")
+        )
+
+        if (kind.isDeadlineBased) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = courseName,
+                    onValueChange = { courseName = it },
+                    label = { Text("关联课程（可选）") },
+                    singleLine = true,
+                    trailingIcon = {
+                        if (rankedCourses.isNotEmpty()) {
+                            IconButton(onClick = { showCoursePicker = true }) {
+                                Icon(Icons.Default.List, "选择课程")
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().testTag("scheduleCourseInput")
+                )
+                if (rankedCourses.isNotEmpty()) {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        items(rankedCourses.take(6), key = { it }) { candidate ->
+                            FilterChip(
+                                selected = courseName.trim().equals(candidate, ignoreCase = true),
+                                onClick = {
+                                    courseName = if (courseName.trim().equals(candidate, ignoreCase = true)) "" else candidate
+                                },
+                                label = { Text(candidate, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                            )
+                        }
+                        item(key = "__all__") {
+                            AssistChip(
+                                onClick = { showCoursePicker = true },
+                                label = { Text("全部 (${rankedCourses.size})") }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                when (kind) {
+                    ScheduleItemKind.EVENT -> {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("全天", style = MaterialTheme.typography.bodyLarge)
+                            Switch(checked = isAllDay, onCheckedChange = { isAllDay = it })
+                        }
+                        HorizontalDivider()
+                        DateTimePickerRow(
+                            label = "开始时间",
+                            value = formatScheduleDateTime(startMillis, isAllDay),
+                            onClick = { pickingDateMillis = startMillis; pickingTarget = "start" }
+                        )
+                        DateTimePickerRow(
+                            label = "结束时间",
+                            value = formatScheduleDateTime(endMillis, isAllDay),
+                            onClick = { pickingDateMillis = endMillis; pickingTarget = "end" }
+                        )
+                    }
+                    ScheduleItemKind.CUSTOM_EXAM -> {
+                        DateTimePickerRow(
+                            label = "开考时间",
+                            value = formatScheduleDateTime(startMillis, false),
+                            onClick = { pickingDateMillis = startMillis; pickingTarget = "start" }
+                        )
+                        HorizontalDivider()
+                        DateTimePickerRow(
+                            label = "结束时间",
+                            value = formatScheduleDateTime(endMillis, false),
+                            onClick = { pickingDateMillis = endMillis; pickingTarget = "end" }
+                        )
+                    }
+                    ScheduleItemKind.HOMEWORK, ScheduleItemKind.ONLINE_EXAM, ScheduleItemKind.ONLINE_STUDY -> {
+                        if (kind == ScheduleItemKind.ONLINE_EXAM) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("填写开放时间", style = MaterialTheme.typography.bodyLarge)
+                                Switch(checked = hasOpenTime, onCheckedChange = { hasOpenTime = it })
+                            }
+                            if (hasOpenTime) {
+                                DateTimePickerRow(
+                                    label = "开放时间",
+                                    value = formatScheduleDateTime(startMillis, false),
+                                    onClick = { pickingDateMillis = startMillis; pickingTarget = "start" }
+                                )
+                            }
+                            HorizontalDivider()
+                        }
+
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("设置截止时间", style = MaterialTheme.typography.bodyLarge)
+                            Switch(checked = hasDeadline, onCheckedChange = { hasDeadline = it; resetManualDeadline = false })
+                        }
+                        if (hasDeadline) {
+                            DateTimePickerRow(
+                                label = "截止时间",
+                                value = formatScheduleDateTime(deadlineMillis, false),
+                                onClick = { pickingDateMillis = deadlineMillis; pickingTarget = "deadline" }
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                ScheduleAggregator.deadlinePresets(nowMillis).forEach { preset ->
+                                    AssistChip(
+                                        onClick = {
+                                            resetManualDeadline = false
+                                            deadlineMillis = if (kind == ScheduleItemKind.ONLINE_EXAM && hasOpenTime && preset.millis < startMillis) {
+                                                startMillis + 2 * 3_600_000L
+                                            } else {
+                                                preset.millis
+                                            }
+                                        },
+                                        label = { Text(preset.label) }
+                                    )
+                                }
+                            }
+                        }
+
+                        if (normalizedEditing?.source == ScheduleItemSource.CHAOXING &&
+                            normalizedEditing.manualDeadline &&
+                            !resetManualDeadline
+                        ) {
+                            TextButton(
+                                onClick = { resetManualDeadline = true },
+                                contentPadding = PaddingValues(horizontal = 4.dp)
+                            ) {
+                                Icon(Icons.Default.Restore, null, Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("恢复学习通同步时间")
+                            }
+                        }
+
+                        if (kind == ScheduleItemKind.ONLINE_EXAM) {
+                            HorizontalDivider()
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("设置答题限时", style = MaterialTheme.typography.bodyLarge)
+                                Switch(checked = hasDuration, onCheckedChange = { hasDuration = it })
+                            }
+                            if (hasDuration) {
+                                StepperRow(
+                                    label = "答题限时",
+                                    valueText = "$durationMinutes 分钟",
+                                    onDecrement = { durationMinutes = (durationMinutes - 10).coerceAtLeast(10) },
+                                    onIncrement = { durationMinutes = (durationMinutes + 10).coerceAtMost(360) }
+                                )
+                            }
+                        }
+
+                        if (kind == ScheduleItemKind.ONLINE_STUDY) {
+                            HorizontalDivider()
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("记录剩余任务点数", style = MaterialTheme.typography.bodyLarge)
+                                Switch(checked = hasTaskCount, onCheckedChange = { hasTaskCount = it })
+                            }
+                            if (hasTaskCount) {
+                                StepperRow(
+                                    label = "剩余任务点",
+                                    valueText = "$remainingTaskCount 个",
+                                    onDecrement = { remainingTaskCount = (remainingTaskCount - 1).coerceAtLeast(0) },
+                                    onIncrement = { remainingTaskCount = (remainingTaskCount + 1).coerceAtMost(500) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (kind == ScheduleItemKind.EVENT || kind == ScheduleItemKind.CUSTOM_EXAM ||
+            kind == ScheduleItemKind.ONLINE_EXAM || kind == ScheduleItemKind.ONLINE_STUDY
+        ) {
+            OutlinedTextField(
+                value = location,
+                onValueChange = { location = it },
+                label = {
+                    Text(
+                        when (kind) {
+                            ScheduleItemKind.CUSTOM_EXAM -> "考场（可选）"
+                            ScheduleItemKind.ONLINE_EXAM, ScheduleItemKind.ONLINE_STUDY -> "平台（可选）"
+                            else -> "地点（可选）"
+                        }
+                    )
+                },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        if (kind == ScheduleItemKind.CUSTOM_EXAM) {
+            OutlinedTextField(
+                value = seat,
+                onValueChange = { seat = it },
+                label = { Text("座位号（可选）") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        if (matchingChaoxingCourse != null && matchingChaoxingCourse.pendingLeaves.isNotEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showChapters = !showChapters }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            "待完成章节明细 (${matchingChaoxingCourse.pendingLeaves.size} 节)",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Icon(if (showChapters) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
+                    }
+                    AnimatedVisibility(visible = showChapters) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            HorizontalDivider()
+                            matchingChaoxingCourse.pendingLeaves.forEach { leaf ->
+                                val label = listOf(leaf.chapterNumber, leaf.name).filter { it.isNotBlank() }.joinToString(" ").ifEmpty { "未命名章节" }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(label, modifier = Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.bodySmall)
+                                    Text("${leaf.pendingCount} 个", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        OutlinedTextField(
+            value = note,
+            onValueChange = { note = it },
+            label = { Text("备注（可选）") },
+            minLines = 2,
+            maxLines = 4,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+
+    if (showCoursePicker) {
+        ScheduleCoursePickerDialog(
+            courses = rankedCourses,
+            selected = courseName.trim(),
+            onSelect = { chosen ->
+                courseName = chosen
+                showCoursePicker = false
+            },
+            onDismiss = { showCoursePicker = false }
+        )
+    }
+
+    if (showDeleteConfirm && normalizedEditing != null && onDelete != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text("删除${kind.shortLabel}") },
+            text = { Text("确定要删除「${normalizedEditing.title}」吗？") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteConfirm = false
+                        onDelete(normalizedEditing.id)
+                        onDismiss()
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                ) { Text("删除") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) { Text("取消") }
+            }
+        )
+    }
+
+    val target = pickingTarget
+    if (target != null) {
+        val currentZoned = Instant.ofEpochMilli(pickingDateMillis).atZone(SchoolZone)
+        val initialUtcDateMillis = currentZoned.toLocalDate().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialUtcDateMillis)
+        var stepTime by remember(target) { mutableStateOf(false) }
+
+        if (!stepTime) {
+            DatePickerDialog(
+                onDismissRequest = { pickingTarget = null },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val selectedDateMillis = datePickerState.selectedDateMillis ?: initialUtcDateMillis
+                        val pickedDate = Instant.ofEpochMilli(selectedDateMillis).atZone(ZoneOffset.UTC).toLocalDate()
+                        if (kind == ScheduleItemKind.EVENT && isAllDay) {
+                            val updatedMillis = pickedDate.atStartOfDay(SchoolZone).toInstant().toEpochMilli()
+                            when (target) {
+                                "start" -> {
+                                    startMillis = updatedMillis
+                                    if (endMillis < startMillis) endMillis = startMillis
+                                }
+                                "end" -> endMillis = maxOf(startMillis, updatedMillis)
+                            }
+                            pickingTarget = null
+                        } else {
+                            pickingDateMillis = pickedDate.atTime(currentZoned.toLocalTime()).atZone(SchoolZone).toInstant().toEpochMilli()
+                            stepTime = true
+                        }
+                    }) { Text(if (kind == ScheduleItemKind.EVENT && isAllDay) "确定" else "下一步") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pickingTarget = null }) { Text("取消") }
+                }
+            ) {
+                DatePicker(state = datePickerState)
+            }
+        } else {
+            val timeState = rememberTimePickerState(
+                initialHour = currentZoned.hour,
+                initialMinute = currentZoned.minute,
+                is24Hour = true
+            )
+            AlertDialog(
+                onDismissRequest = { pickingTarget = null },
+                title = { Text("选择时间") },
+                text = { TimeInput(state = timeState) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val pickedDate = Instant.ofEpochMilli(pickingDateMillis).atZone(SchoolZone).toLocalDate()
+                        val updatedMillis = pickedDate.atTime(LocalTime.of(timeState.hour, timeState.minute))
+                            .atZone(SchoolZone).toInstant().toEpochMilli()
+                        when (target) {
+                            "start" -> {
+                                startMillis = updatedMillis
+                                if (endMillis < startMillis) {
+                                    endMillis = startMillis + if (kind == ScheduleItemKind.CUSTOM_EXAM) 2 * 3_600_000L else 3_600_000L
+                                }
+                                if (kind == ScheduleItemKind.ONLINE_EXAM && hasDeadline && deadlineMillis < startMillis) {
+                                    deadlineMillis = startMillis + 2 * 3_600_000L
+                                }
+                            }
+                            "end" -> endMillis = maxOf(startMillis, updatedMillis)
+                            "deadline" -> {
+                                resetManualDeadline = false
+                                deadlineMillis = if (kind == ScheduleItemKind.ONLINE_EXAM && hasOpenTime && updatedMillis < startMillis) {
+                                    startMillis + 2 * 3_600_000L
+                                } else {
+                                    updatedMillis
+                                }
+                            }
+                        }
+                        pickingTarget = null
+                    }) { Text("确定") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pickingTarget = null }) { Text("取消") }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun DateTimePickerRow(
+    label: String,
+    value: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyLarge)
+        Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+    }
+}
+
+@Composable
+private fun StepperRow(
+    label: String,
+    valueText: String,
+    onDecrement: () -> Unit,
+    onIncrement: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyLarge)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalIconButton(onClick = onDecrement, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Default.Remove, "减少", Modifier.size(16.dp))
+            }
+            Text(valueText, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            FilledTonalIconButton(onClick = onIncrement, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Default.Add, "增加", Modifier.size(16.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScheduleCoursePickerDialog(
+    courses: List<String>,
+    selected: String,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    val filtered = remember(courses, query) {
+        val q = query.trim()
+        if (q.isEmpty()) courses else courses.filter { it.contains(q, ignoreCase = true) }
+    }
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 6.dp,
+            modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp)
+        ) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("选择关联课程", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("搜索课程名") },
+                    singleLine = true,
+                    leadingIcon = { Icon(Icons.Default.Search, null) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                LazyColumn(
+                    modifier = Modifier.weight(1f, fill = false).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    items(filtered, key = { it }) { name ->
+                        val isSelected = name.equals(selected, ignoreCase = true)
+                        Surface(
+                            onClick = { onSelect(name) },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(name, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                if (isSelected) Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = onDismiss) { Text("取消") }
+                }
+            }
+        }
+    }
+}

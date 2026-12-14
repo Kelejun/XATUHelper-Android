@@ -8,7 +8,7 @@ import kotlin.math.abs
 
 enum class CalendarSyncLayout(val label: String) {
     COMBINED("合并为一个日历"),
-    SEPARATE("课程与考试分开");
+    SEPARATE("课程、考试与日程分开");
 
     companion object {
         fun fromName(raw: String?): CalendarSyncLayout =
@@ -23,12 +23,14 @@ enum class CalendarSyncSlot(
 ) {
     COMBINED("XATune", "xatune_combined", 0xFF2563EB.toInt()),
     COURSES("XATune 课程", "xatune_courses", 0xFF2563EB.toInt()),
-    EXAMS("XATune 考试", "xatune_exams", 0xFF5B65DC.toInt())
+    EXAMS("XATune 考试", "xatune_exams", 0xFF5B65DC.toInt()),
+    SCHEDULE("XATune 日程", "xatune_schedule", 0xFF0D9488.toInt())
 }
 
 enum class CalendarEventCategory {
     COURSE,
-    EXAM
+    EXAM,
+    SCHEDULE
 }
 
 data class PlannedCalendarEvent(
@@ -100,29 +102,63 @@ object CalendarSyncPlanner {
         includeCourses: Boolean,
         includeExams: Boolean,
         examAnchor: LocalDate = table?.monday?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: schoolToday(),
-        periodSchedule: PeriodScheduleConfig = Periods.current
+        periodSchedule: PeriodScheduleConfig = Periods.current,
+        scheduleItems: List<ScheduleItem> = emptyList(),
+        includeScheduleItems: Boolean = false,
+        includeOnlineExams: Boolean = false,
+        manageScheduleSlot: Boolean = includeScheduleItems
     ): CalendarSyncPlan {
         val courseEvents = if (includeCourses) planCourses(table, periodSchedule) else emptyList()
+        val extraExamRecords = if (includeExams) {
+            scheduleItems.asSequence()
+                .map { it.normalized() }
+                .filter {
+                    it.kind == ScheduleItemKind.CUSTOM_EXAM ||
+                        (includeOnlineExams && it.kind == ScheduleItemKind.ONLINE_EXAM && !it.isCompleted)
+                }
+                .mapNotNull { it.toExamRecord() }
+                .toList()
+        } else {
+            emptyList()
+        }
         val examEvents = if (includeExams) {
-            planExams(exams = exams, anchor = examAnchor, prefixTitle = layout == CalendarSyncLayout.COMBINED)
+            planExams(exams = exams + extraExamRecords, anchor = examAnchor, prefixTitle = layout == CalendarSyncLayout.COMBINED)
+        } else {
+            emptyList()
+        }
+        val scheduleEvents = if (includeScheduleItems) {
+            planScheduleItems(
+                items = scheduleItems,
+                skipOnlineExamsHandledAsExams = includeExams && includeOnlineExams
+            )
         } else {
             emptyList()
         }
 
         return when (layout) {
             CalendarSyncLayout.COMBINED -> {
-                if (includeCourses || includeExams) {
-                    val merged = (courseEvents + examEvents).sortedWith(
+                if (includeCourses || includeExams || includeScheduleItems) {
+                    val merged = (courseEvents + examEvents + scheduleEvents).sortedWith(
                         compareBy<PlannedCalendarEvent>({ it.startMillis }, { it.endMillis }, { it.title }, { it.syncKey })
                     )
+                    val obsolete = if (manageScheduleSlot) {
+                        listOf(CalendarSyncSlot.COURSES, CalendarSyncSlot.EXAMS, CalendarSyncSlot.SCHEDULE)
+                    } else {
+                        listOf(CalendarSyncSlot.COURSES, CalendarSyncSlot.EXAMS)
+                    }
                     CalendarSyncPlan(
                         activeBuckets = listOf(CalendarSyncBucketPlan(CalendarSyncSlot.COMBINED, merged)),
-                        obsoleteSlots = listOf(CalendarSyncSlot.COURSES, CalendarSyncSlot.EXAMS)
+                        obsoleteSlots = obsolete
                     )
                 } else {
+                    val obsolete = if (manageScheduleSlot) {
+                        CalendarSyncSlot.entries
+                    } else {
+                        listOf(CalendarSyncSlot.COMBINED, CalendarSyncSlot.COURSES, CalendarSyncSlot.EXAMS)
+                    }
                     CalendarSyncPlan(
                         activeBuckets = emptyList(),
-                        obsoleteSlots = CalendarSyncSlot.entries
+                        obsoleteSlots = obsolete
                     )
                 }
             }
@@ -140,9 +176,108 @@ object CalendarSyncPlanner {
                 } else {
                     obsolete += CalendarSyncSlot.EXAMS
                 }
+                if (manageScheduleSlot) {
+                    if (includeScheduleItems) {
+                        active += CalendarSyncBucketPlan(CalendarSyncSlot.SCHEDULE, scheduleEvents)
+                    } else {
+                        obsolete += CalendarSyncSlot.SCHEDULE
+                    }
+                }
                 CalendarSyncPlan(activeBuckets = active, obsoleteSlots = obsolete)
             }
         }
+    }
+
+    fun planScheduleItems(
+        items: List<ScheduleItem>,
+        skipOnlineExamsHandledAsExams: Boolean
+    ): List<PlannedCalendarEvent> {
+        val events = mutableListOf<PlannedCalendarEvent>()
+        val usedKeys = mutableMapOf<String, Int>()
+
+        for (raw in items) {
+            val item = raw.normalized()
+            val trimmedTitle = item.title.trim()
+            if (trimmedTitle.isEmpty()) continue
+            if (item.kind == ScheduleItemKind.CUSTOM_EXAM) continue
+
+            val loc = item.location.trim().ifEmpty { null }
+            val trimmedNote = item.note.trim()
+
+            if (item.kind == ScheduleItemKind.EVENT) {
+                val start = item.startMillis ?: continue
+                val startMillis: Long
+                val endMillis: Long
+                if (item.isAllDay) {
+                    val startDay = java.time.Instant.ofEpochMilli(start).atZone(SchoolZone).toLocalDate()
+                    val endDayRaw = item.endMillis?.let { java.time.Instant.ofEpochMilli(it).atZone(SchoolZone).toLocalDate() } ?: startDay
+                    val endDay = if (endDayRaw.isBefore(startDay)) startDay else endDayRaw
+                    startMillis = startDay.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+                    endMillis = endDay.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+                } else {
+                    val rawEnd = item.endMillis ?: (start + 3_600_000L)
+                    startMillis = start
+                    endMillis = if (rawEnd > start) rawEnd else (start + 1_800_000L)
+                }
+                val syncKey = uniqueSyncKey("schedule|${item.id}", usedKeys)
+                events += PlannedCalendarEvent(
+                    syncKey = syncKey,
+                    category = CalendarEventCategory.SCHEDULE,
+                    title = trimmedTitle,
+                    location = loc,
+                    notes = trimmedNote,
+                    startMillis = startMillis,
+                    endMillis = endMillis,
+                    isAllDay = item.isAllDay
+                )
+                continue
+            }
+
+            if (item.kind == ScheduleItemKind.ONLINE_EXAM && skipOnlineExamsHandledAsExams) continue
+            if (item.isCompleted) continue
+            val ddl = item.resolvedDeadlineMillis ?: continue
+
+            val startMillis: Long
+            val endMillis: Long
+            val title: String
+            val openStart = item.startMillis
+            if (item.kind == ScheduleItemKind.ONLINE_EXAM && openStart != null && ddl > openStart) {
+                startMillis = openStart
+                endMillis = ddl
+                title = "线上考：$trimmedTitle"
+            } else {
+                startMillis = ddl - 1_800_000L
+                endMillis = ddl
+                title = "${item.kind.shortLabel}截止：$trimmedTitle"
+            }
+
+            val noteLines = mutableListOf<String>()
+            val course = item.courseName.trim()
+            if (course.isNotEmpty()) noteLines += "课程：$course"
+            if (item.kind == ScheduleItemKind.ONLINE_STUDY) {
+                item.remainingTaskCount?.takeIf { it >= 0 }?.let { noteLines += "剩余 $it 个任务点" }
+            }
+            if (item.kind == ScheduleItemKind.ONLINE_EXAM) {
+                item.durationMinutes?.takeIf { it > 0 }?.let { noteLines += "限时 $it 分钟" }
+            }
+            if (trimmedNote.isNotEmpty()) noteLines += trimmedNote
+
+            val syncKey = uniqueSyncKey("ddl|${item.id}", usedKeys)
+            events += PlannedCalendarEvent(
+                syncKey = syncKey,
+                category = CalendarEventCategory.SCHEDULE,
+                title = title,
+                location = loc,
+                notes = noteLines.joinToString("\n"),
+                startMillis = startMillis,
+                endMillis = endMillis,
+                isAllDay = false
+            )
+        }
+
+        return events.sortedWith(
+            compareBy<PlannedCalendarEvent>({ it.startMillis }, { it.endMillis }, { it.title }, { it.syncKey })
+        )
     }
 
     fun planCourses(table: Timetable?, periodSchedule: PeriodScheduleConfig = Periods.current): List<PlannedCalendarEvent> {

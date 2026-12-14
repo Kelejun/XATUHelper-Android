@@ -492,7 +492,127 @@ fun formatExamWidgetCard(snapshot: WidgetExamSnapshot?, now: ZonedDateTime): Wid
     )
 }
 
-fun nextWidgetRefresh(snapshot: WidgetCourseSnapshot, now: ZonedDateTime, examSnapshot: WidgetExamSnapshot? = null): Long {
+data class WidgetDeadlineEntry(
+    val id: String,
+    val title: String,
+    val courseName: String = "",
+    val kindLabel: String = "",
+    val deadlineMillis: Long = 0L,
+    val remainingTaskCount: Int? = null
+) {
+    fun isOverdue(nowMillis: Long): Boolean = deadlineMillis < nowMillis
+}
+
+data class WidgetDeadlineSnapshot(
+    val account: String,
+    val updatedAt: Long,
+    val deadlines: List<WidgetDeadlineEntry>
+) {
+    @Suppress("USELESS_ELVIS")
+    fun safeDeadlines(): List<WidgetDeadlineEntry> = (deadlines ?: emptyList())
+}
+
+fun widgetDeadlineSnapshot(
+    account: String,
+    scheduleItems: List<ScheduleItem>,
+    now: ZonedDateTime = ZonedDateTime.now(SchoolZone)
+): WidgetDeadlineSnapshot {
+    if (account.isBlank()) return WidgetDeadlineSnapshot("", 0L, emptyList())
+    val nowMillis = now.toInstant().toEpochMilli()
+    val items = ScheduleAggregator.upcomingDeadlines(scheduleItems, limit = 8, nowMillis = nowMillis)
+        .mapNotNull { item ->
+            val ddl = item.resolvedDeadlineMillis ?: return@mapNotNull null
+            WidgetDeadlineEntry(
+                id = item.id,
+                title = item.title,
+                courseName = item.courseName.trim(),
+                kindLabel = item.kind.shortLabel,
+                deadlineMillis = ddl,
+                remainingTaskCount = item.remainingTaskCount
+            )
+        }
+    return WidgetDeadlineSnapshot(account, nowMillis, items)
+}
+
+fun formatDeadlineRelative(deadlineMillis: Long, now: ZonedDateTime): String {
+    val nowMillis = now.toInstant().toEpochMilli()
+    if (deadlineMillis < nowMillis) return "已逾期"
+    val targetZoned = Instant.ofEpochMilli(deadlineMillis).atZone(SchoolZone)
+    val today = now.toLocalDate()
+    val targetDate = targetZoned.toLocalDate()
+    val days = ChronoUnit.DAYS.between(today, targetDate)
+    val hhmm = targetZoned.format(DateTimeFormatter.ofPattern("HH:mm"))
+    return when {
+        days == 0L -> "今天 $hhmm"
+        days == 1L -> "明天 $hhmm"
+        else -> "${days}天后"
+    }
+}
+
+data class WidgetDeadlineRow(
+    val id: String,
+    val title: String,
+    val courseName: String,
+    val relativeText: String,
+    val isOverdue: Boolean
+)
+
+data class WidgetDeadlineCard(
+    val totalCount: Int,
+    val overdueCount: Int,
+    val badgeText: String?,
+    val summaryLabel: String,
+    val primary: WidgetDeadlineRow?,
+    val items: List<WidgetDeadlineRow>,
+    val emptyTitle: String,
+    val emptySubtitle: String
+)
+
+fun formatDeadlineWidgetCard(snapshot: WidgetDeadlineSnapshot?, now: ZonedDateTime): WidgetDeadlineCard {
+    val nowMillis = now.toInstant().toEpochMilli()
+    val rawList = snapshot?.safeDeadlines().orEmpty().sortedBy { it.deadlineMillis }
+    if (rawList.isEmpty()) {
+        return WidgetDeadlineCard(
+            totalCount = 0,
+            overdueCount = 0,
+            badgeText = null,
+            summaryLabel = "待办",
+            primary = null,
+            items = emptyList(),
+            emptyTitle = "暂无待办 DDL",
+            emptySubtitle = "打开 App 添加或同步"
+        )
+    }
+    val overdueCount = rawList.count { it.isOverdue(nowMillis) }
+    val rows = rawList.map { entry ->
+        WidgetDeadlineRow(
+            id = entry.id,
+            title = entry.title,
+            courseName = entry.courseName,
+            relativeText = formatDeadlineRelative(entry.deadlineMillis, now),
+            isOverdue = entry.isOverdue(nowMillis)
+        )
+    }
+    val badgeText = if (overdueCount > 0) "逾期 $overdueCount" else "待办 ${rows.size}"
+    val summaryLabel = if (overdueCount > 0) "项待办（${overdueCount}逾期）" else "项待办"
+    return WidgetDeadlineCard(
+        totalCount = rows.size,
+        overdueCount = overdueCount,
+        badgeText = badgeText,
+        summaryLabel = summaryLabel,
+        primary = rows.firstOrNull(),
+        items = rows.take(3),
+        emptyTitle = "",
+        emptySubtitle = ""
+    )
+}
+
+fun nextWidgetRefresh(
+    snapshot: WidgetCourseSnapshot,
+    now: ZonedDateTime,
+    examSnapshot: WidgetExamSnapshot? = null,
+    deadlineSnapshot: WidgetDeadlineSnapshot? = null
+): Long {
     val schedule = (snapshot.periodSchedule ?: PeriodScheduleConfig.xatuDefault).normalized()
     val midnight = now.toLocalDate().plusDays(1).atStartOfDay(now.zone)
     val times = snapshot.day(now.toLocalDate())?.courses.orEmpty().flatMap { block ->
@@ -502,5 +622,6 @@ fun nextWidgetRefresh(snapshot: WidgetCourseSnapshot, now: ZonedDateTime, examSn
     val nowMillis = now.toInstant().toEpochMilli()
     val courseAndMidnight = (times + midnight).map { it.toInstant().toEpochMilli() }
     val examEnds = examSnapshot?.safeExams().orEmpty().mapNotNull { it.endAtMillis }
-    return (courseAndMidnight + examEnds).filter { it > nowMillis }.minOrNull()!!
+    val deadlineTimes = deadlineSnapshot?.safeDeadlines().orEmpty().map { it.deadlineMillis }
+    return (courseAndMidnight + examEnds + deadlineTimes).filter { it > nowMillis }.minOrNull()!!
 }

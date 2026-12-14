@@ -26,6 +26,7 @@ data class CalendarSyncState(
     val layout: CalendarSyncLayout = CalendarSyncLayout.COMBINED,
     val includeCourses: Boolean = true,
     val includeExams: Boolean = true,
+    val includeScheduleItems: Boolean = true,
     val syncing: Boolean = false,
     val lastSyncedAt: Long? = null,
     val lastError: String? = null
@@ -52,6 +53,7 @@ object CalendarSyncManager {
     private const val KEY_LAYOUT = "layout"
     private const val KEY_INCLUDE_COURSES = "include_courses"
     private const val KEY_INCLUDE_EXAMS = "include_exams"
+    private const val KEY_INCLUDE_SCHEDULE_ITEMS = "include_schedule_items"
     private const val KEY_LAST_SYNCED_AT = "last_synced_at"
     private const val KEY_LAST_ERROR = "last_error"
     private const val KEY_CALENDAR_ID_PREFIX = "calendar_id_"
@@ -71,6 +73,7 @@ object CalendarSyncManager {
             layout = CalendarSyncLayout.fromName(p.getString(KEY_LAYOUT, null)),
             includeCourses = p.getBoolean(KEY_INCLUDE_COURSES, true),
             includeExams = p.getBoolean(KEY_INCLUDE_EXAMS, true),
+            includeScheduleItems = p.getBoolean(KEY_INCLUDE_SCHEDULE_ITEMS, true),
             syncing = mutableState.value.syncing,
             lastSyncedAt = syncedAt,
             lastError = p.getString(KEY_LAST_ERROR, null)
@@ -90,20 +93,23 @@ object CalendarSyncManager {
         enabled: Boolean? = null,
         layout: CalendarSyncLayout? = null,
         includeCourses: Boolean? = null,
-        includeExams: Boolean? = null
+        includeExams: Boolean? = null,
+        includeScheduleItems: Boolean? = null
     ): CalendarSyncState {
         val current = refreshState(context)
         val next = current.copy(
             enabled = enabled ?: current.enabled,
             layout = layout ?: current.layout,
             includeCourses = includeCourses ?: current.includeCourses,
-            includeExams = includeExams ?: current.includeExams
+            includeExams = includeExams ?: current.includeExams,
+            includeScheduleItems = includeScheduleItems ?: current.includeScheduleItems
         )
         prefs(context).edit()
             .putBoolean(KEY_ENABLED, next.enabled)
             .putString(KEY_LAYOUT, next.layout.name)
             .putBoolean(KEY_INCLUDE_COURSES, next.includeCourses)
             .putBoolean(KEY_INCLUDE_EXAMS, next.includeExams)
+            .putBoolean(KEY_INCLUDE_SCHEDULE_ITEMS, next.includeScheduleItems)
             .apply()
         mutableState.value = next
         return next
@@ -119,11 +125,13 @@ object CalendarSyncManager {
     suspend fun syncCurrentAccount(context: Context, manual: Boolean = false): CalendarSyncOutcome {
         val app = context.applicationContext as HelperApplication
         val mode = app.store.appMode()
+        val includeOnlineExams = app.schedulePreferences.includeOnlineExamInNextExam
         if (mode == AppMode.STANDALONE) {
             val workspace = (app.standaloneStore.load() ?: StandaloneWorkspace.initial()).normalized()
             val base = workspace.currentSemester().toBaseTimetable(workspace.periodSchedule.periodCount)
             val table = editTimetable(base, app.store.edits(STANDALONE_ACCOUNT_ID, base.semester.id)).table
             val anchor = runCatching { LocalDate.parse(table.monday) }.getOrNull() ?: schoolToday()
+            val scheduleItems = app.scheduleStore.load(STANDALONE_ACCOUNT_ID)
             return syncIfEnabled(
                 context = context,
                 table = table,
@@ -131,7 +139,8 @@ object CalendarSyncManager {
                 examAnchor = anchor,
                 manual = manual,
                 periodSchedule = workspace.periodSchedule,
-                coursesOnly = true
+                scheduleItems = scheduleItems,
+                includeOnlineExams = includeOnlineExams
             )
         }
         if (mode == AppMode.UNAUTHENTICATED) return CalendarSyncOutcome.Skipped
@@ -143,7 +152,17 @@ object CalendarSyncManager {
         val examSnapshot = if (isGraduate) null else app.store.academic(account, AcademicKind.EXAMS, semester)
         val exams = examSnapshot?.exams.orEmpty()
         val anchor = table?.monday?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: schoolToday()
-        return syncIfEnabled(context, table, exams, anchor, manual = manual, periodSchedule = PeriodScheduleConfig.xatuDefault, coursesOnly = isGraduate)
+        val scheduleItems = app.scheduleStore.load(account)
+        return syncIfEnabled(
+            context = context,
+            table = table,
+            exams = exams,
+            examAnchor = anchor,
+            manual = manual,
+            periodSchedule = PeriodScheduleConfig.xatuDefault,
+            scheduleItems = scheduleItems,
+            includeOnlineExams = includeOnlineExams
+        )
     }
 
     suspend fun syncIfEnabled(
@@ -153,7 +172,8 @@ object CalendarSyncManager {
         examAnchor: LocalDate = table?.monday?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: schoolToday(),
         manual: Boolean = false,
         periodSchedule: PeriodScheduleConfig = Periods.current,
-        coursesOnly: Boolean = false
+        scheduleItems: List<ScheduleItem> = emptyList(),
+        includeOnlineExams: Boolean = false
     ): CalendarSyncOutcome = withContext(Dispatchers.IO) {
         mutex.withLock {
             val current = refreshState(context)
@@ -162,8 +182,8 @@ object CalendarSyncManager {
                 recordError(context, null)
                 return@withLock CalendarSyncOutcome.PermissionDenied
             }
-            // Avoid wiping managed calendars during cold start before any timetable/exam data is loaded.
-            if (!manual && table == null && exams.isEmpty()) {
+            // Avoid wiping managed calendars during cold start before any timetable/exam/schedule data is loaded.
+            if (!manual && table == null && exams.isEmpty() && scheduleItems.isEmpty()) {
                 return@withLock CalendarSyncOutcome.Skipped
             }
 
@@ -171,12 +191,16 @@ object CalendarSyncManager {
             try {
                 val plan = CalendarSyncPlanner.makePlan(
                     table = table,
-                    exams = if (coursesOnly) emptyList() else exams,
-                    layout = if (coursesOnly) CalendarSyncLayout.COMBINED else current.layout,
+                    exams = exams,
+                    layout = current.layout,
                     includeCourses = current.includeCourses,
-                    includeExams = if (coursesOnly) false else current.includeExams,
+                    includeExams = current.includeExams,
                     examAnchor = examAnchor,
-                    periodSchedule = periodSchedule
+                    periodSchedule = periodSchedule,
+                    scheduleItems = scheduleItems,
+                    includeScheduleItems = current.includeScheduleItems,
+                    includeOnlineExams = includeOnlineExams,
+                    manageScheduleSlot = true
                 )
 
                 var totalCreated = 0

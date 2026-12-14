@@ -45,7 +45,9 @@ object CampusWidgets {
         exams: AcademicSnapshot? = null,
         isStandalone: Boolean = false,
         isGraduate: Boolean = false,
-        periodSchedule: PeriodScheduleConfig = PeriodScheduleConfig.xatuDefault
+        periodSchedule: PeriodScheduleConfig = PeriodScheduleConfig.xatuDefault,
+        scheduleItems: List<ScheduleItem> = emptyList(),
+        includeOnlineExamInNextExam: Boolean = false
     ) {
         val app = context.applicationContext as HelperApplication
         val manager = AppWidgetManager.getInstance(context)
@@ -61,34 +63,75 @@ object CampusWidgets {
         }
         val anchor = table?.monday?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: now.toLocalDate()
         val previousExams = app.store.extra("widget.examSnapshot", WidgetExamSnapshot::class.java)
-        val examSnapshot = if (account.isBlank() || isStandalone || isGraduate) {
+        val customExamRecords = scheduleItems.asSequence()
+            .map { it.normalized() }
+            .filter {
+                it.kind == ScheduleItemKind.CUSTOM_EXAM ||
+                    (includeOnlineExamInNextExam && it.kind == ScheduleItemKind.ONLINE_EXAM && !it.isCompleted)
+            }
+            .mapNotNull { it.toExamRecord() }
+            .toList()
+        val examSnapshot = if (account.isBlank()) {
             widgetExamSnapshot("", "", 0L, emptyList(), anchor).also { app.store.extra("widget.examSnapshot", it) }
+        } else if (isStandalone || isGraduate) {
+            widgetExamSnapshot(
+                account = account,
+                semesterId = semesterId,
+                fetchedAt = now.toInstant().toEpochMilli(),
+                exams = customExamRecords,
+                anchor = anchor
+            ).also { app.store.extra("widget.examSnapshot", it) }
         } else if (exams != null) {
-            widgetExamSnapshot(account, semesterId, exams.fetchedAt, exams.exams, anchor).also { app.store.extra("widget.examSnapshot", it) }
+            widgetExamSnapshot(
+                account = account,
+                semesterId = semesterId,
+                fetchedAt = exams.fetchedAt,
+                exams = exams.exams + customExamRecords,
+                anchor = anchor
+            ).also { app.store.extra("widget.examSnapshot", it) }
         } else if (previousExams != null && previousExams.account == account && (semesterId.isBlank() || previousExams.semesterId == semesterId)) {
-            previousExams
+            if (customExamRecords.isEmpty()) previousExams
+            else {
+                val baseEntries = previousExams.safeExams().filterNot { it.id.startsWith("schedule-") }
+                val customSnap = widgetExamSnapshot(account, semesterId, previousExams.fetchedAt, customExamRecords, anchor)
+                val merged = (baseEntries + customSnap.safeExams()).sortedWith(
+                    compareBy<WidgetExamEntry>({ it.date }, { it.startTime ?: "99:99" }, { it.course })
+                )
+                previousExams.copy(exams = merged).also { app.store.extra("widget.examSnapshot", it) }
+            }
         } else {
-            widgetExamSnapshot(account, semesterId, 0L, emptyList(), anchor).also { app.store.extra("widget.examSnapshot", it) }
+            widgetExamSnapshot(
+                account = account,
+                semesterId = semesterId,
+                fetchedAt = if (customExamRecords.isNotEmpty()) now.toInstant().toEpochMilli() else 0L,
+                exams = customExamRecords,
+                anchor = anchor
+            ).also { app.store.extra("widget.examSnapshot", it) }
         }
+        val deadlineSnapshot = widgetDeadlineSnapshot(account, scheduleItems, now)
+            .also { app.store.extra("widget.deadlineSnapshot", it) }
 
         val dark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         val providers = listOf(
             "course" to CourseWidget::class.java,
             "electricity" to ElectricityWidget::class.java,
             "holiday" to HolidayWidget::class.java,
-            "exam" to ExamWidget::class.java
+            "exam" to ExamWidget::class.java,
+            "deadline" to DeadlineWidget::class.java
         )
         for ((type, provider) in providers) {
             val page = when (type) {
                 "course" -> "timetable"
                 "electricity" -> "electricity"
                 "exam" -> "exams"
+                "deadline" -> "schedule:deadlines"
                 else -> "calendar"
             }
             val backgroundRes = when (type) {
                 "course" -> R.drawable.widget_bg_course
                 "electricity" -> R.drawable.widget_bg_electricity
                 "exam" -> R.drawable.widget_bg_exam
+                "deadline" -> R.drawable.widget_bg_deadline
                 else -> R.drawable.widget_bg_holiday
             }
             val widgetIds = try {
@@ -115,7 +158,7 @@ object CampusWidgets {
                         manager.updateAppWidget(id, loggedOut)
                         continue
                     }
-                    if ((isStandalone && type != "course") || (isGraduate && type == "exam")) {
+                    if (isStandalone && (type == "electricity" || type == "holiday")) {
                         val openTimetable = PendingIntent.getActivity(
                             context,
                             id,
@@ -128,7 +171,7 @@ object CampusWidgets {
                                 context = context,
                                 type = type,
                                 backgroundRes = backgroundRes,
-                                footer = if (isGraduate) "研究生端暂不支持" else "仅限西安工大",
+                                footer = "仅限西安工大",
                                 open = openTimetable
                             )
                         )
@@ -171,6 +214,12 @@ object CampusWidgets {
                             val card = formatHolidayWidget(if (isStandalone) null else app.campusRepository.calendar(), now.toLocalDate())
                             buildHoliday(context, card, open)
                         }
+                        "deadline" -> {
+                            val card = formatDeadlineWidgetCard(deadlineSnapshot, now)
+                            val small = buildDeadlineSmall(context, card, open)
+                            val wide = buildDeadlineWide(context, card, open)
+                            responsiveViews(small, wide, minWidth)
+                        }
                         else -> {
                             val card = formatExamWidgetCard(examSnapshot, now)
                             val small = buildExamSmall(context, card, open)
@@ -187,7 +236,7 @@ object CampusWidgets {
             }
         }
         if (scheduleRefresh) {
-            runCatching { schedule(context, snapshot, examSnapshot, now) }
+            runCatching { schedule(context, snapshot, examSnapshot, deadlineSnapshot, now) }
                 .onFailure { Log.w(TAG, "Failed to schedule widget refresh alarm", it) }
         }
     }
@@ -619,7 +668,111 @@ object CampusWidgets {
         }
     }
 
-    private fun schedule(context: Context, snapshot: WidgetCourseSnapshot, examSnapshot: WidgetExamSnapshot?, now: ZonedDateTime) {
+    private fun buildDeadlineSmall(context: Context, card: WidgetDeadlineCard, open: PendingIntent): RemoteViews =
+        RemoteViews(context.packageName, R.layout.widget_deadline_small).apply {
+            setOnClickPendingIntent(R.id.widget_root, open)
+            val primary = card.primary
+            if (primary != null) {
+                val accentColor = ContextCompat.getColor(
+                    context,
+                    if (card.overdueCount > 0) R.color.widget_accent_overdue else R.color.widget_accent_deadline
+                )
+                setViewVisibility(R.id.widget_content_group, View.VISIBLE)
+                setViewVisibility(R.id.widget_empty_group, View.GONE)
+                setTextViewText(R.id.widget_days_value, card.totalCount.toString())
+                setTextColor(R.id.widget_days_value, accentColor)
+                setTextViewText(R.id.widget_summary_label, card.summaryLabel)
+                setTextViewText(R.id.widget_body, primary.title)
+                val detail = listOf(primary.courseName, primary.relativeText)
+                    .filter { it.isNotEmpty() }
+                    .joinToString(" · ")
+                setTextViewText(R.id.widget_deadline_detail, detail)
+                setTextColor(
+                    R.id.widget_deadline_detail,
+                    ContextCompat.getColor(
+                        context,
+                        if (primary.isOverdue) R.color.widget_accent_overdue else R.color.widget_text_secondary
+                    )
+                )
+            } else {
+                setViewVisibility(R.id.widget_content_group, View.GONE)
+                setViewVisibility(R.id.widget_empty_group, View.VISIBLE)
+                setTextViewText(R.id.widget_empty_title, card.emptyTitle)
+                setTextViewText(R.id.widget_deadline_detail, card.emptySubtitle)
+                setTextColor(
+                    R.id.widget_deadline_detail,
+                    ContextCompat.getColor(context, R.color.widget_text_secondary)
+                )
+            }
+        }
+
+    private fun buildDeadlineWide(context: Context, card: WidgetDeadlineCard, open: PendingIntent): RemoteViews =
+        RemoteViews(context.packageName, R.layout.widget_deadline_wide).apply {
+            setOnClickPendingIntent(R.id.widget_root, open)
+            val rows = listOf(
+                intArrayOf(R.id.widget_ddl_row_1, R.id.widget_ddl_row_1_bar, R.id.widget_ddl_row_1_title, R.id.widget_ddl_row_1_course, R.id.widget_ddl_row_1_time),
+                intArrayOf(R.id.widget_ddl_row_2, R.id.widget_ddl_row_2_bar, R.id.widget_ddl_row_2_title, R.id.widget_ddl_row_2_course, R.id.widget_ddl_row_2_time),
+                intArrayOf(R.id.widget_ddl_row_3, R.id.widget_ddl_row_3_bar, R.id.widget_ddl_row_3_title, R.id.widget_ddl_row_3_course, R.id.widget_ddl_row_3_time)
+            )
+            if (card.items.isNotEmpty()) {
+                val accentColor = ContextCompat.getColor(
+                    context,
+                    if (card.overdueCount > 0) R.color.widget_accent_overdue else R.color.widget_accent_deadline
+                )
+                setViewVisibility(R.id.widget_content_group, View.VISIBLE)
+                setViewVisibility(R.id.widget_empty_group, View.GONE)
+                setViewVisibility(R.id.widget_deadline_divider, View.VISIBLE)
+                setViewVisibility(R.id.widget_deadline_side, View.VISIBLE)
+                setTextViewText(R.id.widget_days_value, card.totalCount.toString())
+                setTextColor(R.id.widget_days_value, accentColor)
+                setTextViewText(R.id.widget_summary_label, "项待办")
+                setTextViewText(R.id.widget_deadline_badge, card.badgeText.orEmpty())
+                setTextColor(R.id.widget_deadline_badge, accentColor)
+                setTextViewText(R.id.widget_deadline_detail, "点击查看 DDL 看板")
+
+                rows.forEachIndexed { idx, ids ->
+                    val entry = card.items.getOrNull(idx)
+                    if (entry == null) {
+                        setViewVisibility(ids[0], View.GONE)
+                    } else {
+                        val rowAccent = ContextCompat.getColor(
+                            context,
+                            if (entry.isOverdue) R.color.widget_accent_overdue else R.color.widget_accent_deadline
+                        )
+                        setViewVisibility(ids[0], View.VISIBLE)
+                        setInt(ids[1], "setColorFilter", rowAccent)
+                        setTextViewText(ids[2], entry.title)
+                        if (entry.courseName.isNotEmpty()) {
+                            setViewVisibility(ids[3], View.VISIBLE)
+                            setTextViewText(ids[3], entry.courseName)
+                        } else {
+                            setViewVisibility(ids[3], View.GONE)
+                        }
+                        setTextViewText(ids[4], entry.relativeText)
+                        setTextColor(
+                            ids[4],
+                            if (entry.isOverdue) rowAccent else ContextCompat.getColor(context, R.color.widget_text_secondary)
+                        )
+                    }
+                }
+            } else {
+                setViewVisibility(R.id.widget_content_group, View.GONE)
+                setViewVisibility(R.id.widget_empty_group, View.VISIBLE)
+                setViewVisibility(R.id.widget_deadline_divider, View.GONE)
+                setViewVisibility(R.id.widget_deadline_side, View.GONE)
+                setTextViewText(R.id.widget_empty_title, card.emptyTitle)
+                setTextViewText(R.id.widget_deadline_detail, "可以在 App 内添加作业或同步学习通任务")
+                rows.forEach { setViewVisibility(it[0], View.GONE) }
+            }
+        }
+
+    private fun schedule(
+        context: Context,
+        snapshot: WidgetCourseSnapshot,
+        examSnapshot: WidgetExamSnapshot?,
+        deadlineSnapshot: WidgetDeadlineSnapshot?,
+        now: ZonedDateTime
+    ) {
         val alarm = context.getSystemService(AlarmManager::class.java)
         val pending = PendingIntent.getBroadcast(
             context,
@@ -627,7 +780,7 @@ object CampusWidgets {
             Intent(context, WidgetRefreshReceiver::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val at = nextWidgetRefresh(snapshot, now, examSnapshot)
+        val at = nextWidgetRefresh(snapshot, now, examSnapshot, deadlineSnapshot)
         try {
             if (SystemCoordinator.exactAllowed(context)) alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
             else alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
@@ -693,3 +846,4 @@ class CourseWidget : CampusWidgetProvider()
 class ElectricityWidget : CampusWidgetProvider()
 class HolidayWidget : CampusWidgetProvider()
 class ExamWidget : CampusWidgetProvider()
+class DeadlineWidget : CampusWidgetProvider()

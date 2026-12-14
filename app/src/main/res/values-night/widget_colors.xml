@@ -12,9 +12,12 @@
     <color name="widget_accent_holiday">#00D4E6</color>
     <color name="widget_accent_exam">#7B86FF</color>
     <color name="widget_accent_electricity">#FFA028</color>
+    <color name="widget_accent_deadline">#FB923C</color>
+    <color name="widget_accent_overdue">#F87171</color>
 
     <color name="widget_tint_course">#2A5B9BFF</color>
     <color name="widget_tint_holiday">#2A00D4E6</color>
     <color name="widget_tint_exam">#2C7B86FF</color>
     <color name="widget_tint_electricity">#2CFFA028</color>
+    <color name="widget_tint_deadline">#2CFB923C</color>
 </resources>
