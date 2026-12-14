@@ -82,7 +82,30 @@ object SystemCoordinator {
             prefs.getStringSet("ids", emptySet()).orEmpty().forEach { manager.cancel(alarmIntent(context, it)) }
             val rawSettings = if (account.isNotBlank()) app.campusRepository.reminders(account) else ReminderSettings()
             val settings = if (isStandalone || isGraduate) rawSettings.copy(exams = false) else rawSettings
-            val planned = if (account.isNotBlank() && notificationsAllowed(context)) ReminderPlanner.plan(table, exams, settings, periodSchedule = periodSchedule) else emptyList()
+            val basePlanned = if (account.isNotBlank() && notificationsAllowed(context)) ReminderPlanner.plan(table, exams, settings, periodSchedule = periodSchedule) else emptyList()
+            val scheduleItems = if (account.isNotBlank()) app.scheduleStore.items(account) else emptyList()
+            val scheduleSettings = ScheduleNotificationSettingsStore.load(context)
+            val plannedSchedule = if (account.isNotBlank() && notificationsAllowed(context) && scheduleItems.isNotEmpty()) {
+                ScheduleNotificationPlanner.plan(
+                    items = scheduleItems,
+                    includeDDLs = scheduleSettings.ddlEnabled,
+                    ddlLeadMinutes = scheduleSettings.ddlLeadMinutes,
+                    includeDDLMorning = scheduleSettings.ddlMorning,
+                    ddlMorningMinutes = scheduleSettings.ddlMorningMinutes,
+                    includeEvents = scheduleSettings.eventEnabled,
+                    eventLeadMinutes = scheduleSettings.eventLeadMinutes,
+                    now = System.currentTimeMillis()
+                ).map { r ->
+                    Reminder(
+                        id = r.id,
+                        at = r.fireAt,
+                        title = r.title,
+                        body = r.body,
+                        page = if (r.id.startsWith("ddl-")) "schedule?mode=deadlines" else "schedule"
+                    )
+                }
+            } else emptyList()
+            val planned = basePlanned + plannedSchedule
             // Ledger is committed before arming alarms so immediate receivers can validate their identity.
             prefs.edit().putStringSet("ids", planned.map { it.id }.toSet()).putInt("count", planned.size).commit()
             planned.forEach { reminder ->
@@ -106,7 +129,8 @@ object SystemCoordinator {
             exams = examSnapshot,
             isStandalone = isStandalone,
             isGraduate = isGraduate,
-            periodSchedule = periodSchedule
+            periodSchedule = periodSchedule,
+            scheduleItems = if (account.isNotBlank()) app.scheduleStore.items(account) else emptyList()
         )
         if (account.isNotBlank() && CalendarSyncManager.isEnabled(context)) {
             try {
@@ -150,8 +174,19 @@ class ReminderReceiver : BroadcastReceiver() {
                 }
                 if (intent.getStringExtra("account") != activeAccount || id !in registered || !SystemCoordinator.notificationsAllowed(context)) return@launch
                 val manager = context.getSystemService(NotificationManager::class.java)
-                val channel = if (id.startsWith("class|")) "classes" else "exams"
-                manager.createNotificationChannel(NotificationChannel(channel, if (channel == "classes") "上课提醒" else "考试提醒", NotificationManager.IMPORTANCE_HIGH))
+                val channel = when {
+                    id.startsWith("class|") -> "classes"
+                    id.startsWith("ddl-") -> "deadlines"
+                    id.startsWith("event-") -> "schedule"
+                    else -> "exams"
+                }
+                val channelName = when (channel) {
+                    "classes" -> "上课提醒"
+                    "deadlines" -> "DDL 提醒"
+                    "schedule" -> "日程提醒"
+                    else -> "考试提醒"
+                }
+                manager.createNotificationChannel(NotificationChannel(channel, channelName, NotificationManager.IMPORTANCE_HIGH))
                 val launch = PendingIntent.getActivity(context, id.hashCode(), SystemCoordinator.launchIntent(context, intent.getStringExtra("page") ?: "timetable").setData(Uri.parse("xatu://notice/${Uri.encode(id)}")), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
                 val endsAt = intent.getLongExtra(ClassNotificationExpiry.EXTRA_ENDS_AT, -1L)
                 val builder = NotificationCompat.Builder(context, channel).setSmallIcon(R.drawable.ic_notification).setContentTitle(intent.getStringExtra("title")).setContentText(intent.getStringExtra("body")).setStyle(NotificationCompat.BigTextStyle().bigText(intent.getStringExtra("body"))).setContentIntent(launch).setAutoCancel(true).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)

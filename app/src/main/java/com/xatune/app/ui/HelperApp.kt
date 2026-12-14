@@ -551,6 +551,10 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
             pendingGraduateCasRoute = null
         }
     }
+    LaunchedEffect(state.account) {
+        model.chaoxingController?.reload()
+        model.scheduleController?.loadItems()
+    }
     val canEdit = state.table != null && state.kind == TableKind.STUDENT && !state.busy
     val isViewingOnlySelf = state.selectedParticipantIds.size == 1 && state.selectedParticipantIds.first() == TimetableMemberID.SELF_ID
     val soleSelectedManualPeer = remember(state.selectedParticipantIds, state.peerTimetables) {
@@ -566,7 +570,17 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
         val request = requestedPage
         if (request != null) {
             val targetPage = request.substringBefore(':')
-            if (state.isStandalone) {
+            if (targetPage in setOf("schedule", "scheduleSettings", "chaoxingSync", "importTimetable")) {
+                when (targetPage) {
+                    "importTimetable" -> { tab = 1; page = null; showUniversalImport = true }
+                    "schedule" -> {
+                        if (request.contains("mode=deadlines")) model.scheduleController?.openDdl()
+                        page = targetPage
+                    }
+                    else -> page = targetPage
+                }
+                model.consumeDestination()
+            } else if (state.isStandalone) {
                 when (targetPage) {
                     "timetable" -> { tab = 1; page = null }
                     "notifications", "widgets", "timetableSettings", "appUpdates", "support",
@@ -599,7 +613,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
         }
     }
     LaunchedEffect(state.isStandalone, state.isGraduate) {
-        if (state.isStandalone && tab !in 0..2) tab = 0
+        if (state.isStandalone && tab !in 0..3) tab = 0
         if (state.isStandalone && page in setOf("electricity", "electricityHistory", "charge", "calendar", "exams", "grades", "plan", "planWeb", "informationUpdates", "checkinLocation", "eams", "ehall", "checkin", "leave", "netfee")) {
             page = null
         }
@@ -610,12 +624,12 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
     val update by model.updateState.collectAsStateWithLifecycle()
     LaunchedEffect(page) { if (page != "exams" && page != "grades") academicScope = null }
     val campusState = model.campus?.state?.collectAsStateWithLifecycle()?.value ?: CampusState()
-    val titles = if (state.isStandalone) listOf("首页", "课程表", "设置") else listOf("首页", "课程表", "校园")
-    val icons = if (state.isStandalone) {
+    val titles = (if (state.isStandalone) listOf("首页", "课程表", "设置") else listOf("首页", "课程表", "校园")) + "日程"
+    val icons = (if (state.isStandalone) {
         listOf(Icons.Default.Home, Icons.Default.CalendarMonth, Icons.Default.Settings)
     } else {
         listOf(Icons.Default.Home, Icons.Default.CalendarMonth, Icons.Default.AccountBalance)
-    }
+    }) + Icons.Default.DateRange
 
     fun navigateBack(current: String?): String? = when (current) {
         "timetableSettings" -> timetableSettingsReturn
@@ -665,7 +679,11 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
             showBack = !state.isStandalone,
             onSwitchToCampusLogin = model::leaveStandaloneMode,
             onOpenSourceLicenses = { page = "openSourceLicenses" },
-            onManageGraduateCas = if (state.isGraduate && !state.demo) model::openGraduateCasBind else null
+            onManageGraduateCas = if (state.isGraduate && !state.demo) model::openGraduateCasBind else null,
+            scheduleController = model.scheduleController,
+            chaoxingController = model.chaoxingController,
+            onOpenScheduleSettings = { page = "scheduleSettings" },
+            onOpenChaoxing = { page = "chaoxingSync" }
         )
         "openSourceLicenses" -> OpenSourceLicensesScreen(
             onBack = { page = if (state.isStandalone) null else "settings" }
@@ -722,6 +740,22 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
         "notifications" -> model.campus?.let { ReminderScreen(it, { page = remindersReturn }, isStandalone = state.isStandalone, isGraduate = state.isGraduate) }
         "checkinLocation" -> CheckinLocationPicker { page = "settings" }
         "widgets" -> WidgetSettings({ page = if (state.isStandalone) null else "settings" }, campusState, isStandalone = state.isStandalone, isGraduate = state.isGraduate)
+        "schedule" -> model.scheduleController?.let { sc ->
+            ScheduleScreen(
+                controller = sc,
+                showBack = true,
+                onBack = { page = null },
+                onOpenCourse = { courseDetail = CourseDetailTarget(it) },
+                onAddManualCourse = { editRequest = CourseEditRequest(EditKind.ADD) },
+                onSyncOnline = { page = "chaoxingSync" }
+            )
+        }
+        "scheduleSettings" -> model.scheduleController?.let { sc ->
+            ScheduleSettingsScreen(controller = sc, showBack = true, onBack = { page = if (state.isStandalone) null else "settings" })
+        }
+        "chaoxingSync" -> model.chaoxingController?.let { cc ->
+            ChaoxingScreen(controller = cc, onBack = { page = navigateBack("chaoxingSync") })
+        }
         "xgyj" -> {
             val xgYjService = (LocalContext.current.applicationContext as com.xatune.app.HelperApplication).xgYjService
             val prefill = state.account.takeIf { it.isNotBlank() && it != "__demo__" && it != STANDALONE_ACCOUNT_ID }.orEmpty()
@@ -808,7 +842,10 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                                             timetableSettingsReturn = null
                                             page = "timetableSettings"
                                         },
-                                        onImportTimetable = { showUniversalImport = true }
+                                        onImportTimetable = { showUniversalImport = true },
+                                        chaoxingController = model.chaoxingController,
+                                        onOpenChaoxing = { page = "chaoxingSync" },
+                                        onOpenSchedule = { page = "schedule" }
                                     )
                                 }
                             } else {
@@ -817,7 +854,7 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                                     onRefresh = model::refreshHome,
                                     modifier = Modifier.weight(1f).fillMaxWidth()
                                 ) {
-                                    HomeScreen(state, { tab = 1 }, { courseDetail = CourseDetailTarget(it) }, { openCampusRoute(it) }, campusState)
+                                    HomeScreen(state, { tab = 1 }, { courseDetail = CourseDetailTarget(it) }, { openCampusRoute(it) }, campusState, chaoxingController = model.chaoxingController, onOpenChaoxing = { page = "chaoxingSync" }, onOpenSchedule = { page = "schedule" })
                                 }
                             }
                         }
@@ -1000,6 +1037,16 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                                 }
                             }
                         }
+                        3 -> {
+                            model.scheduleController?.let { sc ->
+                                ScheduleScreen(
+                                    controller = sc,
+                                    onOpenCourse = { courseDetail = CourseDetailTarget(it) },
+                                    onAddManualCourse = { editRequest = CourseEditRequest(EditKind.ADD) },
+                                    onSyncOnline = { page = "chaoxingSync" }
+                                )
+                            }
+                        }
                         else -> {
                             if (state.isStandalone) {
                                 SettingsScreen(
@@ -1032,7 +1079,11 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                                     onLoadProfile = null,
                                     showBack = false,
                                     onSwitchToCampusLogin = model::leaveStandaloneMode,
-                                    onOpenSourceLicenses = { page = "openSourceLicenses" }
+                                    onOpenSourceLicenses = { page = "openSourceLicenses" },
+                                    scheduleController = model.scheduleController,
+                                    chaoxingController = model.chaoxingController,
+                                    onOpenScheduleSettings = { page = "scheduleSettings" },
+                                    onOpenChaoxing = { page = "chaoxingSync" }
                                 )
                             } else {
                                 CampusScreen(
@@ -1517,7 +1568,10 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
     campus: CampusState,
     onAddCourse: (() -> Unit)? = null,
     onOpenTimetableSettings: (() -> Unit)? = null,
-    onImportTimetable: (() -> Unit)? = null
+    onImportTimetable: (() -> Unit)? = null,
+    chaoxingController: ChaoxingController? = null,
+    onOpenChaoxing: (() -> Unit)? = null,
+    onOpenSchedule: (() -> Unit)? = null
 ) {
     var now by remember { mutableStateOf(ZonedDateTime.now(SchoolZone)) }
     LaunchedEffect(Unit) { while (true) { now = ZonedDateTime.now(SchoolZone); delay(30_000) } }
@@ -1557,6 +1611,22 @@ private fun participantsForWeek(state: UiState, week: Int): List<TimetablePartic
                     Text(campusGreeting(now.toLocalTime()), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("homeGreeting"))
                     Text(status, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+            }
+            if (onOpenSchedule != null) {
+                item {
+                    ContentCard(Modifier.fillMaxWidth(), onClick = onOpenSchedule) {
+                        Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            IconTile(Icons.Default.DateRange)
+                            Column(Modifier.weight(1f)) {
+                                Text("日程与 DDL", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                Text("查看课程、考试、作业与截止日期", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+            if (chaoxingController != null && onOpenChaoxing != null) {
+                item { ChaoxingHomeCard(chaoxingController, onOpenChaoxing) }
             }
             if (state.isStandalone && !hasCourses) {
                 item {

@@ -492,7 +492,94 @@ fun formatExamWidgetCard(snapshot: WidgetExamSnapshot?, now: ZonedDateTime): Wid
     )
 }
 
-fun nextWidgetRefresh(snapshot: WidgetCourseSnapshot, now: ZonedDateTime, examSnapshot: WidgetExamSnapshot? = null): Long {
+
+data class WidgetDeadlineEntry(
+    val id: String,
+    val title: String,
+    val course: String,
+    val kindLabel: String,
+    val deadline: Long
+)
+
+data class WidgetDeadlineSnapshot(
+    val account: String,
+    val items: List<WidgetDeadlineEntry> = emptyList()
+)
+
+fun widgetDeadlineSnapshot(account: String, scheduleItems: List<ScheduleItem>): WidgetDeadlineSnapshot {
+    if (account.isBlank()) return WidgetDeadlineSnapshot("")
+    val entries = scheduleItems.filter { !it.isCompleted && it.kind.isDeadlineBased }
+        .mapNotNull { item ->
+            val deadline = item.resolvedDeadline ?: return@mapNotNull null
+            WidgetDeadlineEntry(
+                id = item.id,
+                title = item.title.ifBlank { item.courseName }.ifBlank { item.kind.label },
+                course = item.courseName,
+                kindLabel = item.kind.shortLabel,
+                deadline = deadline
+            )
+        }
+        .sortedBy { it.deadline }
+    return WidgetDeadlineSnapshot(account, entries)
+}
+
+data class WidgetDeadlineDisplay(val header: String, val lines: List<String>, val emptyTitle: String)
+
+fun formatDeadlineWidget(snapshot: WidgetDeadlineSnapshot?, nowMillis: Long, zone: java.time.ZoneId = SchoolZone): WidgetDeadlineDisplay {
+    val items = snapshot?.items.orEmpty()
+    if (items.isEmpty()) {
+        return WidgetDeadlineDisplay("", emptyList(), "暂无待办截止事项")
+    }
+    val overdue = items.count { it.deadline < nowMillis }
+    val nowDate = java.time.Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
+    val lines = items.take(3).map { entry ->
+        val deadline = java.time.Instant.ofEpochMilli(entry.deadline).atZone(zone)
+        val days = ChronoUnit.DAYS.between(nowDate, deadline.toLocalDate())
+        val whenText = when {
+            entry.deadline < nowMillis -> "已逾期"
+            days == 0L -> "今天 %02d:%02d".format(deadline.hour, deadline.minute)
+            days == 1L -> "明天 %02d:%02d".format(deadline.hour, deadline.minute)
+            else -> "$days 天后"
+        }
+        val label = listOf(entry.kindLabel, entry.title).filter { it.isNotBlank() }.joinToString(" · ")
+        "$label · $whenText"
+    }
+    val header = "待办 ${items.size} · 逾期 $overdue"
+    return WidgetDeadlineDisplay(header, lines, "")
+}
+
+fun widgetExamSnapshotWithSchedule(
+    account: String,
+    semesterId: String,
+    fetchedAt: Long,
+    exams: List<Exam>,
+    scheduleItems: List<ScheduleItem>,
+    anchor: LocalDate,
+    zone: java.time.ZoneId = SchoolZone
+): WidgetExamSnapshot {
+    val base = widgetExamSnapshot(account, semesterId, fetchedAt, exams, anchor)
+    val extra = scheduleItems.filter { it.kind.isExamKind && !it.isCompleted }.mapNotNull { item ->
+        val startMillis = (item.startDate ?: item.resolvedDeadline) ?: return@mapNotNull null
+        val endMillis = item.endDate ?: if (item.kind == ScheduleItemKind.ONLINE_EXAM) (item.startDate?.plus((item.durationMinutes ?: 60) * 60_000L)) else item.resolvedDeadline
+        if (endMillis != null && endMillis <= System.currentTimeMillis()) return@mapNotNull null
+        val start = java.time.Instant.ofEpochMilli(startMillis).atZone(zone)
+        val end = endMillis?.let { java.time.Instant.ofEpochMilli(it).atZone(zone) }
+        WidgetExamEntry(
+            id = item.id,
+            course = item.title.ifBlank { item.courseName }.ifBlank { item.kind.label },
+            date = start.toLocalDate().toString(),
+            startTime = "%02d:%02d".format(start.hour, start.minute),
+            endTime = end?.let { "%02d:%02d".format(it.hour, it.minute) },
+            room = item.location.trim().takeIf { it.isNotEmpty() },
+            seat = item.seat.trim().takeIf { it.isNotEmpty() }
+        )
+    }
+    val merged = (base.safeExams() + extra).distinctBy { it.id }
+        .sortedWith(compareBy<WidgetExamEntry>({ it.date }, { it.startTime ?: "99:99" }, { it.course }))
+    return if (account.isBlank()) WidgetExamSnapshot("", "", 0L, emptyList()) else base.copy(exams = merged)
+}
+
+fun nextWidgetRefresh(snapshot: WidgetCourseSnapshot, now: ZonedDateTime, examSnapshot: WidgetExamSnapshot? = null, deadlineSnapshot: WidgetDeadlineSnapshot? = null): Long {
     val schedule = (snapshot.periodSchedule ?: PeriodScheduleConfig.xatuDefault).normalized()
     val midnight = now.toLocalDate().plusDays(1).atStartOfDay(now.zone)
     val times = snapshot.day(now.toLocalDate())?.courses.orEmpty().flatMap { block ->
@@ -502,5 +589,6 @@ fun nextWidgetRefresh(snapshot: WidgetCourseSnapshot, now: ZonedDateTime, examSn
     val nowMillis = now.toInstant().toEpochMilli()
     val courseAndMidnight = (times + midnight).map { it.toInstant().toEpochMilli() }
     val examEnds = examSnapshot?.safeExams().orEmpty().mapNotNull { it.endAtMillis }
-    return (courseAndMidnight + examEnds).filter { it > nowMillis }.minOrNull()!!
+    val deadlineTimes = deadlineSnapshot?.items.orEmpty().map { it.deadline }
+    return (courseAndMidnight + examEnds + deadlineTimes).filter { it > nowMillis }.minOrNull()!!
 }

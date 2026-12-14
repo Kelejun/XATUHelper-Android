@@ -54,8 +54,12 @@ class MainActivity : ComponentActivity() {
                     (application as HelperApplication).libraryService.clearSession()
                 },
                 freeClassroomService = (application as HelperApplication).freeClassroomService,
-                updateSchedule = { com.xatune.app.platform.UpdateScheduler.synchronize(application) }
-            ) { com.xatune.app.platform.SystemCoordinator.synchronize(application) } as T
+                updateSchedule = { com.xatune.app.platform.UpdateScheduler.synchronize(application) },
+                scheduleStore = (application as HelperApplication).scheduleStore,
+                chaoxingStore = (application as HelperApplication).chaoxingStore,
+                appContext = application,
+                syncSystems = { com.xatune.app.platform.SystemCoordinator.synchronize(application) }
+            ) as T
         })[HelperViewModel::class.java]
         helperModel = model
         model.openDestination(intent.getStringExtra("open_page")); intent.removeExtra("open_page")

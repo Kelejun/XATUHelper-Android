@@ -72,7 +72,11 @@ fun SettingsScreen(
     showBack: Boolean = true,
     onSwitchToCampusLogin: () -> Unit = {},
     onOpenSourceLicenses: (() -> Unit)? = null,
-    onManageGraduateCas: (() -> Unit)? = null
+    onManageGraduateCas: (() -> Unit)? = null,
+    scheduleController: ScheduleController? = null,
+    chaoxingController: ChaoxingController? = null,
+    onOpenScheduleSettings: (() -> Unit)? = null,
+    onOpenChaoxing: (() -> Unit)? = null
 ) {
     var confirmLogout by remember { mutableStateOf(false) }
     var privacy by remember { mutableStateOf(false) }
@@ -312,6 +316,24 @@ fun SettingsScreen(
                     }
                 }
 
+                if (scheduleController != null) {
+                    item { ScheduleSettingsSection(controller = scheduleController) }
+                    if (onOpenScheduleSettings != null) {
+                        item {
+                            GroupedSection {
+                                item { shape -> ScheduleSettingsEntryRow(shape = shape, onClick = onOpenScheduleSettings) }
+                            }
+                        }
+                    }
+                }
+                if (chaoxingController != null) {
+                    item {
+                        ChaoxingSettingsSection(
+                            controller = chaoxingController,
+                            onOpenSync = onOpenChaoxing ?: {}
+                        )
+                    }
+                }
                 item {
                     GroupedSection(title = "应用") {
                         if (onAppUpdates != null) {

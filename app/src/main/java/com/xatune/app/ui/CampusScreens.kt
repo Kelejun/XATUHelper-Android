@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
@@ -1195,17 +1196,22 @@ fun WidgetSettings(onBack: () -> Unit, state: CampusState, isStandalone: Boolean
         if (!WidgetPinning.openPermissionSettings(context)) message = "无法打开设置，请手动进入系统设置 → 应用 → XATune → 权限。"
     }
     val widgets = when {
-        isStandalone -> listOf(Triple("课程", "今日课程安排，上完后自动切换明天", CourseWidget::class.java))
+        isStandalone -> listOf(
+            Triple("课程", "今日课程安排，上完后自动切换明天", CourseWidget::class.java),
+            Triple("日程与 DDL", "最近三个待办截止事项倒计时", DeadlineWidget::class.java)
+        )
         isGraduate -> listOf(
             Triple("课程", "今日课程安排，上完后自动切换明天", CourseWidget::class.java),
             Triple("宿舍电费", "电费余额一眼可见，支持手动刷新", ElectricityWidget::class.java),
-            Triple("假期倒计时", "查看距离下一个校园假期还有几天", HolidayWidget::class.java)
+            Triple("假期倒计时", "查看距离下一个校园假期还有几天", HolidayWidget::class.java),
+            Triple("日程与 DDL", "最近三个待办截止事项倒计时", DeadlineWidget::class.java)
         )
         else -> listOf(
             Triple("课程", "今日课程安排，上完后自动切换明天", CourseWidget::class.java),
             Triple("考试倒计时", "最近一场考试倒计时、考场与后续场次", ExamWidget::class.java),
             Triple("宿舍电费", "电费余额一眼可见，支持手动刷新", ElectricityWidget::class.java),
-            Triple("假期倒计时", "查看距离下一个校园假期还有几天", HolidayWidget::class.java)
+            Triple("假期倒计时", "查看距离下一个校园假期还有几天", HolidayWidget::class.java),
+            Triple("日程与 DDL", "最近三个待办截止事项倒计时", DeadlineWidget::class.java)
         )
     }
     CampusFrame("桌面小组件", state, onBack) {
@@ -1229,6 +1235,7 @@ fun WidgetSettings(onBack: () -> Unit, state: CampusState, isStandalone: Boolean
                                 icon = when (label) {
                                     "课程" -> Icons.Default.CalendarMonth
                                     "考试倒计时" -> Icons.Default.School
+                                    "日程与 DDL" -> Icons.Default.DateRange
                                     "宿舍电费" -> Icons.Default.Bolt
                                     else -> Icons.Default.EventAvailable
                                 },

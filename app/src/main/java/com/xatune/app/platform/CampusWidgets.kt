@@ -45,7 +45,8 @@ object CampusWidgets {
         exams: AcademicSnapshot? = null,
         isStandalone: Boolean = false,
         isGraduate: Boolean = false,
-        periodSchedule: PeriodScheduleConfig = PeriodScheduleConfig.xatuDefault
+        periodSchedule: PeriodScheduleConfig = PeriodScheduleConfig.xatuDefault,
+        scheduleItems: List<ScheduleItem> = emptyList()
     ) {
         val app = context.applicationContext as HelperApplication
         val manager = AppWidgetManager.getInstance(context)
@@ -61,34 +62,40 @@ object CampusWidgets {
         }
         val anchor = table?.monday?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: now.toLocalDate()
         val previousExams = app.store.extra("widget.examSnapshot", WidgetExamSnapshot::class.java)
-        val examSnapshot = if (account.isBlank() || isStandalone || isGraduate) {
+        val examSnapshot = if (account.isBlank()) {
             widgetExamSnapshot("", "", 0L, emptyList(), anchor).also { app.store.extra("widget.examSnapshot", it) }
+        } else if (isStandalone || isGraduate) {
+            widgetExamSnapshotWithSchedule(account, semesterId, 0L, emptyList(), scheduleItems, anchor).also { app.store.extra("widget.examSnapshot", it) }
         } else if (exams != null) {
-            widgetExamSnapshot(account, semesterId, exams.fetchedAt, exams.exams, anchor).also { app.store.extra("widget.examSnapshot", it) }
+            widgetExamSnapshotWithSchedule(account, semesterId, exams.fetchedAt, exams.exams, scheduleItems, anchor).also { app.store.extra("widget.examSnapshot", it) }
         } else if (previousExams != null && previousExams.account == account && (semesterId.isBlank() || previousExams.semesterId == semesterId)) {
             previousExams
         } else {
-            widgetExamSnapshot(account, semesterId, 0L, emptyList(), anchor).also { app.store.extra("widget.examSnapshot", it) }
+            widgetExamSnapshotWithSchedule(account, semesterId, 0L, emptyList(), scheduleItems, anchor).also { app.store.extra("widget.examSnapshot", it) }
         }
+        val deadlineSnapshot = widgetDeadlineSnapshot(account, scheduleItems).also { app.store.extra("widget.deadlineSnapshot", it) }
 
         val dark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         val providers = listOf(
             "course" to CourseWidget::class.java,
             "electricity" to ElectricityWidget::class.java,
             "holiday" to HolidayWidget::class.java,
-            "exam" to ExamWidget::class.java
+            "exam" to ExamWidget::class.java,
+            "deadline" to DeadlineWidget::class.java
         )
         for ((type, provider) in providers) {
             val page = when (type) {
                 "course" -> "timetable"
                 "electricity" -> "electricity"
                 "exam" -> "exams"
+                "deadline" -> "schedule?mode=deadlines"
                 else -> "calendar"
             }
             val backgroundRes = when (type) {
                 "course" -> R.drawable.widget_bg_course
                 "electricity" -> R.drawable.widget_bg_electricity
                 "exam" -> R.drawable.widget_bg_exam
+                "deadline" -> R.drawable.widget_bg_course
                 else -> R.drawable.widget_bg_holiday
             }
             val widgetIds = try {
@@ -115,7 +122,7 @@ object CampusWidgets {
                         manager.updateAppWidget(id, loggedOut)
                         continue
                     }
-                    if ((isStandalone && type != "course") || (isGraduate && type == "exam")) {
+                    if ((isStandalone && type != "course" && type != "deadline") || (isGraduate && type == "exam")) {
                         val openTimetable = PendingIntent.getActivity(
                             context,
                             id,
@@ -171,11 +178,25 @@ object CampusWidgets {
                             val card = formatHolidayWidget(if (isStandalone) null else app.campusRepository.calendar(), now.toLocalDate())
                             buildHoliday(context, card, open)
                         }
-                        else -> {
+                        "exam" -> {
                             val card = formatExamWidgetCard(examSnapshot, now)
                             val small = buildExamSmall(context, card, open)
                             val wide = buildExamWide(context, card, open)
                             responsiveViews(small, wide, minWidth)
+                        }
+                        else -> {
+                            val display = formatDeadlineWidget(deadlineSnapshot, now.toInstant().toEpochMilli())
+                            RemoteViews(context.packageName, R.layout.widget_deadline).apply {
+                                setInt(R.id.widget_root, "setBackgroundResource", backgroundRes)
+                                setTextViewText(R.id.widget_header, "日程与 DDL")
+                                if (display.lines.isEmpty()) {
+                                    setTextViewText(R.id.widget_deadline_body, display.emptyTitle)
+                                } else {
+                                    setTextViewText(R.id.widget_header, "日程与 DDL · ${display.header}")
+                                    setTextViewText(R.id.widget_deadline_body, display.lines.joinToString("\n"))
+                                }
+                                setOnClickPendingIntent(R.id.widget_root, open)
+                            }
                         }
                     }
                     manager.updateAppWidget(id, views)
@@ -187,7 +208,7 @@ object CampusWidgets {
             }
         }
         if (scheduleRefresh) {
-            runCatching { schedule(context, snapshot, examSnapshot, now) }
+            runCatching { schedule(context, snapshot, examSnapshot, now, deadlineSnapshot) }
                 .onFailure { Log.w(TAG, "Failed to schedule widget refresh alarm", it) }
         }
     }
@@ -202,6 +223,7 @@ object CampusWidgets {
         val (iconRes, title) = when (type) {
             "electricity" -> R.drawable.ic_widget_bolt to "宿舍电费"
             "exam" -> R.drawable.ic_widget_exam to "考试倒计时"
+            "deadline" -> R.drawable.ic_widget_exam to "日程与 DDL"
             else -> R.drawable.ic_widget_holiday to "假期倒计时"
         }
         return RemoteViews(context.packageName, R.layout.widget_unsupported).apply {
@@ -619,7 +641,7 @@ object CampusWidgets {
         }
     }
 
-    private fun schedule(context: Context, snapshot: WidgetCourseSnapshot, examSnapshot: WidgetExamSnapshot?, now: ZonedDateTime) {
+    private fun schedule(context: Context, snapshot: WidgetCourseSnapshot, examSnapshot: WidgetExamSnapshot?, now: ZonedDateTime, deadlineSnapshot: WidgetDeadlineSnapshot? = null) {
         val alarm = context.getSystemService(AlarmManager::class.java)
         val pending = PendingIntent.getBroadcast(
             context,
@@ -627,7 +649,7 @@ object CampusWidgets {
             Intent(context, WidgetRefreshReceiver::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val at = nextWidgetRefresh(snapshot, now, examSnapshot)
+        val at = nextWidgetRefresh(snapshot, now, examSnapshot, deadlineSnapshot)
         try {
             if (SystemCoordinator.exactAllowed(context)) alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
             else alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
@@ -693,3 +715,4 @@ class CourseWidget : CampusWidgetProvider()
 class ElectricityWidget : CampusWidgetProvider()
 class HolidayWidget : CampusWidgetProvider()
 class ExamWidget : CampusWidgetProvider()
+class DeadlineWidget : CampusWidgetProvider()
