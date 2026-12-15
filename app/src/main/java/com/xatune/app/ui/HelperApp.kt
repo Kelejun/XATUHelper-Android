@@ -56,6 +56,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xatune.app.BuildConfig
 import com.xatune.app.data.GraduateLoginSession
 import com.xatune.app.data.SchedulePreferences
+import com.xatune.app.data.UpdateChannel
+import com.xatune.app.data.pushChannel
+import com.xatune.app.data.shortCommitHash
 import com.xatune.app.data.updateNotesForDisplay
 import com.xatune.app.model.*
 import kotlinx.coroutines.Dispatchers
@@ -124,15 +127,26 @@ import kotlinx.coroutines.withContext
 @Composable internal fun UpdateNotification(update: UpdateUi, onDismiss: () -> Unit) {
     val release = update.offer ?: return
     val notes = remember(release.notes) { updateNotesForDisplay(release.notes) }
-    var linkError by remember(release.version, release.versionCode, release.url, release.apiUrl) { mutableStateOf(false) }
+    var linkError by remember(release.version, release.versionCode, release.url, release.apiUrl, release.channel, release.commit) {
+        mutableStateOf(false)
+    }
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     val apiUrl = release.apiUrl
+    val titleText = when {
+        release.channel == UpdateChannel.PRERELEASE -> {
+            val shortCommit = shortCommitHash(release.commit)
+            if (shortCommit != null) "发现新开发版 ${release.version} ($shortCommit)"
+            else "发现新开发版 ${release.version}"
+        }
+        UpdateChannel.fromPushChannel(pushChannel) == UpdateChannel.PRERELEASE -> "发现正式版 ${release.version}"
+        else -> "发现新版本 ${release.version}"
+    }
     fun openLink(target: String) {
         runCatching { uriHandler.openUri(target) }.onSuccess { onDismiss() }.onFailure { linkError = true }
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("发现新版本 ${release.version}") },
+        title = { Text(titleText) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(

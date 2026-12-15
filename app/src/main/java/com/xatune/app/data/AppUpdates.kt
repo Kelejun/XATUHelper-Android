@@ -46,7 +46,9 @@ data class AppRelease(
     val url: String,
     val versionCode: Int = 0,
     val server: UpdateServer = UpdateServer.GITHUB,
-    val apiUrl: String? = null
+    val apiUrl: String? = null,
+    val channel: UpdateChannel = UpdateChannel.RELEASE,
+    val commit: String? = null
 )
 data class AppUpdateState(
     val settings: UpdateSettings = UpdateSettings(), val logs: List<UpdateLog> = emptyList(),
@@ -56,8 +58,83 @@ data class AppUpdateState(
 private val RELEASE_VERSION_HEADER_REGEX = Regex(
     """^XATune\s+\d+\.\d+\.\d+（构建\s*\d+）(?:，基于提交\s*`?[0-9a-fA-F]+`?。?)?$"""
 )
+private val COMMIT_HASH_REGEX = Regex("^[0-9a-fA-F]{7,40}$")
 private val ATTACHMENT_SECTION_REGEX = Regex("""(?m)^\s*(?:#{1,6}\s*)?附件[：:]?\s*$""")
 private val MARKDOWN_HEADING_PREFIX_REGEX = Regex("""^#{1,6}\s+""")
+
+internal fun normalizeCommitHash(commit: String?): String? {
+    val trimmed = commit?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    return if (COMMIT_HASH_REGEX.matches(trimmed)) trimmed.lowercase() else null
+}
+
+fun shortCommitHash(commit: String?): String? = normalizeCommitHash(commit)?.take(7)
+
+internal fun commitsDiffer(left: String?, right: String?): Boolean {
+    val a = normalizeCommitHash(left) ?: return false
+    val b = normalizeCommitHash(right) ?: return false
+    val sharedLength = minOf(a.length, b.length)
+    return a.take(sharedLength) != b.take(sharedLength)
+}
+
+internal fun compareVersionNames(left: String, right: String): Int {
+    val leftParts = parseVersionSegments(left) ?: return 0
+    val rightParts = parseVersionSegments(right) ?: return 0
+    val size = maxOf(leftParts.size, rightParts.size)
+    for (index in 0 until size) {
+        val a = leftParts.getOrElse(index) { 0 }
+        val b = rightParts.getOrElse(index) { 0 }
+        if (a != b) return a.compareTo(b)
+    }
+    return 0
+}
+
+private fun parseVersionSegments(version: String): List<Int>? {
+    val core = version.trim()
+        .removePrefix("v")
+        .removePrefix("V")
+        .substringBefore('-')
+        .substringBefore('+')
+        .trim()
+    if (core.isEmpty()) return null
+    val segments = core.split('.')
+    if (segments.isEmpty()) return null
+    return segments.map { it.toIntOrNull() ?: return null }
+}
+
+internal fun isReleaseNewer(
+    candidate: AppRelease,
+    currentVersionCode: Int,
+    currentVersionName: String,
+    currentChannel: UpdateChannel,
+    currentCommit: String
+): Boolean {
+    if (candidate.versionCode < currentVersionCode) return false
+    if (candidate.versionCode > currentVersionCode) return true
+    val versionCmp = compareVersionNames(candidate.version, currentVersionName)
+    if (versionCmp != 0) return versionCmp > 0
+    return when (candidate.channel) {
+        UpdateChannel.RELEASE -> currentChannel == UpdateChannel.PRERELEASE
+        UpdateChannel.PRERELEASE -> commitsDiffer(currentCommit, candidate.commit)
+    }
+}
+
+private data class DownloadedManifest(val body: String, val lastModifiedMillis: Long?)
+private data class ParsedManifest(val release: AppRelease, val lastModifiedMillis: Long?)
+
+private fun isStableAtLeastAsNewAsPrerelease(stable: ParsedManifest, prerelease: ParsedManifest): Boolean {
+    if (stable.release.versionCode != prerelease.release.versionCode) {
+        return stable.release.versionCode > prerelease.release.versionCode
+    }
+    val versionCmp = compareVersionNames(stable.release.version, prerelease.release.version)
+    if (versionCmp != 0) return versionCmp > 0
+    if (!commitsDiffer(stable.release.commit, prerelease.release.commit)) return true
+    val stableModified = stable.lastModifiedMillis
+    val prereleaseModified = prerelease.lastModifiedMillis
+    if (stableModified != null && prereleaseModified != null) {
+        return stableModified >= prereleaseModified
+    }
+    return false
+}
 
 private fun stripAttachmentSection(notes: String): String {
     val withoutInline = notes.substringBefore("附件：").substringBefore("附件:")
@@ -163,7 +240,10 @@ class AppUpdateRepository(
     private val currentVersionCode: Int = BuildConfig.VERSION_CODE,
     private val clock: () -> Long = System::currentTimeMillis,
     private val apiDownloadUrl: () -> String = { apiReleaseDownloadUrl() },
-    private val releaseNotesUrl: (UpdateChannel, String) -> String = ::githubReleaseApiUrl
+    private val releaseNotesUrl: (UpdateChannel, String) -> String = ::githubReleaseApiUrl,
+    private val currentVersionName: String = BuildConfig.VERSION_NAME,
+    private val currentCommit: String = BuildConfig.GIT_COMMIT,
+    private val currentChannel: UpdateChannel = UpdateChannel.fromPushChannel(pushChannel)
 ) {
     private val stateMutex = Mutex()
     private val checkMutex = Mutex()
@@ -196,38 +276,47 @@ class AppUpdateRepository(
             mutable.value.settings
         } ?: return@check
         try {
-            val release = withContext(Dispatchers.IO) {
+            val (release, newer) = withContext(Dispatchers.IO) {
                 if (settings.server == UpdateServer.OTHER) throw IOException("其他服务器暂未接入，请选择 GitHub 或国内服务器")
                 if (settings.server == UpdateServer.API && settings.channel != UpdateChannel.RELEASE) {
                     throw IOException("国内服务器仅支持稳定版更新，请切换至稳定版或选择 GitHub")
                 }
-                val json = JsonParser.parseString(downloadManifest(settings.channel, settings.server)).asJsonObject
-                if (json.get("schemaVersion")?.asInt != 1 || json.get("applicationId")?.asString != "com.xatune.app")
-                    throw IOException("更新清单格式不正确")
-                val expected = if (settings.channel == UpdateChannel.RELEASE) "stable" else "prerelease"
-                if (json.get("channel")?.asString != expected) throw IOException("更新清单渠道不匹配")
-                val code = json.get("versionCode")?.asInt?.takeIf { it > 0 } ?: throw IOException("清单缺少有效版本代码")
-                val version = json.get("versionName")?.asString?.takeIf { it.isNotBlank() } ?: throw IOException("清单缺少版本名称")
-                val githubUrl = if (settings.channel == UpdateChannel.PRERELEASE) "$RELEASES_URL/tag/Prerelease" else "$RELEASES_URL/tag/v$version"
-                val apiUrl = if (settings.channel == UpdateChannel.RELEASE) apiDownloadUrl() else null
-                val manifestNotes = json.get("notes")?.takeUnless { it.isJsonNull }?.asString.orEmpty().take(8000)
-                val baseRelease = AppRelease(
-                    version = version,
-                    notes = manifestNotes,
-                    url = githubUrl,
-                    versionCode = code,
-                    server = settings.server,
-                    apiUrl = apiUrl
+                val primary = fetchManifest(settings.channel, settings.server)
+                val stable = if (settings.channel == UpdateChannel.PRERELEASE) {
+                    try {
+                        fetchManifest(UpdateChannel.RELEASE, settings.server)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                } else null
+                val selected = if (stable != null && isStableAtLeastAsNewAsPrerelease(stable, primary)) stable else primary
+                val isNewer = isReleaseNewer(
+                    candidate = selected.release,
+                    currentVersionCode = currentVersionCode,
+                    currentVersionName = currentVersionName,
+                    currentChannel = currentChannel,
+                    currentCommit = currentCommit
                 )
-                if (code > currentVersionCode && !hasDetailedUpdateNotes(manifestNotes)) {
-                    val fetchedNotes = fetchReleaseNotes(settings.channel, version)
+                val resolvedRelease = if (isNewer && !hasDetailedUpdateNotes(selected.release.notes)) {
+                    val fetchedNotes = fetchReleaseNotes(selected.release.channel, selected.release.version)
                     if (!fetchedNotes.isNullOrBlank() && hasDetailedUpdateNotes(fetchedNotes)) {
-                        baseRelease.copy(notes = fetchedNotes.take(8000))
-                    } else baseRelease
-                } else baseRelease
+                        selected.release.copy(notes = fetchedNotes.take(8000))
+                    } else selected.release
+                } else selected.release
+                resolvedRelease to isNewer
             }
-            val newer = release.versionCode > currentVersionCode
-            record(settings, !manual, true, if (newer) "发现新版本 ${release.version}（${release.versionCode}）" else "当前已是最新版本", release.takeIf { newer })
+            val detail = when {
+                !newer -> "当前已是最新版本"
+                release.channel == UpdateChannel.PRERELEASE -> {
+                    val commitPart = shortCommitHash(release.commit)?.let { "，$it" }.orEmpty()
+                    "发现新开发版 ${release.version}（${release.versionCode}$commitPart）"
+                }
+                currentChannel == UpdateChannel.PRERELEASE -> "发现正式版 ${release.version}（${release.versionCode}）"
+                else -> "发现新版本 ${release.version}（${release.versionCode}）"
+            }
+            record(settings, !manual, true, detail, release.takeIf { newer })
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) {
             val serverName = if (settings.server == UpdateServer.API) "国内服务器" else "GitHub"
@@ -241,7 +330,37 @@ class AppUpdateRepository(
             withContext(NonCancellable) { stateMutex.withLock { mutable.value = mutable.value.copy(checking = false) } }
         }
     }
-    private fun downloadManifest(channel: UpdateChannel, server: UpdateServer): String {
+
+    private fun fetchManifest(channel: UpdateChannel, server: UpdateServer): ParsedManifest {
+        val downloaded = downloadManifest(channel, server)
+        val json = JsonParser.parseString(downloaded.body).asJsonObject
+        if (json.get("schemaVersion")?.asInt != 1 || json.get("applicationId")?.asString != "com.xatune.app")
+            throw IOException("更新清单格式不正确")
+        val expected = if (channel == UpdateChannel.RELEASE) "stable" else "prerelease"
+        if (json.get("channel")?.asString != expected) throw IOException("更新清单渠道不匹配")
+        val code = json.get("versionCode")?.asInt?.takeIf { it > 0 } ?: throw IOException("清单缺少有效版本代码")
+        val version = json.get("versionName")?.asString?.takeIf { it.isNotBlank() } ?: throw IOException("清单缺少版本名称")
+        val commit = json.get("commit")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+            ?.asString?.let(::normalizeCommitHash)
+        val githubUrl = if (channel == UpdateChannel.PRERELEASE) "$RELEASES_URL/tag/Prerelease" else "$RELEASES_URL/tag/v$version"
+        val apiUrl = if (channel == UpdateChannel.RELEASE) apiDownloadUrl() else null
+        val manifestNotes = json.get("notes")?.takeUnless { it.isJsonNull }?.asString.orEmpty().take(8000)
+        return ParsedManifest(
+            release = AppRelease(
+                version = version,
+                notes = manifestNotes,
+                url = githubUrl,
+                versionCode = code,
+                server = server,
+                apiUrl = apiUrl,
+                channel = channel,
+                commit = commit
+            ),
+            lastModifiedMillis = downloaded.lastModifiedMillis
+        )
+    }
+
+    private fun downloadManifest(channel: UpdateChannel, server: UpdateServer): DownloadedManifest {
         val serverName = if (server == UpdateServer.API) "国内服务器" else "GitHub"
         val primary = endpoint(channel, server).toHttpUrl()
         // Older GitHub Releases still use update.json. Only a missing new filename may fall back,
@@ -251,7 +370,10 @@ class AppUpdateRepository(
             val request = Request.Builder().url(url)
                 .header("Accept", "application/json").header("User-Agent", "XATune-Android").build()
             client.newCall(request).execute().use { response ->
-                if (response.isSuccessful) return response.body?.string() ?: throw IOException("清单响应为空")
+                if (response.isSuccessful) {
+                    val body = response.body?.string() ?: throw IOException("清单响应为空")
+                    return DownloadedManifest(body, response.headers.getInstant("Last-Modified")?.toEpochMilli())
+                }
                 if (response.code != 404) throw IOException("$serverName HTTP ${response.code}")
             }
         }

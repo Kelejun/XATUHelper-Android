@@ -14,8 +14,23 @@ class AppUpdatesTest {
         override suspend fun read() = saved
         override suspend fun write(state: AppUpdateState) { saved = state }
     }
-    private fun manifest(code: Int = 35, channel: String = "stable") = MockResponse().setBody(
-        """{"schemaVersion":1,"applicationId":"com.xatune.app","channel":"$channel","versionCode":$code,"versionName":"1.2.0","notes":"更新说明","releaseUrl":"https://untrusted.example"}""")
+    private fun manifest(
+        code: Int = 35,
+        channel: String = "stable",
+        versionName: String = "1.2.0",
+        commit: String? = null,
+        notes: String = "更新说明",
+        lastModified: String? = null
+    ): MockResponse {
+        val commitField = commit?.let { ""","commit":"$it"""" }.orEmpty()
+        return MockResponse()
+            .setBody(
+                """{"schemaVersion":1,"applicationId":"com.xatune.app","channel":"$channel","versionCode":$code,"versionName":"$versionName"$commitField,"notes":"$notes","releaseUrl":"https://untrusted.example"}"""
+            )
+            .apply {
+                if (lastModified != null) setHeader("Last-Modified", lastModified)
+            }
+    }
 
     @Test fun manifestAddressesAndBuildDefaultsMatchChannels() {
         assertEquals("$RELEASES_URL/latest/download/release.update.json", updateManifestUrl(UpdateChannel.RELEASE))
@@ -96,12 +111,22 @@ class AppUpdatesTest {
     @Test fun selectedPrereleaseIsFetchedAndComparedUsingVersionCode() = runBlocking {
         MockWebServer().use { server ->
             server.start()
-            val repo = AppUpdateRepository(MemoryStorage(), endpoint = { channel, _ -> server.url("/${channel.value}.update.json").toString() }, currentVersionCode = 34)
+            val repo = AppUpdateRepository(
+                MemoryStorage(),
+                endpoint = { channel, _ -> server.url("/${channel.value}.update.json").toString() },
+                currentVersionCode = 34,
+                currentVersionName = "1.1.14",
+                currentCommit = "1111111",
+                currentChannel = UpdateChannel.PRERELEASE
+            )
             repo.configure { it.copy(channel = UpdateChannel.PRERELEASE) }
-            server.enqueue(manifest(channel = "prerelease"))
+            server.enqueue(manifest(code = 35, channel = "prerelease", versionName = "1.2.0", commit = "abcdef0"))
+            server.enqueue(manifest(code = 34, channel = "stable", versionName = "1.1.14", commit = "0000000"))
             repo.check(manual = true)
             assertEquals("/prerelease.update.json", server.takeRequest().path)
+            assertEquals("/release.update.json", server.takeRequest().path)
             assertEquals("$RELEASES_URL/tag/Prerelease", repo.state.value.offer?.url)
+            assertEquals(UpdateChannel.PRERELEASE, repo.state.value.offer?.channel)
             assertNull(repo.state.value.offer?.apiUrl)
             assertEquals(UpdateChannel.PRERELEASE, repo.state.value.logs.first().channel)
             repo.dismissOffer()
@@ -289,6 +314,215 @@ class AppUpdatesTest {
             repo.check(manual = true)
             assertEquals(2, notesRequests)
             assertNull(repo.state.value.offer)
+        }
+    }
+
+    @Test fun prereleaseDetectsNewerCommitWithSameVersionCodeAndFetchesPrereleaseNotes() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val storage = MemoryStorage(AppUpdateState(settings = UpdateSettings(channel = UpdateChannel.PRERELEASE)))
+            var requestedChannel: UpdateChannel? = null
+            val repo = AppUpdateRepository(
+                storage,
+                endpoint = { channel, _ -> server.url("/${channel.value}.update.json").toString() },
+                currentVersionCode = 78,
+                currentVersionName = "1.2.1",
+                currentCommit = "aaaaaaa",
+                currentChannel = UpdateChannel.PRERELEASE,
+                releaseNotesUrl = { channel, version ->
+                    requestedChannel = channel
+                    assertEquals("1.2.1", version)
+                    server.url("/releases/tags/Prerelease").toString()
+                }
+            )
+            val newerCommit = "bbbbbbb" + "0".repeat(33)
+            server.enqueue(manifest(code = 78, channel = "prerelease", versionName = "1.2.1", commit = newerCommit, notes = "XATune 1.2.1（构建 78）"))
+            server.enqueue(manifest(code = 78, channel = "stable", versionName = "1.2.0", commit = "1111111" + "0".repeat(33)))
+            server.enqueue(MockResponse().setBody("""{"tag_name":"Prerelease","body":"XATune 1.2.1（构建 78）\n\n### 提交记录\n\n- bbbbbbb 修复更新检测"}"""))
+            repo.check(manual = true)
+            val offer = requireNotNull(repo.state.value.offer)
+            assertEquals(UpdateChannel.PRERELEASE, offer.channel)
+            assertEquals(newerCommit, offer.commit)
+            assertEquals("$RELEASES_URL/tag/Prerelease", offer.url)
+            assertEquals(UpdateChannel.PRERELEASE, requestedChannel)
+            assertTrue(repo.state.value.logs.first().detail.contains("bbbbbbb"))
+            assertEquals("提交记录\n\n- bbbbbbb 修复更新检测", updateNotesForDisplay(offer.notes))
+        }
+    }
+
+    @Test fun prereleaseMatchesSameCommitAndDoesNotOfferUpdateWhenStableIsOlder() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val storage = MemoryStorage(AppUpdateState(settings = UpdateSettings(channel = UpdateChannel.PRERELEASE)))
+            val repo = AppUpdateRepository(
+                storage,
+                endpoint = { channel, _ -> server.url("/${channel.value}.update.json").toString() },
+                currentVersionCode = 78,
+                currentVersionName = "1.2.1",
+                currentCommit = "aaaaaaa",
+                currentChannel = UpdateChannel.PRERELEASE
+            )
+            server.enqueue(manifest(code = 78, channel = "prerelease", versionName = "1.2.1", commit = "aaaaaaa" + "1".repeat(33)))
+            server.enqueue(manifest(code = 78, channel = "stable", versionName = "1.2.0", commit = "0000000" + "1".repeat(33)))
+            repo.check(manual = true)
+            assertNull(repo.state.value.offer)
+            assertTrue(repo.state.value.logs.first().success)
+            assertEquals("当前已是最新版本", repo.state.value.logs.first().detail)
+        }
+    }
+
+    @Test fun prereleaseChannelDetectsCorrespondingStableReleaseOfSameVersionAndCommit() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val storage = MemoryStorage(AppUpdateState(settings = UpdateSettings(channel = UpdateChannel.PRERELEASE)))
+            var requestedChannel: UpdateChannel? = null
+            val repo = AppUpdateRepository(
+                storage,
+                endpoint = { channel, _ -> server.url("/${channel.value}.update.json").toString() },
+                currentVersionCode = 78,
+                currentVersionName = "1.2.1",
+                currentCommit = "aaaaaaa",
+                currentChannel = UpdateChannel.PRERELEASE,
+                apiDownloadUrl = { "$API_RELEASE_DOWNLOAD_BASE_URL/arm64" },
+                releaseNotesUrl = { channel, version ->
+                    requestedChannel = channel
+                    assertEquals("1.2.1", version)
+                    server.url("/releases/tags/v$version").toString()
+                }
+            )
+            val matchingCommit = "aaaaaaa" + "1".repeat(33)
+            server.enqueue(manifest(code = 78, channel = "prerelease", versionName = "1.2.1", commit = matchingCommit))
+            server.enqueue(manifest(code = 78, channel = "stable", versionName = "1.2.1", commit = matchingCommit, notes = "XATune 1.2.1（构建 78）"))
+            server.enqueue(MockResponse().setBody("""{"tag_name":"v1.2.1","body":"XATune 1.2.1（构建 78）\n\n更新内容：\n\n- 正式版发布"}"""))
+            repo.check(manual = true)
+            val offer = requireNotNull(repo.state.value.offer)
+            assertEquals(UpdateChannel.RELEASE, offer.channel)
+            assertEquals("$RELEASES_URL/tag/v1.2.1", offer.url)
+            assertEquals("$API_RELEASE_DOWNLOAD_BASE_URL/arm64", offer.apiUrl)
+            assertEquals(UpdateChannel.RELEASE, requestedChannel)
+            assertTrue(repo.state.value.logs.first().detail.contains("正式版"))
+        }
+    }
+
+    @Test fun prereleaseChannelPrefersNewerStablePublishedAfterPrereleaseAndAvoidsDowngradeWhenPrereleaseMovedAhead() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val storage = MemoryStorage(AppUpdateState(settings = UpdateSettings(channel = UpdateChannel.PRERELEASE)))
+
+            // Subcase A: stable published after prerelease on same versionCode/versionName with different commit.
+            val repoAtOlderDev = AppUpdateRepository(
+                storage,
+                endpoint = { channel, _ -> server.url("/${channel.value}.update.json").toString() },
+                currentVersionCode = 78,
+                currentVersionName = "1.2.1",
+                currentCommit = "aaaaaaa",
+                currentChannel = UpdateChannel.PRERELEASE
+            )
+            server.enqueue(manifest(code = 78, channel = "prerelease", versionName = "1.2.1", commit = "aaaaaaa" + "0".repeat(33), lastModified = "Mon, 14 Dec 2026 22:00:00 GMT"))
+            server.enqueue(manifest(code = 78, channel = "stable", versionName = "1.2.1", commit = "bbbbbbb" + "0".repeat(33), lastModified = "Tue, 15 Dec 2026 06:00:00 GMT"))
+            repoAtOlderDev.check(manual = true)
+            assertEquals(UpdateChannel.RELEASE, repoAtOlderDev.state.value.offer?.channel)
+            assertEquals("$RELEASES_URL/tag/v1.2.1", repoAtOlderDev.state.value.offer?.url)
+
+            // Subcase B: prerelease moved ahead after stable on same versionCode/versionName -> do not offer older stable.
+            val repoAhead = AppUpdateRepository(
+                storage,
+                endpoint = { channel, _ -> server.url("/${channel.value}.update.json").toString() },
+                currentVersionCode = 78,
+                currentVersionName = "1.2.1",
+                currentCommit = "ccccccc",
+                currentChannel = UpdateChannel.PRERELEASE
+            )
+            server.enqueue(manifest(code = 78, channel = "prerelease", versionName = "1.2.1", commit = "ccccccc" + "0".repeat(33), lastModified = "Tue, 15 Dec 2026 06:00:00 GMT"))
+            server.enqueue(manifest(code = 78, channel = "stable", versionName = "1.2.1", commit = "bbbbbbb" + "0".repeat(33), lastModified = "Mon, 14 Dec 2026 10:00:00 GMT"))
+            repoAhead.check(manual = true)
+            assertNull(repoAhead.state.value.offer)
+            assertEquals("当前已是最新版本", repoAhead.state.value.logs.first().detail)
+
+            // Subcase C: installed on older dev while prerelease moved ahead after stable -> offer newer prerelease.
+            server.enqueue(manifest(code = 78, channel = "prerelease", versionName = "1.2.1", commit = "ccccccc" + "0".repeat(33), lastModified = "Tue, 15 Dec 2026 06:00:00 GMT"))
+            server.enqueue(manifest(code = 78, channel = "stable", versionName = "1.2.1", commit = "bbbbbbb" + "0".repeat(33), lastModified = "Mon, 14 Dec 2026 10:00:00 GMT"))
+            repoAtOlderDev.check(manual = true)
+            val newerPrereleaseOffer = requireNotNull(repoAtOlderDev.state.value.offer)
+            assertEquals(UpdateChannel.PRERELEASE, newerPrereleaseOffer.channel)
+            assertEquals("ccccccc" + "0".repeat(33), newerPrereleaseOffer.commit)
+        }
+    }
+
+    @Test fun prereleaseUserSwitchedToStableChannelDetectsCorrespondingStableReleaseAndSkipsOlderStable() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val storage = MemoryStorage(AppUpdateState(settings = UpdateSettings(channel = UpdateChannel.RELEASE, server = UpdateServer.API)))
+            val repo = AppUpdateRepository(
+                storage,
+                endpoint = { _, _ -> server.url("/download/release/release.update.json").toString() },
+                currentVersionCode = 78,
+                currentVersionName = "1.2.1",
+                currentCommit = "aaaaaaa",
+                currentChannel = UpdateChannel.PRERELEASE,
+                apiDownloadUrl = { "$API_RELEASE_DOWNLOAD_BASE_URL/arm64" }
+            )
+            server.enqueue(manifest(code = 78, channel = "stable", versionName = "1.2.0", commit = "0000000" + "0".repeat(33)))
+            repo.check(manual = true)
+            assertNull(repo.state.value.offer)
+
+            server.enqueue(manifest(code = 78, channel = "stable", versionName = "1.2.1", commit = "aaaaaaa" + "0".repeat(33)))
+            repo.check(manual = true)
+            val offer = requireNotNull(repo.state.value.offer)
+            assertEquals(UpdateChannel.RELEASE, offer.channel)
+            assertEquals("$API_RELEASE_DOWNLOAD_BASE_URL/arm64", offer.apiUrl)
+        }
+    }
+
+    @Test fun sameVersionCodeHigherVersionNameIsDetectedAndLowerVersionCodeIsNeverOffered() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val stableRepo = AppUpdateRepository(
+                MemoryStorage(AppUpdateState(settings = UpdateSettings(channel = UpdateChannel.RELEASE))),
+                endpoint = { _, _ -> server.url("/release.update.json").toString() },
+                currentVersionCode = 78,
+                currentVersionName = "1.2.0",
+                currentCommit = "aaaaaaa",
+                currentChannel = UpdateChannel.RELEASE
+            )
+            server.enqueue(manifest(code = 78, channel = "stable", versionName = "1.2.1", commit = "bbbbbbb" + "0".repeat(33)))
+            stableRepo.check(manual = true)
+            assertEquals("1.2.1", stableRepo.state.value.offer?.version)
+
+            val downgradeGuardRepo = AppUpdateRepository(
+                MemoryStorage(AppUpdateState(settings = UpdateSettings(channel = UpdateChannel.RELEASE))),
+                endpoint = { _, _ -> server.url("/release.update.json").toString() },
+                currentVersionCode = 79,
+                currentVersionName = "1.2.1",
+                currentCommit = "aaaaaaa",
+                currentChannel = UpdateChannel.PRERELEASE
+            )
+            server.enqueue(manifest(code = 78, channel = "stable", versionName = "1.2.1", commit = "aaaaaaa" + "0".repeat(33)))
+            downgradeGuardRepo.check(manual = true)
+            assertNull(downgradeGuardRepo.state.value.offer)
+        }
+    }
+
+    @Test fun secondaryStableFailureDoesNotFailPrereleaseCheck() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val storage = MemoryStorage(AppUpdateState(settings = UpdateSettings(channel = UpdateChannel.PRERELEASE)))
+            val repo = AppUpdateRepository(
+                storage,
+                endpoint = { channel, _ -> server.url("/${channel.value}.update.json").toString() },
+                currentVersionCode = 78,
+                currentVersionName = "1.2.1",
+                currentCommit = "aaaaaaa",
+                currentChannel = UpdateChannel.PRERELEASE
+            )
+            val newerCommit = "ddddddd" + "0".repeat(33)
+            server.enqueue(manifest(code = 78, channel = "prerelease", versionName = "1.2.1", commit = newerCommit))
+            server.enqueue(MockResponse().setResponseCode(503))
+            repo.check(manual = true)
+            val offer = requireNotNull(repo.state.value.offer)
+            assertEquals(UpdateChannel.PRERELEASE, offer.channel)
+            assertEquals(newerCommit, offer.commit)
+            assertTrue(repo.state.value.logs.first().success)
         }
     }
 }
