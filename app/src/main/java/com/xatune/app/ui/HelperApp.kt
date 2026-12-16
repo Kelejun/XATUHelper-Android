@@ -1353,7 +1353,7 @@ private data class ScheduleEditorRequest(
                         ) {
                             Icon(Icons.Default.Checklist, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("为此课程添加作业 / DDL")
+                            Text("为此课程添加作业 / 待办")
                         }
                         if (canEdit) {
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1686,6 +1686,7 @@ private data class ScheduleEditorRequest(
             },
             chaoxingCourses = chaoxingState.snapshot.courses,
             onOpenChaoxingUrl = { title, url -> chaoxingWebTarget = title to url },
+            onRequestChaoxingTaskRefresh = model::syncChaoxingTasksOnly,
             onSave = model::upsertScheduleItem,
             onDelete = model::deleteScheduleItem,
             onDismiss = { scheduleEditor = null }
@@ -1885,8 +1886,8 @@ private data class ScheduleEditorRequest(
         } else {
             add(if (schedule.remaining == 0) "今天没课了" else "今天还有 ${schedule.remaining} 节课")
         }
-        if (overdueDdlCount > 0) add("$overdueDdlCount 项 DDL 已逾期")
-        else if (urgentDdlCount > 0) add("$urgentDdlCount 项 DDL 临近")
+        if (overdueDdlCount > 0) add("$overdueDdlCount 项待办已逾期")
+        else if (urgentDdlCount > 0) add("$urgentDdlCount 项待办临近")
         examDays?.let { add(if (it <= 0L) "今天有考试" else "下次考试还有 $it 天") }
     }.joinToString(" · ")
     val holiday = if (state.isStandalone) null else nextCampusEvent(campus.calendar, todayDate)
@@ -1944,7 +1945,7 @@ private data class ScheduleEditorRequest(
                                     onClick = { editSchedule(null, ScheduleItemKind.EVENT) },
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Text("添加日程 / 作业 DDL")
+                                    Text("添加日程 / 待办")
                                 }
                             }
                         }
@@ -1973,7 +1974,7 @@ private data class ScheduleEditorRequest(
                                     displayedPinned.forEachIndexed { idx, item ->
                                         val isOptimistic = item.id in pendingToggleIds
                                         HomeScheduleItemRow(
-                                            timeTop = if (item.isAllDay) "全天" else "DDL",
+                                            timeTop = if (item.isAllDay) "全天" else "待办",
                                             timeBottom = item.resolvedDeadlineMillis?.let {
                                                 Instant.ofEpochMilli(it).atZone(SchoolZone).format(DateTimeFormatter.ofPattern("HH:mm"))
                                             },
@@ -1982,7 +1983,7 @@ private data class ScheduleEditorRequest(
                                                 item.courseName.takeIf { it.isNotBlank() && it != item.title },
                                                 item.location.takeIf { it.isNotBlank() }
                                             ).joinToString(" · "),
-                                            badge = item.kind.shortLabel,
+                                            badge = item.displayShortTypeLabel,
                                             accent = scheduleKindAccent(item.kind),
                                             isActive = false,
                                             shape = groupedItemShape(idx, totalRows),
@@ -2045,7 +2046,7 @@ private data class ScheduleEditorRequest(
                                                         entry.item.remainingTaskLabel,
                                                         entry.item.location.takeIf { it.isNotBlank() }
                                                     ).joinToString(" · "),
-                                                    badge = if (isActive) "进行中" else entry.item.kind.shortLabel,
+                                                    badge = if (isActive) "进行中" else entry.item.displayShortTypeLabel,
                                                     accent = scheduleKindAccent(entry.item.kind),
                                                     isActive = isActive,
                                                     shape = shape,
@@ -2086,7 +2087,7 @@ private data class ScheduleEditorRequest(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Text("近期 DDL", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                    Text("近期待办", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                     val totalUrgent = overdueDdlCount + urgentDdlCount
                                     if (totalUrgent > 0) {
                                         val pillColor = if (overdueDdlCount > 0) Color(0xFFDC2626) else Color(0xFFEA580C)
@@ -2106,7 +2107,7 @@ private data class ScheduleEditorRequest(
                                         onClick = { editSchedule(null, ScheduleItemKind.HOMEWORK) },
                                         modifier = Modifier.size(30.dp)
                                     ) {
-                                        Icon(Icons.Default.AddCircleOutline, "添加 DDL", Modifier.size(20.dp))
+                                        Icon(Icons.Default.AddCircleOutline, "添加待办", Modifier.size(20.dp))
                                     }
                                 }
                             }

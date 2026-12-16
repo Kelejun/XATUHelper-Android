@@ -30,7 +30,7 @@
                 android:layout_marginStart="5dp"
                 android:fontFamily="sans-serif-medium"
                 android:maxLines="1"
-                android:text="近期 DDL"
+                android:text="近期待办"
                 android:textColor="@color/widget_text_secondary"
                 android:textSize="11sp" />
         </LinearLayout>
@@ -87,7 +87,7 @@
             android:layout_height="wrap_content"
             android:fontFamily="sans-serif-medium"
             android:maxLines="1"
-            android:text="点击查看 DDL 看板"
+            android:text="点击查看待办看板"
             android:textColor="@color/widget_text_secondary"
             android:textSize="10.5sp" />
     </LinearLayout>

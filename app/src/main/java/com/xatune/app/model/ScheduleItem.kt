@@ -55,7 +55,7 @@ enum class ScheduleItemSource(val wireName: String) {
 
 enum class ScheduleDisplayMode(val wireName: String, val label: String) {
     DAY("day", "日程"),
-    DEADLINES("deadlines", "DDL");
+    DEADLINES("deadlines", "待办");
 
     companion object {
         fun fromWire(raw: String?): ScheduleDisplayMode =
@@ -118,15 +118,39 @@ data class ScheduleItem(
         )
     }
 
+    val syncedChaoxingDeadlineMillis: Long?
+        get() {
+            if (kind == ScheduleItemKind.ONLINE_STUDY) return null
+            val anchor = deadlineAnchorMillis ?: return null
+            val remaining = remainingSecondsAtSync ?: return null
+            return anchor + (remaining * 1000.0).toLong()
+        }
+
     val resolvedDeadlineMillis: Long?
         get() {
+            if (manualDeadline) return deadlineMillis
             deadlineMillis?.let { return it }
-            val anchor = deadlineAnchorMillis
-            val remaining = remainingSecondsAtSync
-            if (anchor != null && remaining != null) {
-                return anchor + (remaining * 1000.0).toLong()
+            return syncedChaoxingDeadlineMillis
+        }
+
+    val displayTypeLabel: String
+        get() {
+            val extId = externalId
+            if (extId != null) {
+                if (extId.startsWith("group:")) return "分组任务"
+                if (extId.startsWith("discuss:")) return "主题讨论"
             }
-            return null
+            return kind.label
+        }
+
+    val displayShortTypeLabel: String
+        get() {
+            val extId = externalId
+            if (extId != null) {
+                if (extId.startsWith("group:")) return "分组任务"
+                if (extId.startsWith("discuss:")) return "主题讨论"
+            }
+            return kind.shortLabel
         }
 
     val effectiveDeadlineMillis: Long?

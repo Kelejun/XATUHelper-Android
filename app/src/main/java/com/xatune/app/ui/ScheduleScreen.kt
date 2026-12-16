@@ -560,7 +560,7 @@ private fun ScheduleDayCard(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     summary.pinnedItems.forEach { item ->
                         ScheduleItemTimelineRow(
-                            timeTop = if (item.isAllDay) "全天" else "DDL",
+                            timeTop = if (item.isAllDay) "全天" else "待办",
                             timeBottom = null,
                             accent = scheduleKindAccent(item.kind),
                             item = item,
@@ -891,9 +891,9 @@ private fun ScheduleDeadlineBoardContent(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        EmptyState("暂无待办 DDL", "记录作业、线上考试与线上学习任务，不再错过截止时间。", Icons.Default.Checklist)
+                        EmptyState("暂无待办", "记录作业、线上考试与线上学习任务，不再错过截止时间。", Icons.Default.Checklist)
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Button(onClick = onAddDdl) { Text("添加 DDL") }
+                            Button(onClick = onAddDdl) { Text("添加待办") }
                             if (!demo && !chaoxing.isConnected) {
                                 OutlinedButton(onClick = onOpenChaoxingSync) { Text("连接学习通同步") }
                             }
@@ -1023,7 +1023,7 @@ private fun DdlBoardRow(
                         }
                     }
                     val meta = listOfNotNull(
-                        item.kind.shortLabel,
+                        item.displayShortTypeLabel,
                         item.courseName.takeIf { it.isNotBlank() && it != item.title },
                         item.remainingTaskLabel
                     ).joinToString(" · ")

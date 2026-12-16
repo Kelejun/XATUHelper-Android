@@ -324,7 +324,7 @@ private fun ExamList(
                     ) {
                         EmptyMessage(
                             "有 $hiddenOnlineExamCount 场线上考试未在此显示",
-                            "当前未开启「考试安排显示线上考试」，仅在日程与 DDL 中展示。"
+                            "当前未开启「考试安排显示线上考试」，仅在日程与待办中展示。"
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Button(onClick = onShowOnlineExams) { Text("显示线上考试") }

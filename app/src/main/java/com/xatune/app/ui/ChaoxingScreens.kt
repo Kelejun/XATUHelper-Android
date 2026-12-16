@@ -10,6 +10,7 @@ import android.webkit.CookieManager
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -19,9 +20,11 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -53,6 +56,15 @@ import java.time.format.DateTimeFormatter
 private fun formatChaoxingSyncTime(millis: Long): String =
     Instant.ofEpochMilli(millis).atZone(SchoolZone).format(DateTimeFormatter.ofPattern("M月d日 HH:mm"))
 
+private fun upgradeChaoxingHttpUrl(url: String): String? {
+    if (!url.startsWith("http://", ignoreCase = true)) return null
+    val host = runCatching { Uri.parse(url).host?.lowercase() }.getOrNull() ?: return null
+    if (host == "chaoxing.com" || host.endsWith(".chaoxing.com")) {
+        return "https://" + url.substring("http://".length)
+    }
+    return null
+}
+
 private fun clearChaoxingCookiesFromManager() {
     val manager = CookieManager.getInstance()
     val targets = ChaoxingCookieHelper.cookieProbeUrls
@@ -76,8 +88,9 @@ private fun injectChaoxingCookiesIntoManager(cookieHeader: String) {
     val entries = ChaoxingCookieHelper.cookieEntriesForWebView(cookieHeader)
     for (entry in entries) {
         manager.setCookie("https://chaoxing.com/", entry)
-        manager.setCookie("https://mooc1-api.chaoxing.com/", entry)
-        manager.setCookie("https://mooc1-2.chaoxing.com/", entry)
+        manager.setCookie(ChaoxingURLs.REFERER_API, entry)
+        manager.setCookie(ChaoxingURLs.REFERER_COURSE, entry)
+        manager.setCookie(ChaoxingURLs.REFERER_MOBILE, entry)
     }
     manager.flush()
 }
@@ -92,6 +105,7 @@ fun ChaoxingSyncScreen(
     val chaoxing by model.chaoxingState.collectAsStateWithLifecycle()
     val snapshot = chaoxing.snapshot
     var showLoginSheet by rememberSaveable { mutableStateOf(false) }
+    var showCourseSelection by rememberSaveable { mutableStateOf(false) }
     var showDisconnectConfirm by remember { mutableStateOf(false) }
     var showClearedCourses by rememberSaveable { mutableStateOf(false) }
     val expandedCourseIds = remember { mutableStateMapOf<String, Boolean>() }
@@ -168,8 +182,8 @@ fun ChaoxingSyncScreen(
                                         snapshot.accountHint?.takeIf { it.isNotBlank() }?.let { add("UID $it") }
                                         snapshot.syncedAtMillis?.let { add("上次同步 ${formatChaoxingSyncTime(it)}") }
                                     }.joinToString(" · ").ifEmpty {
-                                        if (chaoxing.isConnected) "登录成功后将自动同步作业、线上考试与课程任务点"
-                                        else "登录学习通后自动抓取作业、线上考试与未完成任务点"
+                                        if (chaoxing.isConnected) "登录成功后将自动同步作业、分组任务、主题讨论、线上考试与课程任务点"
+                                        else "登录学习通后自动抓取作业、分组任务、主题讨论、线上考试与未完成任务点"
                                     }
                                     Text(subtitle, style = MaterialTheme.typography.bodySmall, color = onStatusColor.copy(alpha = 0.85f))
                                 }
@@ -235,6 +249,43 @@ fun ChaoxingSyncScreen(
                             ) {
                                 Icon(Icons.Default.Warning, null, tint = MaterialTheme.colorScheme.error)
                                 Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                            }
+                        }
+                    }
+                }
+
+                if (chaoxing.isConnected && snapshot.courses.isNotEmpty()) {
+                    item {
+                        val reasons = remember(snapshot) { model.chaoxingCourseSyncReasons() }
+                        val enabledCount = remember(reasons) { reasons.values.count { it.shouldFetch } }
+                        GroupedSection(title = "同步课程范围") {
+                            item { shape ->
+                                Surface(
+                                    onClick = { showCourseSelection = true },
+                                    shape = shape,
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    modifier = Modifier.fillMaxWidth().testTag("chaoxingManageCourses")
+                                ) {
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text("管理同步课程", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                                            Text(
+                                                "已开启 $enabledCount / ${snapshot.courses.size} 门 · 默认仅同步本学期及活跃课程",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Icon(
+                                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -422,6 +473,13 @@ fun ChaoxingSyncScreen(
         )
     }
 
+    if (showCourseSelection) {
+        ChaoxingCourseSelectionDialog(
+            model = model,
+            onDismiss = { showCourseSelection = false }
+        )
+    }
+
     if (showDisconnectConfirm) {
         AlertDialog(
             onDismissRequest = { showDisconnectConfirm = false },
@@ -454,6 +512,159 @@ fun ChaoxingSyncScreen(
                 TextButton(onClick = { showDisconnectConfirm = false }) { Text("取消") }
             }
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ChaoxingCourseSelectionDialog(
+    model: HelperViewModel,
+    onDismiss: () -> Unit
+) {
+    val chaoxing by model.chaoxingState.collectAsStateWithLifecycle()
+    val snapshot = chaoxing.snapshot
+    val reasons = remember(snapshot) { model.chaoxingCourseSyncReasons() }
+    var query by remember { mutableStateOf("") }
+
+    val sortedCourses = remember(snapshot.courses, reasons, query) {
+        val trimmed = query.trim()
+        val filtered = if (trimmed.isEmpty()) {
+            snapshot.courses
+        } else {
+            snapshot.courses.filter {
+                it.courseName.contains(trimmed, ignoreCase = true) ||
+                    it.clazzName.contains(trimmed, ignoreCase = true)
+            }
+        }
+        filtered.sortedWith(
+            compareByDescending<ChaoxingCourseProgress> { reasons[it.id]?.shouldFetch == true }
+                .thenBy { it.isRetired }
+                .thenByDescending { it.pendingTaskPoints }
+                .thenBy { it.courseName }
+        )
+    }
+    val enabledCount = remember(reasons) { reasons.values.count { it.shouldFetch } }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            topBar = {
+                TopAppBar(
+                    title = { Text("管理同步课程") },
+                    navigationIcon = {
+                        IconButton(onClick = onDismiss) {
+                            Icon(Icons.Default.Close, "关闭")
+                        }
+                    }
+                )
+            }
+        ) { padding ->
+            ResponsiveWidthBox(modifier = Modifier.padding(padding).fillMaxSize()) {
+                Column(Modifier.fillMaxSize()) {
+                    if (chaoxing.isSyncing) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        placeholder = { Text("搜索课程或班级名称") },
+                        leadingIcon = { Icon(Icons.Default.Search, null) },
+                        trailingIcon = if (query.isNotEmpty()) ({
+                            IconButton(onClick = { query = "" }) { Icon(Icons.Default.Clear, "清除") }
+                        }) else null,
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilledTonalButton(
+                            onClick = { model.syncChaoxing(force = true, includeAllActive = true) },
+                            enabled = !chaoxing.isSyncing,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("扫描全部未结课", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        OutlinedButton(
+                            onClick = { model.resetChaoxingCourseSelection() },
+                            enabled = !chaoxing.isSyncing,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("恢复智能默认", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    Text(
+                        "已开启 $enabledCount / ${snapshot.courses.size} 门 · 开启的课程将同步任务点、分组任务与主题讨论",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+                    )
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(sortedCourses, key = { it.id }) { course ->
+                            val reason = reasons[course.id]
+                            val enabled = reason?.shouldFetch == true
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Text(
+                                                course.courseName,
+                                                style = MaterialTheme.typography.bodyLarge,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false)
+                                            )
+                                            if (course.isRetired) {
+                                                Surface(shape = RoundedCornerShape(999.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                                                    Text("已结课", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall)
+                                                }
+                                            }
+                                        }
+                                        val sub = buildList {
+                                            course.clazzName.takeIf { it.isNotBlank() }?.let { add(it) }
+                                            reason?.label?.let { add(it) }
+                                            if (course.pendingTaskPoints > 0) add("剩余 ${course.pendingTaskPoints} 任务点")
+                                        }.joinToString(" · ")
+                                        if (sub.isNotBlank()) {
+                                            Text(
+                                                sub,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                    Switch(
+                                        checked = enabled,
+                                        onCheckedChange = { checked ->
+                                            model.setChaoxingCourseSyncEnabled(course.id, checked)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -577,6 +788,30 @@ fun ChaoxingLoginDialog(
                             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                             webChromeClient = WebChromeClient()
                             webViewClient = object : WebViewClient() {
+                                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                                    val target = request.url?.toString().orEmpty()
+                                    if (target.isNotBlank()) currentUrl = target
+                                    CookieManager.getInstance().flush()
+                                    val lower = target.lowercase()
+                                    val onLoginPage = target.isBlank() || ("passport2.chaoxing.com" in lower && "login" in lower)
+                                    if (!onLoginPage && !completed) {
+                                        val manager = CookieManager.getInstance()
+                                        val cookieMap = ChaoxingCookieHelper.cookieProbeUrls.associateWith { manager.getCookie(it) }
+                                        val extracted = ChaoxingCookieHelper.extractFromWebViewCookies(cookieMap)
+                                        if (extracted != null) {
+                                            scope.launch { finishLogin(extracted.first, extracted.second) }
+                                            return true
+                                        }
+                                    }
+                                    val upgraded = upgradeChaoxingHttpUrl(target)
+                                    if (upgraded != null) {
+                                        currentUrl = upgraded
+                                        view.loadUrl(upgraded)
+                                        return true
+                                    }
+                                    return false
+                                }
+
                                 override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                                     loading = true
                                     if (!url.isNullOrBlank()) currentUrl = url
@@ -600,6 +835,33 @@ fun ChaoxingLoginDialog(
                                         )
                                     }
                                     scope.launch { checkWebViewSession(verifyRemotely = false) }
+                                }
+
+                                override fun onReceivedError(
+                                    view: WebView,
+                                    request: WebResourceRequest,
+                                    error: WebResourceError
+                                ) {
+                                    if (!request.isForMainFrame) return
+                                    val failingUrl = request.url?.toString().orEmpty()
+                                    if (failingUrl.isNotBlank()) currentUrl = failingUrl
+                                    CookieManager.getInstance().flush()
+                                    val lower = failingUrl.lowercase()
+                                    val onLoginPage = failingUrl.isBlank() || ("passport2.chaoxing.com" in lower && "login" in lower)
+                                    if (!onLoginPage && !completed) {
+                                        val manager = CookieManager.getInstance()
+                                        val cookieMap = ChaoxingCookieHelper.cookieProbeUrls.associateWith { manager.getCookie(it) }
+                                        val extracted = ChaoxingCookieHelper.extractFromWebViewCookies(cookieMap)
+                                        if (extracted != null) {
+                                            scope.launch { finishLogin(extracted.first, extracted.second) }
+                                            return
+                                        }
+                                    }
+                                    val upgraded = upgradeChaoxingHttpUrl(failingUrl)
+                                    if (upgraded != null && !completed) {
+                                        currentUrl = upgraded
+                                        view.loadUrl(upgraded)
+                                    }
                                 }
                             }
                             clearChaoxingCookiesFromManager()
@@ -785,6 +1047,12 @@ fun ChaoxingWebViewScreen(
 
                             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                                 val target = request.url?.toString().orEmpty()
+                                val upgraded = upgradeChaoxingHttpUrl(target)
+                                if (upgraded != null) {
+                                    currentUrl = upgraded
+                                    view.loadUrl(upgraded)
+                                    return true
+                                }
                                 if (target.startsWith("http://") || target.startsWith("https://")) {
                                     return false
                                 }
@@ -813,8 +1081,9 @@ fun ChaoxingWebViewScreen(
                                             val target = request.url?.toString().orEmpty()
                                             if (target.isNotBlank() && target != "about:blank") {
                                                 mainWeb.post {
-                                                    if (target.startsWith("http://") || target.startsWith("https://")) {
-                                                        mainWeb.loadUrl(target)
+                                                    val safeTarget = upgradeChaoxingHttpUrl(target) ?: target
+                                                    if (safeTarget.startsWith("http://") || safeTarget.startsWith("https://")) {
+                                                        mainWeb.loadUrl(safeTarget)
                                                     } else {
                                                         runCatching {
                                                             ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target)))
@@ -859,7 +1128,7 @@ fun ChaoxingWebViewScreen(
                                 return true
                             }
                         }
-                        loadUrl(url)
+                        loadUrl(upgradeChaoxingHttpUrl(url) ?: url)
                         web = this
                     }
                 }

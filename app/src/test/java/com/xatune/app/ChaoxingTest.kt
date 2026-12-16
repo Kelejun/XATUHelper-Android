@@ -76,13 +76,13 @@ class ChaoxingTest {
     }
 
     @Test
-    fun parseCoursesMapsTriplesPreservesRetiredAndFiltersInvalid() {
+    fun parseCoursesUsesContentStateForRetiredAndIgnoresIsretireOrEnddate() {
         val json = """
             {
               "channelList": [
-                {"content":{"id":10,"cpi":200,"name":"默认班","isretire":0,"course":{"data":[{"id":1,"name":"高等数学"}]}}},
-                {"content":{"id":11,"cpi":201,"name":"结课班名","isretire":1,"course":{"data":[{"id":2,"name":""}]}}},
-                {"content":{"id":0,"cpi":202,"name":"无效","isretire":0,"course":{"data":[{"id":3,"name":"无效课"}]}}}
+                {"cpi":200,"content":{"id":10,"name":"默认班","state":0,"isretire":1,"course":{"data":[{"id":1,"name":"高等数学","enddate":1700000000000}]}}},
+                {"content":{"id":11,"cpi":201,"name":"结课班名","state":1,"isretire":0,"course":{"data":[{"id":2,"name":""}]}}},
+                {"content":{"id":0,"cpi":202,"name":"无效","state":0,"course":{"data":[{"id":3,"name":"无效课"}]}}}
               ]
             }
         """.trimIndent()
@@ -90,6 +90,7 @@ class ChaoxingTest {
         assertEquals(2, courses.size)
         assertEquals("高等数学", courses[0].courseName)
         assertFalse(courses[0].isRetired)
+        assertEquals(200L, courses[0].personId)
         assertEquals("https://mooc1-2.chaoxing.com/visit/stucoursemiddle?courseid=1&clazzid=10&vc=1&cpi=200", courses[0].coursePageUrl)
         assertTrue(courses[1].isRetired)
         assertEquals("结课班名", courses[1].courseName)
@@ -199,8 +200,8 @@ class ChaoxingTest {
             ChaoxingRawTask(9L, 300L, "期中考试", "期中考试", "未交", ChaoxingTaskStatus.NOT_STARTED, 86400.0, "e1", true)
         )
         val courses = listOf(
-            ChaoxingCourseProgress(10L, 20L, 1L, "旧课程", false, 0, emptyList()),
-            ChaoxingCourseProgress(300L, 400L, 1L, "离散数学", false, 13, emptyList())
+            ChaoxingCourseProgress(courseId = 10L, clazzId = 20L, personId = 1L, courseName = "旧课程", isRetired = false, pendingTaskPoints = 0, pendingLeaves = emptyList()),
+            ChaoxingCourseProgress(courseId = 300L, clazzId = 400L, personId = 1L, courseName = "离散数学", isRetired = false, pendingTaskPoints = 13, pendingLeaves = emptyList())
         )
 
         val merged = ChaoxingSyncEngine.merge(existing, homework, exams, courses, tasksSucceeded = true, coursesSucceeded = true, measuredAtMillis = measured)
@@ -231,8 +232,105 @@ class ChaoxingTest {
         assertEquals(ScheduleItemKind.ONLINE_STUDY, pendingCourse.kind)
         assertEquals(13, pendingCourse.remainingTaskCount)
 
+        // Silent anchor refresh during manualDeadline == true preserves user deadline while keeping syncedChaoxingDeadlineMillis fresh
+        assertEquals(measured, w1.deadlineAnchorMillis)
+        assertEquals(3600.0, w1.remainingSecondsAtSync!!, 0.01)
+        assertEquals(measured + 3_600_000L, w1.syncedChaoxingDeadlineMillis)
+        assertEquals(customDdl, w1.resolvedDeadlineMillis)
+
         // Failure retains old cached items
         val retained = ChaoxingSyncEngine.merge(merged, emptyList(), emptyList(), emptyList(), tasksSucceeded = false, coursesSucceeded = false, measuredAtMillis = measured)
         assertEquals(merged.map { it.id }.toSet(), retained.map { it.id }.toSet())
+    }
+
+    @Test
+    fun classifyCoursesFiltersByTimetableActiveTasksManualOverridesAndRetired() {
+        val c1 = ChaoxingCourseInfo(1L, 10L, 100L, "1班", "数据结构(A)", isRetired = false)
+        val c2 = ChaoxingCourseInfo(2L, 20L, 100L, "1班", "计算机网络", isRetired = false)
+        val c3 = ChaoxingCourseInfo(3L, 30L, 100L, "1班", "旧学期课", isRetired = false)
+        val c4 = ChaoxingCourseInfo(4L, 40L, 100L, "1班", "已结课课程", isRetired = true)
+
+        val reasons = ChaoxingSyncEngine.classifyCourses(
+            courses = listOf(c1, c2, c3, c4),
+            timetableCourseNames = listOf("数据结构（A）"),
+            activeTaskCourseIds = setOf(2L),
+            trackedCourseIds = setOf(c4.id),
+            excludedCourseIds = setOf(c2.id)
+        )
+        assertEquals(ChaoxingCourseSyncReason.CURRENT_TIMETABLE, reasons[c1.id])
+        assertEquals(ChaoxingCourseSyncReason.EXCLUDED, reasons[c2.id])
+        assertEquals(ChaoxingCourseSyncReason.INACTIVE_HISTORY, reasons[c3.id])
+        assertEquals(ChaoxingCourseSyncReason.PINNED, reasons[c4.id])
+    }
+
+    @Test
+    fun parseCourseActivitiesAndMergeGroupTasksAndDiscussions() {
+        val now = ZonedDateTime.of(2026, 12, 16, 12, 0, 0, 0, SchoolZone).toInstant().toEpochMilli()
+        val futureEnd = now + 2 * 86_400_000L
+        val recentPastEnd = now - 2 * 86_400_000L
+        val oldPastEnd = now - 10 * 86_400_000L
+        val course = ChaoxingCourseInfo(101L, 201L, 301L, "1班", "软件工程", isRetired = false)
+        val json = """
+            {
+              "result": 1,
+              "data": {
+                "activeList": [
+                  {"id": 5001, "activeType": 35, "nameOne": "期末分组项目", "status": 1, "endTime": $futureEnd},
+                  {"id": 5002, "activeType": 5, "nameOne": "架构讨论", "status": 1, "endTime": $recentPastEnd},
+                  {"id": 5003, "activeType": 5, "nameOne": "很久以前的讨论", "status": 2, "endTime": $oldPastEnd},
+                  {"id": 5004, "activeType": 2, "nameOne": "签到", "status": 1}
+                ]
+              }
+            }
+        """.trimIndent()
+        val activities = ChaoxingParser.parseCourseActivities(
+            jsonText = json,
+            courseId = course.courseId,
+            clazzId = course.clazzId,
+            courseName = course.courseName,
+            fid = "1000",
+            personId = course.personId
+        )
+        assertEquals(3, activities.size)
+        assertEquals(ChaoxingActivityKind.GROUP_TASK, activities[0].kind)
+        assertEquals(ChaoxingActivityKind.TOPIC_DISCUSS, activities[1].kind)
+        assertEquals(ChaoxingTaskStatus.COMPLETED, activities[2].status)
+
+        val merged = ChaoxingSyncEngine.merge(
+            existingItems = emptyList(),
+            homework = emptyList(),
+            exams = emptyList(),
+            courses = emptyList(),
+            tasksSucceeded = true,
+            coursesSucceeded = true,
+            measuredAtMillis = now,
+            activities = activities,
+            activitiesSucceeded = true
+        )
+        // 5003 ended > 7 days ago and is newly discovered -> filtered out
+        assertEquals(2, merged.size)
+        val groupItem = merged.first { it.externalId == "group:5001" }
+        assertEquals("分组任务", groupItem.displayTypeLabel)
+        assertEquals("分组", groupItem.displayShortTypeLabel)
+        assertEquals(futureEnd, groupItem.resolvedDeadlineMillis)
+
+        val discussItem = merged.first { it.externalId == "discuss:5002" }
+        assertEquals("主题讨论", discussItem.displayTypeLabel)
+        assertEquals("讨论", discussItem.displayShortTypeLabel)
+    }
+
+    @Test
+    fun parseGroupTaskStatusAndTopicDiscussUrl() {
+        val submitted = """{"result":1,"data":{"taskGroupInfo":{"submitStatus":1,"ifMark":0}}}"""
+        assertEquals(true to false, ChaoxingParser.parseGroupTaskSubmissionStatus(submitted))
+        val marked = """{"result":1,"data":{"taskGroupInfo":{"submitStatus":1,"ifMarkGroup":1}}}"""
+        assertEquals(true to true, ChaoxingParser.parseGroupTaskSubmissionStatus(marked))
+        val notSubmitted = """{"result":1,"data":{"taskGroupInfo":{"submitStatus":0,"stusubnum":0},"pptUserAttend":{"status":0}}}"""
+        assertEquals(false to false, ChaoxingParser.parseGroupTaskSubmissionStatus(notSubmitted))
+
+        val baseUrl = ChaoxingURLs.REFERER_API + "bbscircle/topic?cpi=&id=99"
+        val discussJson = """{"result":1,"data":{"topicV3Url":"$baseUrl"}}"""
+        val url = ChaoxingParser.parseTopicDiscussUrl(discussJson, personId = 777L)
+        assertEquals(ChaoxingURLs.REFERER_API + "bbscircle/topic?cpi=777&id=99", url)
     }
 }

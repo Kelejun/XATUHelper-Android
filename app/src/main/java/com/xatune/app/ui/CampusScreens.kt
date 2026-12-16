@@ -754,7 +754,7 @@ private fun CalendarSyncSection(
     }
 
     val footer = if (!syncState.enabled) {
-        "将当前学期课程、考试、日程与 DDL 写入系统日历专属分组，不添加系统日历提醒闹钟，退出登录不删除已写入日程。"
+        "将当前学期课程、考试、日程与待办写入系统日历专属分组，不添加系统日历提醒闹钟，退出登录不删除已写入日程。"
     } else {
         when {
             !hasPermission -> "未获得系统日历读写权限，开启后才会同步。"
@@ -769,7 +769,7 @@ private fun CalendarSyncSection(
             GroupedToggleRow(
                 shape = shape,
                 title = "写入日历日程",
-                subtitle = "自动同步当前学期课程、考试、日程与 DDL 到系统日历",
+                subtitle = "自动同步当前学期课程、考试、日程与待办到系统日历",
                 checked = syncState.enabled,
                 onCheckedChange = { target ->
                     if (busy || target == syncState.enabled) return@GroupedToggleRow
@@ -861,7 +861,7 @@ private fun CalendarSyncSection(
             item { shape ->
                 GroupedToggleRow(
                     shape = shape,
-                    title = "写入日程与 DDL",
+                    title = "写入日程与待办",
                     checked = syncState.includeScheduleItems,
                     onCheckedChange = { target ->
                         if (busy || syncState.syncing || target == syncState.includeScheduleItems) return@GroupedToggleRow
@@ -1130,14 +1130,14 @@ fun ReminderScreen(
 
             item {
                 GroupedSection(
-                    title = "DDL 提醒",
+                    title = "待办提醒",
                     footer = "对未完成的作业、线上考试和线上学习按截止时间排期提醒。"
                 ) {
                     item { shape ->
                         GroupedToggleRow(
                             shape = shape,
-                            title = "DDL 截止提醒",
-                            subtitle = "未来 14 天未完成 DDL 提前及当天提醒",
+                            title = "待办截止提醒",
+                            subtitle = "未来 14 天未完成待办提前及当天提醒",
                             checked = options.ddlEnabled,
                             onCheckedChange = { update(options.copy(ddlEnabled = it)) },
                             icon = Icons.Default.Checklist,
@@ -1322,19 +1322,19 @@ fun WidgetSettings(onBack: () -> Unit, state: CampusState, isStandalone: Boolean
     val widgets = when {
         isStandalone -> listOf(
             Triple("课程", "今日课程安排，上完后自动切换明天", CourseWidget::class.java),
-            Triple("DDL 与待办", "即将截止的作业、线上考试和学习任务", DeadlineWidget::class.java),
+            Triple("待办", "即将截止的作业、线上考试和学习任务", DeadlineWidget::class.java),
             Triple("考试倒计时", "自建考试与线上考试倒计时", ExamWidget::class.java)
         )
         isGraduate -> listOf(
             Triple("课程", "今日课程安排，上完后自动切换明天", CourseWidget::class.java),
-            Triple("DDL 与待办", "即将截止的作业、线上考试和学习任务", DeadlineWidget::class.java),
+            Triple("待办", "即将截止的作业、线上考试和学习任务", DeadlineWidget::class.java),
             Triple("考试倒计时", "自建考试与线上考试倒计时", ExamWidget::class.java),
             Triple("宿舍电费", "电费余额一眼可见，支持手动刷新", ElectricityWidget::class.java),
             Triple("假期倒计时", "查看距离下一个校园假期还有几天", HolidayWidget::class.java)
         )
         else -> listOf(
             Triple("课程", "今日课程安排，上完后自动切换明天", CourseWidget::class.java),
-            Triple("DDL 与待办", "即将截止的作业、线上考试和学习任务", DeadlineWidget::class.java),
+            Triple("待办", "即将截止的作业、线上考试和学习任务", DeadlineWidget::class.java),
             Triple("考试倒计时", "最近一场考试倒计时、考场与后续场次", ExamWidget::class.java),
             Triple("宿舍电费", "电费余额一眼可见，支持手动刷新", ElectricityWidget::class.java),
             Triple("假期倒计时", "查看距离下一个校园假期还有几天", HolidayWidget::class.java)
@@ -1360,7 +1360,7 @@ fun WidgetSettings(onBack: () -> Unit, state: CampusState, isStandalone: Boolean
                                 value = "添加",
                                 icon = when (label) {
                                     "课程" -> Icons.Default.CalendarMonth
-                                    "DDL 与待办" -> Icons.Default.Checklist
+                                    "待办" -> Icons.Default.Checklist
                                     "考试倒计时" -> Icons.Default.School
                                     "宿舍电费" -> Icons.Default.Bolt
                                     else -> Icons.Default.EventAvailable

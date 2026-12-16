@@ -1546,18 +1546,66 @@ class HelperViewModel(
         }
     }
 
-    fun syncChaoxing(force: Boolean = false) {
+    fun currentSemesterTimetableCourseNames(s: UiState = state.value): List<String> {
+        val currentTable = s.currentTable ?: s.table?.takeIf {
+            it.kind == TableKind.STUDENT && (s.currentSemester.isBlank() || it.semester.id == s.currentSemester)
+        }
+        return currentTable?.courses.orEmpty()
+            .filter { !it.isPlaceholder }
+            .map { it.name.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+    }
+
+    fun syncChaoxing(force: Boolean = false, includeAllActive: Boolean = false) {
         val s = state.value
         val account = scheduleAccountKey(s)
         val controller = chaoxingController ?: return
         if (s.demo || account.isBlank()) return
+        val timetableNames = currentSemesterTimetableCourseNames(s)
         viewModelScope.launch {
-            val updated = controller.sync(account, force)
+            val updated = controller.sync(
+                accountKey = account,
+                force = force,
+                timetableCourseNames = timetableNames,
+                includeAllActive = includeAllActive
+            )
             if (updated != null) {
                 mutable.update { it.copy(scheduleItems = updated) }
                 runCatching { syncSystems() }
             }
         }
+    }
+
+    fun syncChaoxingTasksOnly() {
+        val s = state.value
+        val account = scheduleAccountKey(s)
+        val controller = chaoxingController ?: return
+        if (s.demo || account.isBlank()) return
+        viewModelScope.launch {
+            val updated = controller.syncTasksOnly(account)
+            if (updated != null) {
+                mutable.update { it.copy(scheduleItems = updated) }
+                runCatching { syncSystems() }
+            }
+        }
+    }
+
+    fun chaoxingCourseSyncReasons(s: UiState = state.value): Map<String, ChaoxingCourseSyncReason> {
+        val controller = chaoxingController ?: return emptyMap()
+        return controller.courseSyncReasons(currentSemesterTimetableCourseNames(s))
+    }
+
+    fun setChaoxingCourseSyncEnabled(courseKey: String, enabled: Boolean) {
+        val account = scheduleAccountKey()
+        if (account.isBlank()) return
+        chaoxingController?.setCourseSyncEnabled(account, courseKey, enabled)
+    }
+
+    fun resetChaoxingCourseSelection() {
+        val account = scheduleAccountKey()
+        if (account.isBlank()) return
+        chaoxingController?.resetCourseSelection(account)
     }
 
     suspend fun verifyChaoxingCookie(cookieHeader: String): Boolean {
@@ -1574,7 +1622,12 @@ class HelperViewModel(
         val account = scheduleAccountKey(s)
         val controller = chaoxingController ?: return
         if (s.demo || account.isBlank()) return
-        val updated = controller.completeLogin(account, cookieHeader, uidHint)
+        val updated = controller.completeLogin(
+            accountKey = account,
+            cookieHeader = cookieHeader,
+            uidHint = uidHint,
+            timetableCourseNames = currentSemesterTimetableCourseNames(s)
+        )
         if (updated != null) {
             mutable.update { it.copy(scheduleItems = updated) }
             runCatching { syncSystems() }

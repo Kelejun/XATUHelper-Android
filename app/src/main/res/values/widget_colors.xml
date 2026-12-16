@@ -25,5 +25,5 @@
     <string name="widget_electricity">宿舍电量</string>
     <string name="widget_holidays">假期倒计时</string>
     <string name="widget_exams">考试倒计时</string>
-    <string name="widget_deadlines">DDL 与待办</string>
+    <string name="widget_deadlines">待办</string>
 </resources>

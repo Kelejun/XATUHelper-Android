@@ -45,7 +45,7 @@ fun ScheduleSettingsScreen(
                 item {
                     GroupedSection(
                         title = "显示",
-                        footer = "开启后，线上考试会同时出现在考试安排页、首页「下一场考试」以及考试小组件与日历中；关闭时仅在日程与 DDL 中展示。"
+                        footer = "开启后，线上考试会同时出现在考试安排页、首页「下一场考试」以及考试小组件与日历中；关闭时仅在日程与待办中展示。"
                     ) {
                         item { shape ->
                             GroupedToggleRow(
@@ -65,7 +65,7 @@ fun ScheduleSettingsScreen(
                                 GroupedNavigationRow(
                                     shape = shape,
                                     title = "提醒",
-                                    subtitle = "课程、考试、DDL 与日程提醒及日历写入",
+                                    subtitle = "课程、考试、待办与日程提醒及日历写入",
                                     icon = Icons.Default.Notifications,
                                     onClick = onOpenReminders
                                 )

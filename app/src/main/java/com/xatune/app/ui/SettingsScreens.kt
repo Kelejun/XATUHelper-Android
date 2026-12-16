@@ -271,7 +271,7 @@ fun SettingsScreen(
                                 GroupedNavigationRow(
                                     shape = shape,
                                     title = "学习通同步",
-                                    subtitle = "同步作业、线上考试与课程任务点",
+                                    subtitle = "同步作业、分组任务、主题讨论、线上考试与课程任务点",
                                     value = chaoxingStatusText,
                                     icon = Icons.Default.CloudSync,
                                     onClick = onChaoxingSync
@@ -330,8 +330,8 @@ fun SettingsScreen(
                                 shape = shape,
                                 title = "桌面小组件",
                                 subtitle = when {
-                                    state.isStandalone -> "在桌面查看课程、DDL 与考试"
-                                    else -> "在桌面查看课程、DDL、考试与假期"
+                                    state.isStandalone -> "在桌面查看课程、待办与考试"
+                                    else -> "在桌面查看课程、待办、考试与假期"
                                 },
                                 icon = Icons.Default.Widgets,
                                 onClick = onWidgets

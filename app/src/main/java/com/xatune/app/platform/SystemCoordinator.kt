@@ -167,7 +167,7 @@ class ReminderReceiver : BroadcastReceiver() {
                 val manager = context.getSystemService(NotificationManager::class.java)
                 val (channel, channelName) = when {
                     id.startsWith("class|") -> "classes" to "上课提醒"
-                    id.startsWith("ddl-") -> "deadlines" to "DDL 提醒"
+                    id.startsWith("ddl-") -> "deadlines" to "待办提醒"
                     id.startsWith("event-") -> "events" to "日程提醒"
                     else -> "exams" to "考试提醒"
                 }

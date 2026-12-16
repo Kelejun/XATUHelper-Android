@@ -28,7 +28,7 @@
             android:ellipsize="end"
             android:fontFamily="sans-serif-medium"
             android:maxLines="1"
-            android:text="近期 DDL"
+            android:text="近期待办"
             android:textColor="@color/widget_text_secondary"
             android:textSize="11sp" />
     </LinearLayout>
@@ -108,7 +108,7 @@
             android:ellipsize="end"
             android:fontFamily="sans-serif-medium"
             android:maxLines="1"
-            android:text="暂无待办 DDL"
+            android:text="暂无待办"
             android:textColor="@color/widget_text"
             android:textSize="15sp"
             android:textStyle="bold" />

@@ -728,7 +728,7 @@ object CampusWidgets {
                 setTextViewText(R.id.widget_summary_label, "项待办")
                 setTextViewText(R.id.widget_deadline_badge, card.badgeText.orEmpty())
                 setTextColor(R.id.widget_deadline_badge, accentColor)
-                setTextViewText(R.id.widget_deadline_detail, "点击查看 DDL 看板")
+                setTextViewText(R.id.widget_deadline_detail, "点击查看待办看板")
 
                 rows.forEachIndexed { idx, ids ->
                     val entry = card.items.getOrNull(idx)

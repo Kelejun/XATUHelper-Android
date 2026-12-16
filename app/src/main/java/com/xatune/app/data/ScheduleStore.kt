@@ -112,8 +112,6 @@ class ScheduleStore(private val file: File) : ScheduleStorage {
             .toEpochMilli()
         current[idx] = existing.copy(
             deadlineMillis = nextMillis,
-            deadlineAnchorMillis = null,
-            remainingSecondsAtSync = null,
             manualDeadline = true,
             updatedAtMillis = nowMillis
         )
@@ -201,8 +199,6 @@ class InMemoryScheduleStore(
             .toEpochMilli()
         current[idx] = existing.copy(
             deadlineMillis = nextMillis,
-            deadlineAnchorMillis = null,
-            remainingSecondsAtSync = null,
             manualDeadline = true,
             updatedAtMillis = nowMillis
         )

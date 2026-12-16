@@ -233,7 +233,7 @@ class WidgetFormattingTest {
         assertEquals("明天 20:00", card.items[2].relativeText)
 
         val emptyCard = formatDeadlineWidgetCard(widgetDeadlineSnapshot("u1", emptyList(), now), now)
-        assertEquals("暂无待办 DDL", emptyCard.emptyTitle)
+        assertEquals("暂无待办", emptyCard.emptyTitle)
 
         val courseSnap = widgetSnapshot("u1", null, now.toLocalDate())
         val nextRefresh = nextWidgetRefresh(courseSnap, now, deadlineSnapshot = snap)

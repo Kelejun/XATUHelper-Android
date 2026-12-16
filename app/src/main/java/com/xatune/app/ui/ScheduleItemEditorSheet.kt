@@ -103,6 +103,7 @@ fun ScheduleItemEditorSheet(
     suggestedCourses: List<String> = emptyList(),
     chaoxingCourses: List<ChaoxingCourseProgress> = emptyList(),
     onOpenChaoxingUrl: ((String, String) -> Unit)? = null,
+    onRequestChaoxingTaskRefresh: (() -> Unit)? = null,
     onSave: (ScheduleItem) -> Unit,
     onDelete: ((String) -> Unit)? = null,
     onDismiss: () -> Unit
@@ -183,7 +184,7 @@ fun ScheduleItemEditorSheet(
     val canSave = title.trim().isNotEmpty() || (kind == ScheduleItemKind.ONLINE_STUDY && courseName.trim().isNotEmpty())
 
     KeyboardAwareBottomSheet(
-        title = if (normalizedEditing == null) "新建${kind.shortLabel}" else "编辑${kind.shortLabel}",
+        title = if (normalizedEditing == null) "新建${kind.shortLabel}" else "编辑${normalizedEditing.displayShortTypeLabel}",
         onDismissRequest = onDismiss,
         sheetTestTag = "scheduleEditorSheet",
         headerActions = { scope ->
@@ -218,6 +219,7 @@ fun ScheduleItemEditorSheet(
                     val finalAnchor: Long?
                     val finalRemaining: Double?
                     val finalManualDeadline: Boolean
+                    var needsChaoxingTaskRefresh = false
 
                     if (!isDeadlineKind) {
                         finalDeadline = null
@@ -225,20 +227,34 @@ fun ScheduleItemEditorSheet(
                         finalRemaining = null
                         finalManualDeadline = false
                     } else if (resetManualDeadline) {
-                        finalDeadline = if (hasDeadline) deadlineMillis else null
-                        finalAnchor = null
-                        finalRemaining = null
-                        finalManualDeadline = false
+                        val syncedDeadline = normalizedEditing?.syncedChaoxingDeadlineMillis
+                        if (kind == ScheduleItemKind.ONLINE_STUDY) {
+                            finalDeadline = null
+                            finalAnchor = null
+                            finalRemaining = null
+                            finalManualDeadline = false
+                        } else if (syncedDeadline != null) {
+                            finalDeadline = syncedDeadline
+                            finalAnchor = normalizedEditing.deadlineAnchorMillis
+                            finalRemaining = normalizedEditing.remainingSecondsAtSync
+                            finalManualDeadline = false
+                        } else {
+                            finalDeadline = if (hasDeadline) deadlineMillis else null
+                            finalAnchor = null
+                            finalRemaining = null
+                            finalManualDeadline = false
+                            needsChaoxingTaskRefresh = normalizedEditing?.source == ScheduleItemSource.CHAOXING
+                        }
                     } else if (!hasDeadline) {
                         finalDeadline = null
-                        finalAnchor = null
-                        finalRemaining = null
+                        finalAnchor = normalizedEditing?.deadlineAnchorMillis
+                        finalRemaining = normalizedEditing?.remainingSecondsAtSync
                         finalManualDeadline = (normalizedEditing?.manualDeadline == true) || (initialResolvedDeadline != null)
                     } else {
                         val changed = initialResolvedDeadline == null || abs(deadlineMillis - initialResolvedDeadline) >= 1_000L
                         finalDeadline = deadlineMillis
-                        finalAnchor = if (changed) null else normalizedEditing?.deadlineAnchorMillis
-                        finalRemaining = if (changed) null else normalizedEditing?.remainingSecondsAtSync
+                        finalAnchor = normalizedEditing?.deadlineAnchorMillis
+                        finalRemaining = normalizedEditing?.remainingSecondsAtSync
                         finalManualDeadline = if (normalizedEditing?.source == ScheduleItemSource.CHAOXING && changed) {
                             true
                         } else {
@@ -275,6 +291,9 @@ fun ScheduleItemEditorSheet(
                     )
                     onSave(item)
                     onDismiss()
+                    if (needsChaoxingTaskRefresh) {
+                        onRequestChaoxingTaskRefresh?.invoke()
+                    }
                 },
                 modifier = Modifier.testTag("scheduleEditorSave")
             ) {
@@ -495,7 +514,17 @@ fun ScheduleItemEditorSheet(
                             !resetManualDeadline
                         ) {
                             TextButton(
-                                onClick = { resetManualDeadline = true },
+                                onClick = {
+                                    resetManualDeadline = true
+                                    if (kind == ScheduleItemKind.ONLINE_STUDY) {
+                                        hasDeadline = false
+                                    } else {
+                                        normalizedEditing.syncedChaoxingDeadlineMillis?.let { synced ->
+                                            hasDeadline = true
+                                            deadlineMillis = synced
+                                        }
+                                    }
+                                },
                                 contentPadding = PaddingValues(horizontal = 4.dp)
                             ) {
                                 Icon(Icons.Default.Restore, null, Modifier.size(16.dp))
@@ -644,7 +673,7 @@ fun ScheduleItemEditorSheet(
     if (showDeleteConfirm && normalizedEditing != null && onDelete != null) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("删除${kind.shortLabel}") },
+            title = { Text("删除${normalizedEditing.displayShortTypeLabel}") },
             text = { Text("确定要删除「${normalizedEditing.title}」吗？") },
             confirmButton = {
                 TextButton(

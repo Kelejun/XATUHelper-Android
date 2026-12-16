@@ -526,7 +526,7 @@ fun widgetDeadlineSnapshot(
                 id = item.id,
                 title = item.title,
                 courseName = item.courseName.trim(),
-                kindLabel = item.kind.shortLabel,
+                kindLabel = item.displayShortTypeLabel,
                 deadlineMillis = ddl,
                 remainingTaskCount = item.remainingTaskCount
             )
@@ -579,7 +579,7 @@ fun formatDeadlineWidgetCard(snapshot: WidgetDeadlineSnapshot?, now: ZonedDateTi
             summaryLabel = "待办",
             primary = null,
             items = emptyList(),
-            emptyTitle = "暂无待办 DDL",
+            emptyTitle = "暂无待办",
             emptySubtitle = "打开 App 添加或同步"
         )
     }
