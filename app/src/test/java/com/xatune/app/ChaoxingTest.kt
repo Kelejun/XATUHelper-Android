@@ -311,12 +311,12 @@ class ChaoxingTest {
         assertEquals(2, merged.size)
         val groupItem = merged.first { it.externalId == "group:5001" }
         assertEquals("分组任务", groupItem.displayTypeLabel)
-        assertEquals("分组", groupItem.displayShortTypeLabel)
+        assertEquals("分组任务", groupItem.displayShortTypeLabel)
         assertEquals(futureEnd, groupItem.resolvedDeadlineMillis)
 
         val discussItem = merged.first { it.externalId == "discuss:5002" }
         assertEquals("主题讨论", discussItem.displayTypeLabel)
-        assertEquals("讨论", discussItem.displayShortTypeLabel)
+        assertEquals("主题讨论", discussItem.displayShortTypeLabel)
     }
 
     @Test
