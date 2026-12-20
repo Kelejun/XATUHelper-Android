@@ -1,6 +1,21 @@
 package com.xatune.app.ui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -131,38 +146,91 @@ fun ScheduleScreen(
         )
     }
 
+    val urgentSummary = remember(state.scheduleItems, nowMillis) {
+        var overdue = 0
+        var urgent = 0
+        state.scheduleItems.forEach { raw ->
+            val item = raw.normalized()
+            if (!item.kind.isDeadlineBased || item.isCompleted) return@forEach
+            val ddl = item.resolvedDeadlineMillis ?: return@forEach
+            val diffSec = (ddl - nowMillis) / 1000L
+            when {
+                diffSec < 0L -> overdue++
+                diffSec < 86_400L -> urgent++
+            }
+        }
+        overdue to urgent
+    }
+
     Column(Modifier.fillMaxSize().testTag("scheduleScreen")) {
         if (showModeHeader) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 4.dp),
+                    .padding(horizontal = 20.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.weight(1f)) {
-                    ScheduleDisplayMode.entries.forEachIndexed { idx, mode ->
-                        SegmentedButton(
-                            selected = displayMode == mode,
-                            onClick = { model.setScheduleDisplayMode(mode) },
-                            shape = SegmentedButtonDefaults.itemShape(idx, ScheduleDisplayMode.entries.size),
-                            modifier = Modifier.testTag("scheduleMode_${mode.wireName}"),
-                            label = { Text(mode.label) }
-                        )
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    val subtitle = when {
+                        displayMode == ScheduleDisplayMode.DAY -> "${schoolToday().monthValue}月${schoolToday().dayOfMonth}日"
+                        urgentSummary.first > 0 -> "已逾期 ${urgentSummary.first} 项"
+                        urgentSummary.second > 0 -> "24h 内截止 ${urgentSummary.second} 项"
+                        else -> "暂无紧急待办"
                     }
+                    Text(
+                        if (displayMode == ScheduleDisplayMode.DAY) "时间线" else "待办清单",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (displayMode == ScheduleDisplayMode.DEADLINES && urgentSummary.first > 0) {
+                            Color(0xFFDC2626)
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
                 }
-                if (showToolbarActions) {
-                    if (!state.demo) {
-                        ChaoxingToolbarButton(chaoxing = chaoxing, onClick = onOpenChaoxingSync)
+
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val dotColor = when {
+                        displayMode != ScheduleDisplayMode.DAY -> null
+                        urgentSummary.first > 0 -> Color(0xFFDC2626)
+                        urgentSummary.second > 0 -> Color(0xFFEA580C)
+                        else -> null
                     }
-                    FilledTonalIconButton(
-                        onClick = {
-                            val kind = if (displayMode == ScheduleDisplayMode.DEADLINES) ScheduleItemKind.HOMEWORK else ScheduleItemKind.EVENT
-                            onEditItem(null, kind, schoolToday())
+                    SlidingSegmentedToggle(
+                        options = ScheduleDisplayMode.entries.map { mode ->
+                            SegmentedToggleOption(
+                                key = mode.wireName,
+                                label = if (mode == ScheduleDisplayMode.DAY) "时间线" else "待办",
+                                testTag = "scheduleMode_${mode.wireName}",
+                                dotColor = if (mode == ScheduleDisplayMode.DEADLINES) dotColor else null
+                            )
                         },
-                        modifier = Modifier.testTag("scheduleAddButton")
-                    ) {
-                        Icon(Icons.Default.Add, "新建")
+                        selectedIndex = ScheduleDisplayMode.entries.indexOf(displayMode).coerceAtLeast(0),
+                        onSelect = { idx ->
+                            val next = ScheduleDisplayMode.entries.getOrNull(idx) ?: return@SlidingSegmentedToggle
+                            if (next != displayMode) model.setScheduleDisplayMode(next)
+                        },
+                        itemWidth = 64.dp,
+                        height = 34.dp
+                    )
+                    if (showToolbarActions) {
+                        if (!state.demo) {
+                            ChaoxingToolbarButton(chaoxing = chaoxing, onClick = onOpenChaoxingSync)
+                        }
+                        FilledTonalIconButton(
+                            onClick = {
+                                val kind = if (displayMode == ScheduleDisplayMode.DEADLINES) ScheduleItemKind.HOMEWORK else ScheduleItemKind.EVENT
+                                onEditItem(null, kind, schoolToday())
+                            },
+                            modifier = Modifier.testTag("scheduleAddButton")
+                        ) {
+                            Icon(Icons.Default.Add, "新建")
+                        }
                     }
                 }
             }
@@ -170,38 +238,148 @@ fun ScheduleScreen(
 
         ChaoxingStatusBanner(chaoxing = chaoxing, onClick = onOpenChaoxingSync)
 
-        if (displayMode == ScheduleDisplayMode.DAY) {
-            ScheduleDayModeContent(
-                dataIndex = dataIndex,
-                table = table,
-                nowMillis = nowMillis,
-                pendingToggleIds = pendingToggleIds,
-                isRefreshing = chaoxing.isSyncing,
-                canRefresh = !state.demo && chaoxing.isConnected,
-                onRefresh = { model.syncChaoxing(force = true) },
-                onCourse = onCourse,
-                onToggleCheck = ::handleToggleCheck,
-                onEditItem = onEditItem,
-                onPostpone = { model.postponeScheduleItemDeadline(it, 1) },
-                onDelete = model::deleteScheduleItem
-            )
-        } else {
-            ScheduleDeadlineBoardContent(
-                items = state.scheduleItems,
-                nowMillis = nowMillis,
-                demo = state.demo,
-                chaoxing = chaoxing,
-                pendingToggleIds = pendingToggleIds,
-                isRefreshing = chaoxing.isSyncing,
-                canRefresh = !state.demo && chaoxing.isConnected,
-                onRefresh = { model.syncChaoxing(force = true) },
-                onToggleCheck = ::handleToggleCheck,
-                onEditItem = { item -> onEditItem(item, item?.kind ?: ScheduleItemKind.HOMEWORK, schoolToday()) },
-                onAddDdl = { onEditItem(null, ScheduleItemKind.HOMEWORK, schoolToday()) },
-                onPostpone = { model.postponeScheduleItemDeadline(it, 1) },
-                onDelete = model::deleteScheduleItem,
-                onOpenChaoxingSync = onOpenChaoxingSync
-            )
+        AnimatedContent(
+            targetState = displayMode,
+            transitionSpec = {
+                val forward = targetState == ScheduleDisplayMode.DEADLINES
+                val slideIn = slideInHorizontally(
+                    animationSpec = spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow)
+                ) { width -> if (forward) width / 8 else -width / 8 }
+                val slideOut = slideOutHorizontally(
+                    animationSpec = spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow)
+                ) { width -> if (forward) -width / 8 else width / 8 }
+                (slideIn + fadeIn(tween(180))) togetherWith (slideOut + fadeOut(tween(140)))
+            },
+            label = "scheduleDisplayMode",
+            modifier = Modifier.weight(1f).fillMaxWidth()
+        ) { mode ->
+            if (mode == ScheduleDisplayMode.DAY) {
+                ScheduleDayModeContent(
+                    dataIndex = dataIndex,
+                    table = table,
+                    nowMillis = nowMillis,
+                    pendingToggleIds = pendingToggleIds,
+                    isRefreshing = chaoxing.isSyncing,
+                    canRefresh = !state.demo && chaoxing.isConnected,
+                    onRefresh = { model.syncChaoxing(force = true) },
+                    onCourse = onCourse,
+                    onToggleCheck = ::handleToggleCheck,
+                    onEditItem = onEditItem,
+                    onPostpone = { model.postponeScheduleItemDeadline(it, 1) },
+                    onDelete = model::deleteScheduleItem
+                )
+            } else {
+                ScheduleDeadlineBoardContent(
+                    items = state.scheduleItems,
+                    nowMillis = nowMillis,
+                    demo = state.demo,
+                    chaoxing = chaoxing,
+                    pendingToggleIds = pendingToggleIds,
+                    isRefreshing = chaoxing.isSyncing,
+                    canRefresh = !state.demo && chaoxing.isConnected,
+                    onRefresh = { model.syncChaoxing(force = true) },
+                    onToggleCheck = ::handleToggleCheck,
+                    onEditItem = { item -> onEditItem(item, item?.kind ?: ScheduleItemKind.HOMEWORK, schoolToday()) },
+                    onAddDdl = { onEditItem(null, ScheduleItemKind.HOMEWORK, schoolToday()) },
+                    onPostpone = { model.postponeScheduleItemDeadline(it, 1) },
+                    onDelete = model::deleteScheduleItem,
+                    onOpenChaoxingSync = onOpenChaoxingSync
+                )
+            }
+        }
+    }
+}
+
+data class SegmentedToggleOption(
+    val key: String,
+    val label: String,
+    val testTag: String? = null,
+    val dotColor: Color? = null
+)
+
+@Composable
+fun SlidingSegmentedToggle(
+    options: List<SegmentedToggleOption>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    itemWidth: androidx.compose.ui.unit.Dp = 64.dp,
+    height: androidx.compose.ui.unit.Dp = 34.dp
+) {
+    if (options.isEmpty()) return
+    val haptic = LocalHapticFeedback.current
+    val safeIndex = selectedIndex.coerceIn(0, options.lastIndex)
+    val thumbOffset by animateDpAsState(
+        targetValue = itemWidth * safeIndex,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+        label = "segmentedThumbOffset"
+    )
+    val totalWidth = itemWidth * options.size + 6.dp
+    Box(
+        modifier = modifier
+            .width(totalWidth)
+            .height(height)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .padding(3.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .offset(x = thumbOffset)
+                .width(itemWidth)
+                .fillMaxHeight()
+                .shadow(elevation = 2.dp, shape = CircleShape, ambientColor = Color.Black.copy(alpha = 0.08f), spotColor = Color.Black.copy(alpha = 0.08f))
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surface)
+        )
+        Row(modifier = Modifier.fillMaxSize()) {
+            options.forEachIndexed { idx, option ->
+                val isSelected = idx == safeIndex
+                val textColor by animateColorAsState(
+                    targetValue = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    animationSpec = tween(160),
+                    label = "segmentedLabelColor"
+                )
+                val interactionSource = remember { MutableInteractionSource() }
+                Box(
+                    modifier = Modifier
+                        .width(itemWidth)
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .then(if (option.testTag != null) Modifier.testTag(option.testTag) else Modifier)
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = null
+                        ) {
+                            if (idx != safeIndex) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelect(idx)
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = option.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = textColor,
+                            maxLines = 1
+                        )
+                        option.dotColor?.let { dot ->
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(dot)
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -1015,7 +1193,8 @@ private fun ScheduleDeadlineBoardContent(
                     ) {
                         buckets.forEach { bucket ->
                             item(key = "bucket:${bucket.urgency.name}") {
-                                GroupedSection(title = "${bucket.urgency.title} · ${bucket.items.size}") {
+                                Box(Modifier.animateItem()) {
+                                    GroupedSection(title = "${bucket.urgency.title} · ${bucket.items.size}") {
                                     bucket.items.forEach { ddlItem ->
                                         item { shape ->
                                             DdlBoardRow(
@@ -1030,13 +1209,14 @@ private fun ScheduleDeadlineBoardContent(
                                             )
                                         }
                                     }
+                                    }
                                 }
                             }
                         }
 
                         if (completed.isNotEmpty()) {
                             item(key = "completed_header") {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.animateItem()) {
                                     Surface(
                                         onClick = { showCompleted = !showCompleted },
                                         shape = RoundedCornerShape(16.dp),

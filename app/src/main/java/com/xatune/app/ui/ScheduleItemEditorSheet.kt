@@ -1,6 +1,18 @@
 package com.xatune.app.ui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.draw.scale
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -51,17 +63,37 @@ fun DeadlineCheckCircle(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val bgColor by animateColorAsState(
+        targetValue = if (checked) accent else Color.Transparent,
+        animationSpec = tween(180),
+        label = "checkCircleBg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (checked) accent else uncheckedTint,
+        animationSpec = tween(180),
+        label = "checkCircleBorder"
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (checked) 1.0f else 0.94f,
+        animationSpec = spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium),
+        label = "checkCircleScale"
+    )
     Surface(
         shape = CircleShape,
-        color = if (checked) accent else Color.Transparent,
-        border = BorderStroke(1.8.dp, if (checked) accent else uncheckedTint),
+        color = bgColor,
+        border = BorderStroke(1.8.dp, borderColor),
         modifier = modifier
             .size(26.dp)
+            .scale(scale)
             .clip(CircleShape)
             .clickable(role = Role.Checkbox, onClick = onToggle)
     ) {
-        if (checked) {
-            Box(contentAlignment = Alignment.Center) {
+        androidx.compose.animation.AnimatedVisibility(
+            visible = checked,
+            enter = androidx.compose.animation.scaleIn(spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium)) + fadeIn(tween(120)),
+            exit = androidx.compose.animation.scaleOut(tween(100)) + fadeOut(tween(100))
+        ) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                 Icon(
                     Icons.Default.Check,
                     contentDescription = "已完成",
@@ -361,20 +393,31 @@ fun ScheduleItemEditorSheet(
             }
         }
     ) { _ ->
-        if (normalizedEditing != null && !isEditing) {
-            ScheduleItemDetailContent(
-                item = normalizedEditing,
-                nowMillis = nowMillis,
-                matchingChaoxingCourse = matchingChaoxingCourse,
-                showChapters = showChapters,
-                onToggleChapters = { showChapters = !showChapters },
-                onToggleComplete = onToggleComplete?.let { fn -> { fn(normalizedEditing.id) } },
-                onOpenChaoxingUrl = onOpenChaoxingUrl,
-                onPostpone = onPostpone?.let { fn -> { fn(normalizedEditing.id) } },
-                onDelete = onDelete?.let { { showDeleteConfirm = true } }
-            )
-            return@KeyboardAwareBottomSheet
-        }
+        AnimatedContent(
+            targetState = (normalizedEditing != null && !isEditing),
+            transitionSpec = {
+                val toEdit = !targetState
+                val slideIn = slideInHorizontally(spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow)) { w -> if (toEdit) w / 6 else -w / 6 }
+                val slideOut = slideOutHorizontally(spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow)) { w -> if (toEdit) -w / 6 else w / 6 }
+                (slideIn + fadeIn(tween(180))) togetherWith (slideOut + fadeOut(tween(140)))
+            },
+            label = "scheduleSheetMode"
+        ) { showDetail ->
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                if (showDetail && normalizedEditing != null) {
+                    ScheduleItemDetailContent(
+                        item = normalizedEditing,
+                        nowMillis = nowMillis,
+                        matchingChaoxingCourse = matchingChaoxingCourse,
+                        showChapters = showChapters,
+                        onToggleChapters = { showChapters = !showChapters },
+                        onToggleComplete = onToggleComplete?.let { fn -> { fn(normalizedEditing.id) } },
+                        onOpenChaoxingUrl = onOpenChaoxingUrl,
+                        onPostpone = onPostpone?.let { fn -> { fn(normalizedEditing.id) } },
+                        onDelete = onDelete?.let { { showDeleteConfirm = true } }
+                    )
+                    return@Column
+                }
 
         if (normalizedEditing?.source == ScheduleItemSource.CHAOXING) {
             Surface(
@@ -728,6 +771,8 @@ fun ScheduleItemEditorSheet(
             maxLines = 4,
             modifier = Modifier.fillMaxWidth()
         )
+            }
+        }
     }
 
     if (showCoursePicker) {

@@ -932,46 +932,19 @@ private data class ScheduleEditorRequest(
                         1 -> Column(Modifier.fillMaxSize()) {
                             CenterAlignedTopAppBar(
                                 title = {
-                                    Surface(
-                                        shape = RoundedCornerShape(18.dp),
-                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        modifier = Modifier.height(36.dp)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxHeight().padding(3.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            listOf(
-                                                Triple(SchedulePreferences.SEGMENT_TIMETABLE, "课表", "hubSegmentTimetable"),
-                                                Triple(SchedulePreferences.SEGMENT_SCHEDULE, "日程", "hubSegmentSchedule")
-                                            ).forEach { (segmentKey, labelText, tag) ->
-                                                val selected = hubSegment == segmentKey
-                                                Surface(
-                                                    shape = RoundedCornerShape(15.dp),
-                                                    color = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent,
-                                                    shadowElevation = if (selected) 1.dp else 0.dp,
-                                                    modifier = Modifier
-                                                        .fillMaxHeight()
-                                                        .clip(RoundedCornerShape(15.dp))
-                                                        .clickable { model.setTimetableHubSegment(segmentKey) }
-                                                        .testTag(tag)
-                                                ) {
-                                                    Box(
-                                                        modifier = Modifier.fillMaxHeight().padding(horizontal = 16.dp),
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
-                                                        Text(
-                                                            text = labelText,
-                                                            style = MaterialTheme.typography.labelLarge,
-                                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                                            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                            maxLines = 1
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
+                                    SlidingSegmentedToggle(
+                                        options = listOf(
+                                            SegmentedToggleOption(SchedulePreferences.SEGMENT_TIMETABLE, "课表", "hubSegmentTimetable"),
+                                            SegmentedToggleOption(SchedulePreferences.SEGMENT_SCHEDULE, "日程", "hubSegmentSchedule")
+                                        ),
+                                        selectedIndex = if (hubSegment == SchedulePreferences.SEGMENT_SCHEDULE) 1 else 0,
+                                        onSelect = { idx ->
+                                            val key = if (idx == 1) SchedulePreferences.SEGMENT_SCHEDULE else SchedulePreferences.SEGMENT_TIMETABLE
+                                            model.setTimetableHubSegment(key)
+                                        },
+                                        itemWidth = 64.dp,
+                                        height = 36.dp
+                                    )
                                 },
                                 navigationIcon = {
                                     if (hubSegment == SchedulePreferences.SEGMENT_TIMETABLE) {
