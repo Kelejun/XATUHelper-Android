@@ -123,7 +123,7 @@ fun SupportScreen(onBack: () -> Unit) {
                                 textAlign = TextAlign.Center
                             )
                             Text(
-                                "XATune 为非官方个人维护项目，所有功能均免费开放。如果你觉得它帮到了你的校园生活，欢迎随心请开发者吃点好的；赞助纯属自愿，不解锁额外功能，也不影响任何使用体验。",
+                                "XATune 是个用爱发电的非官方个人项目，承诺不添加广告，也不设会员专属功能。除了业余时间与精力，维护与运营也投入了不少经济成本。\n\n如果它帮到了你的校园生活，欢迎随心给开发者回回血；赞助纯属自愿，不影响任何功能与体验。",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center

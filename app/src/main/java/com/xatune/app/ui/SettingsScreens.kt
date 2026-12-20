@@ -75,7 +75,8 @@ fun SettingsScreen(
     onManageGraduateCas: (() -> Unit)? = null,
     onScheduleSettings: (() -> Unit)? = null,
     onChaoxingSync: (() -> Unit)? = null,
-    chaoxingStatusText: String? = null
+    chaoxingStatusText: String? = null,
+    onWhatsNew: (() -> Unit)? = null
 ) {
     var confirmLogout by remember { mutableStateOf(false) }
     var privacy by remember { mutableStateOf(false) }
@@ -369,6 +370,17 @@ fun SettingsScreen(
                                     }
                                 }
                             )
+                        }
+                        if (onWhatsNew != null) {
+                            item { shape ->
+                                GroupedNavigationRow(
+                                    shape = shape,
+                                    title = "更新日志",
+                                    icon = Icons.Default.AutoAwesome,
+                                    modifier = Modifier.testTag("whatsNewEntry"),
+                                    onClick = onWhatsNew
+                                )
+                            }
                         }
                         item { shape ->
                             GroupedNavigationRow(

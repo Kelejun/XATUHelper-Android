@@ -529,6 +529,10 @@ private data class ScheduleEditorRequest(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun MainShell(state: UiState, model: HelperViewModel, onRelogin: () -> Unit, announcements: AnnouncementViewModel?) {
     var selectedAnnouncement by remember { mutableStateOf<com.xatune.app.data.ReceivedAnnouncement?>(null) }
+    val whatsNewContext = LocalContext.current
+    var showsWhatsNew by remember { mutableStateOf(false) }
+    var whatsNewResolved by remember { mutableStateOf(!WhatsNewStore.shouldPresent(whatsNewContext)) }
+    val whatsNewBlocking = !state.demo && !whatsNewResolved
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var page by rememberSaveable { mutableStateOf<String?>(null) }
     var timetableSettingsReturn by rememberSaveable { mutableStateOf<String?>("settings") }
@@ -728,7 +732,8 @@ private data class ScheduleEditorRequest(
             onManageGraduateCas = if (state.isGraduate && !state.demo) model::openGraduateCasBind else null,
             onScheduleSettings = { scheduleSettingsReturn = "settings"; page = "scheduleSettings" },
             onChaoxingSync = { openChaoxingSyncPage("settings") },
-            chaoxingStatusText = chaoxingStatusText
+            chaoxingStatusText = chaoxingStatusText,
+            onWhatsNew = { showsWhatsNew = true }
         )
         "scheduleSettings" -> ScheduleSettingsScreen(
             state = state,
@@ -1197,7 +1202,8 @@ private data class ScheduleEditorRequest(
                                     onOpenSourceLicenses = { page = "openSourceLicenses" },
                                     onScheduleSettings = { scheduleSettingsReturn = null; page = "scheduleSettings" },
                                     onChaoxingSync = { openChaoxingSyncPage(null) },
-                                    chaoxingStatusText = chaoxingStatusText
+                                    chaoxingStatusText = chaoxingStatusText,
+                                    onWhatsNew = { showsWhatsNew = true }
                                 )
                             } else {
                                 CampusScreen(
@@ -1269,10 +1275,53 @@ private data class ScheduleEditorRequest(
             dismissButton = { TextButton(onClick = { model.campus?.acknowledgeReminders(offerClasses, enable = false) }) { Text("先不用") } }
         )
     }
+    LaunchedEffect(
+        whatsNewBlocking,
+        showsWhatsNew,
+        page,
+        courseDetail,
+        dualSelection,
+        groupSelection,
+        editRequest,
+        history,
+        showCalibration,
+        showPeerSelector,
+        showShareQr,
+        showScanner,
+        pendingImport,
+        showCommonFree,
+        selectedAnnouncement,
+        state.notice,
+        update.offer
+    ) {
+        if (whatsNewBlocking && !showsWhatsNew &&
+            page == null && courseDetail == null && dualSelection == null && groupSelection == null &&
+            editRequest == null && !history && !showCalibration && !showPeerSelector && !showShareQr &&
+            !showScanner && pendingImport == null && !showCommonFree && selectedAnnouncement == null &&
+            state.notice == null && update.offer == null
+        ) {
+            showsWhatsNew = true
+        }
+    }
+    if (showsWhatsNew) {
+        WhatsNewDialog(
+            onContinue = {
+                WhatsNewStore.markSeen(whatsNewContext)
+                whatsNewResolved = true
+                showsWhatsNew = false
+            },
+            onOpenSupport = {
+                WhatsNewStore.markSeen(whatsNewContext)
+                whatsNewResolved = true
+                showsWhatsNew = false
+                page = "support"
+            }
+        )
+    }
     selectedAnnouncement?.let { record ->
         announcements?.let { center -> AnnouncementDetail(record.announcement, record.receivedAt, center) { center.acknowledge(record); selectedAnnouncement = null } }
     }
-    if (page == null && courseDetail == null && dualSelection == null && groupSelection == null && editRequest == null && !history && !showCalibration && !showPeerSelector && !showShareQr && !showScanner && pendingImport == null && !showCommonFree && selectedAnnouncement == null &&
+    if (!whatsNewBlocking && !showsWhatsNew && page == null && courseDetail == null && dualSelection == null && groupSelection == null && editRequest == null && !history && !showCalibration && !showPeerSelector && !showShareQr && !showScanner && pendingImport == null && !showCommonFree && selectedAnnouncement == null &&
         state.notice == null && update.offer == null && (state.demo || campusState.promptedClasses || tab != 1)) {
         announcements?.let { AnnouncementNotification(it) }
     }
