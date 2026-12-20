@@ -50,11 +50,16 @@ fun LibraryWebScreen(
                     }) {
                         Icon(
                             imageVector = if (canGoBack) Icons.AutoMirrored.Filled.ArrowBack else Icons.Default.Close,
-                            contentDescription = "返回"
+                            contentDescription = if (canGoBack) "返回上一页" else "关闭网页"
                         )
                     }
                 },
                 actions = {
+                    if (canGoBack) {
+                        IconButton(onClick = onClose) {
+                            Icon(Icons.Default.Close, contentDescription = "关闭网页")
+                        }
+                    }
                     IconButton(onClick = {
                         error = null
                         loading = true
@@ -115,6 +120,11 @@ fun LibraryWebScreen(
                                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                                     loading = true
                                     error = null
+                                    canGoBack = view?.canGoBack() == true
+                                }
+
+                                override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                                    canGoBack = view?.canGoBack() == true
                                 }
 
                                 override fun onPageFinished(view: WebView?, url: String?) {

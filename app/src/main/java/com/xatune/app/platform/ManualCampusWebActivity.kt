@@ -31,7 +31,14 @@ class ManualCampusWebActivity : ComponentActivity() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val toolbar = LinearLayout(this)
         val message = TextView(this).apply { setPadding(24, 12, 24, 12) }
+        val backButton = Button(this).apply {
+            text = "返回"
+            visibility = android.view.View.GONE
+            contentDescription = "返回上一页"
+            setOnClickListener { web?.let { if (it.canGoBack()) it.goBack() } }
+        }
         toolbar.addView(Button(this).apply { text = "关闭"; setOnClickListener { finish() } })
+        toolbar.addView(backButton)
         toolbar.addView(TextView(this).apply { text = intent.getStringExtra("title") ?: "校园网页" }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         val manager = CookieManager.getInstance().apply { setAcceptCookie(true) }
         val jar = object : CookieJar {
@@ -62,7 +69,16 @@ class ManualCampusWebActivity : ComponentActivity() {
                         CampusWebNavigation.Destination.BLOCKED -> { message.text = "已停止打开不受支持的地址"; true }
                     }
                 }
-                override fun onPageStarted(view: WebView, url: String, icon: android.graphics.Bitmap?) { message.text = "" }
+                override fun onPageStarted(view: WebView, url: String, icon: android.graphics.Bitmap?) {
+                    message.text = ""
+                    backButton.visibility = if (view.canGoBack()) android.view.View.VISIBLE else android.view.View.GONE
+                }
+                override fun onPageFinished(view: WebView, url: String) {
+                    backButton.visibility = if (view.canGoBack()) android.view.View.VISIBLE else android.view.View.GONE
+                }
+                override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                    backButton.visibility = if (view.canGoBack()) android.view.View.VISIBLE else android.view.View.GONE
+                }
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) { if (request.isForMainFrame) message.text = "网页加载失败，请重试" }
                 override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: android.net.http.SslError) { handler.cancel(); message.text = "学校网页的安全连接校验失败" }
             }

@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material3.*
@@ -80,6 +81,7 @@ object CampusLinks {
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var navigation by remember { mutableIntStateOf(0) }
+    var canGoBack by remember { mutableStateOf(false) }
     fun restore(view: WebView, explicit: Boolean = false, stoppedUrl: String? = null) {
         if (closed || recovering) return
         view.alpha = 0f
@@ -142,7 +144,7 @@ object CampusLinks {
         locationBridge?.close(); locationBridge = null
         web?.apply { stopLoading(); webChromeClient = null; webViewClient = WebViewClient(); removeAllViews(); destroy() }; web = null
     } }
-    Scaffold(modifier = backModifier, topBar = { TopAppBar(title = { Text(title) }, navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "关闭网页") } }, actions = { WebDiagnosticExport { diagnostics?.capture("export") }; IconButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(web?.url ?: url))) }.onFailure { error = "没有可打开网页的浏览器" } }) { Icon(Icons.Default.OpenInNew, "在浏览器中打开") }; IconButton(onClick = { if (authFailure) web?.let { restore(it, explicit = true) } else { error = null; web?.reload() } }) { Icon(Icons.Default.Refresh, "重新加载网页") } }) }) { padding ->
+    Scaffold(modifier = backModifier, topBar = { TopAppBar(title = { Text(title) }, navigationIcon = { IconButton(onClick = { if (canGoBack) web?.goBack() else onClose() }) { Icon(if (canGoBack) Icons.AutoMirrored.Filled.ArrowBack else Icons.Default.Close, if (canGoBack) "返回上一页" else "关闭网页") } }, actions = { if (canGoBack) { IconButton(onClick = onClose) { Icon(Icons.Default.Close, "关闭网页") } }; WebDiagnosticExport { diagnostics?.capture("export") }; IconButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(web?.url ?: url))) }.onFailure { error = "没有可打开网页的浏览器" } }) { Icon(Icons.Default.OpenInNew, "在浏览器中打开") }; IconButton(onClick = { if (authFailure) web?.let { restore(it, explicit = true) } else { error = null; web?.reload() } }) { Icon(Icons.Default.Refresh, "重新加载网页") } }) }) { padding ->
         Column(Modifier.padding(padding).consumeWindowInsets(padding).imePadding().fillMaxSize()) {
             LoadingProgress(loading)
             if (page == "checkin") Box(Modifier.padding(12.dp)) {
@@ -216,16 +218,21 @@ object CampusLinks {
                         cookies.observe(url)
                         policy.onNavigationStarted(url)
                         diagnostics?.started(url); navigation++; loading = true
+                        canGoBack = view.canGoBack()
                         if (!authFailure) error = null
                         if (policy.authenticationResponse(url)) view.alpha = 0f
                     }
                     override fun onPageFinished(view: WebView, url: String) {
                         diagnostics?.finished(url)
+                        canGoBack = view.canGoBack()
                         if (recovering || authFailure || closed) return
                         if (policy.authenticationResponse(url)) { restore(view, stoppedUrl = url); return }
                         loading = false; view.alpha = 1f
                         val observed = recovery
                         scope.launch(Dispatchers.Main.immediate) { try { repository.saveBrowserCookies(version, observed) } catch (e: CancellationException) { throw e } catch (_: Exception) { } }
+                    }
+                    override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                        canGoBack = view.canGoBack()
                     }
                     override fun onReceivedError(view: WebView, request: WebResourceRequest, e: WebResourceError) {
                         diagnostics?.error(request, e)

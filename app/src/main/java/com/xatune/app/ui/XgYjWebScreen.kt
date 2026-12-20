@@ -238,6 +238,10 @@ fun XgYjWebScreen(
                                 canGoBack = view.canGoBack()
                             }
 
+                            override fun doUpdateVisitedHistory(view: WebView, pageUrl: String?, isReload: Boolean) {
+                                canGoBack = view.canGoBack()
+                            }
+
                             override fun onReceivedError(
                                 view: WebView,
                                 request: WebResourceRequest,
