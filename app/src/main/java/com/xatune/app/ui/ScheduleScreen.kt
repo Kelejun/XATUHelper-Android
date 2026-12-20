@@ -146,12 +146,51 @@ fun ScheduleScreen(
         )
     }
 
+    val today = Instant.ofEpochMilli(nowMillis).atZone(SchoolZone).toLocalDate()
+    val anchorMonday = remember(today) { mondayOf(today) }
+    var selectedDate by remember { mutableStateOf(today) }
+    val pagerState = rememberPagerState(initialPage = WEEK_PAGER_CENTER, pageCount = { WEEK_PAGER_COUNT })
+    val dayListState = rememberLazyListState()
+    var programmaticScroll by remember { mutableStateOf(false) }
+
+    val displayedWeekStart = remember(pagerState.currentPage, anchorMonday) {
+        anchorMonday.plusWeeks((pagerState.currentPage - WEEK_PAGER_CENTER).toLong())
+    }
+    val tableMonday = table?.parsedMonday()
+    val headerWeek = remember(tableMonday, displayedWeekStart) {
+        tableMonday?.let {
+            val w = Math.floorDiv(ChronoUnit.DAYS.between(it, displayedWeekStart), 7).toInt() + 1
+            w.takeIf { wk -> wk in 1..30 }
+        }
+    }
+    val headerMonthText = remember(selectedDate) {
+        selectedDate.format(DateTimeFormatter.ofPattern("yyyy年M月", Locale.CHINA))
+    }
+
+    fun jumpToDate(day: LocalDate) {
+        selectedDate = day
+        val weekDiff = Math.floorDiv(ChronoUnit.DAYS.between(anchorMonday, mondayOf(day)), 7).toInt()
+        val targetPage = (WEEK_PAGER_CENTER + weekDiff).coerceIn(0, WEEK_PAGER_COUNT - 1)
+        scope.launch {
+            if (targetPage != pagerState.currentPage) {
+                pagerState.animateScrollToPage(targetPage)
+            }
+            dataIndex.targetRowIndex(day)?.let { idx ->
+                programmaticScroll = true
+                dayListState.animateScrollToItem(idx)
+                programmaticScroll = false
+            }
+        }
+    }
+
     val urgentSummary = remember(state.scheduleItems, nowMillis) {
         var overdue = 0
         var urgent = 0
+        var total = 0
         state.scheduleItems.forEach { raw ->
             val item = raw.normalized()
             if (!item.kind.isDeadlineBased || item.isCompleted) return@forEach
+            total++
             val ddl = item.resolvedDeadlineMillis ?: return@forEach
             val diffSec = (ddl - nowMillis) / 1000L
             when {
@@ -159,7 +198,7 @@ fun ScheduleScreen(
                 diffSec < 86_400L -> urgent++
             }
         }
-        overdue to urgent
+        Triple(overdue, urgent, total)
     }
 
     Column(Modifier.fillMaxSize().testTag("scheduleScreen")) {
@@ -167,31 +206,72 @@ fun ScheduleScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 6.dp),
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    val subtitle = when {
-                        displayMode == ScheduleDisplayMode.DAY -> "${schoolToday().monthValue}月${schoolToday().dayOfMonth}日"
-                        urgentSummary.first > 0 -> "已逾期 ${urgentSummary.first} 项"
-                        urgentSummary.second > 0 -> "24h 内截止 ${urgentSummary.second} 项"
-                        else -> "暂无紧急待办"
-                    }
-                    Text(
-                        if (displayMode == ScheduleDisplayMode.DAY) "时间线" else "待办清单",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (displayMode == ScheduleDisplayMode.DEADLINES && urgentSummary.first > 0) {
-                            Color(0xFFDC2626)
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                if (displayMode == ScheduleDisplayMode.DAY) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text(
+                                headerMonthText,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                            headerWeek?.let { wk ->
+                                Text(
+                                    "第 $wk 周",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
-                    )
+                        AnimatedVisibility(
+                            visible = selectedDate != today,
+                            enter = fadeIn(tween(180)) + androidx.compose.animation.scaleIn(initialScale = 0.92f),
+                            exit = fadeOut(tween(140)) + androidx.compose.animation.scaleOut(targetScale = 0.92f)
+                        ) {
+                            Surface(
+                                onClick = { jumpToDate(today) },
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                            ) {
+                                Text(
+                                    "今天",
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    val (overdue, _, total) = urgentSummary
+                    Column(verticalArrangement = Arrangement.spacedBy(1.dp), modifier = Modifier.weight(1f)) {
+                        Text(
+                            "待办",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        val subtitle = when {
+                            overdue > 0 -> "已逾期 $overdue 项 · 共 $total 项"
+                            total > 0 -> "共 $total 项待完成"
+                            else -> "暂无待办"
+                        }
+                        Text(
+                            subtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = if (overdue > 0) Color(0xFFDC2626) else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -256,8 +336,17 @@ fun ScheduleScreen(
             if (mode == ScheduleDisplayMode.DAY) {
                 ScheduleDayModeContent(
                     dataIndex = dataIndex,
-                    table = table,
+                    tableMonday = tableMonday,
                     nowMillis = nowMillis,
+                    today = today,
+                    anchorMonday = anchorMonday,
+                    selectedDate = selectedDate,
+                    onSelectDate = { selectedDate = it },
+                    pagerState = pagerState,
+                    listState = dayListState,
+                    programmaticScroll = programmaticScroll,
+                    onProgrammaticScrollChange = { programmaticScroll = it },
+                    onJumpToDate = ::jumpToDate,
                     pendingToggleIds = pendingToggleIds,
                     isRefreshing = chaoxing.isSyncing,
                     canRefresh = !state.demo && chaoxing.isConnected,
@@ -460,8 +549,17 @@ private fun ChaoxingStatusBanner(
 @Composable
 private fun ScheduleDayModeContent(
     dataIndex: ScheduleDataIndex,
-    table: Timetable?,
+    tableMonday: LocalDate?,
     nowMillis: Long,
+    today: LocalDate,
+    anchorMonday: LocalDate,
+    selectedDate: LocalDate,
+    onSelectDate: (LocalDate) -> Unit,
+    pagerState: androidx.compose.foundation.pager.PagerState,
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    programmaticScroll: Boolean,
+    onProgrammaticScrollChange: (Boolean) -> Unit,
+    onJumpToDate: (LocalDate) -> Unit,
     pendingToggleIds: List<String>,
     isRefreshing: Boolean,
     canRefresh: Boolean,
@@ -472,23 +570,11 @@ private fun ScheduleDayModeContent(
     onPostpone: (String) -> Unit,
     onDelete: (String) -> Unit
 ) {
-    val today = Instant.ofEpochMilli(nowMillis).atZone(SchoolZone).toLocalDate()
-    val anchorMonday = remember(today) { mondayOf(today) }
-    var selectedDate by remember { mutableStateOf(today) }
-    val pagerState = rememberPagerState(initialPage = WEEK_PAGER_CENTER, pageCount = { WEEK_PAGER_COUNT })
-    val listState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
-    var programmaticScroll by remember { mutableStateOf(false) }
-
-    val displayedWeekStart = remember(pagerState.currentPage, anchorMonday) {
-        anchorMonday.plusWeeks((pagerState.currentPage - WEEK_PAGER_CENTER).toLong())
-    }
-
     LaunchedEffect(dataIndex.activeDays) {
         dataIndex.targetRowIndex(selectedDate)?.let { idx ->
-            programmaticScroll = true
+            onProgrammaticScrollChange(true)
             listState.scrollToItem(idx)
-            programmaticScroll = false
+            onProgrammaticScrollChange(false)
         }
     }
 
@@ -496,7 +582,7 @@ private fun ScheduleDayModeContent(
         if (programmaticScroll) return@LaunchedEffect
         val day = dataIndex.activeDays.getOrNull(listState.firstVisibleItemIndex) ?: return@LaunchedEffect
         if (day != selectedDate) {
-            selectedDate = day
+            onSelectDate(day)
             val weekDiff = Math.floorDiv(ChronoUnit.DAYS.between(anchorMonday, mondayOf(day)), 7).toInt()
             val targetPage = (WEEK_PAGER_CENTER + weekDiff).coerceIn(0, WEEK_PAGER_COUNT - 1)
             if (targetPage != pagerState.currentPage) {
@@ -505,66 +591,7 @@ private fun ScheduleDayModeContent(
         }
     }
 
-    fun jumpToDate(day: LocalDate) {
-        selectedDate = day
-        val weekDiff = Math.floorDiv(ChronoUnit.DAYS.between(anchorMonday, mondayOf(day)), 7).toInt()
-        val targetPage = (WEEK_PAGER_CENTER + weekDiff).coerceIn(0, WEEK_PAGER_COUNT - 1)
-        scope.launch {
-            if (targetPage != pagerState.currentPage) {
-                pagerState.animateScrollToPage(targetPage)
-            }
-            dataIndex.targetRowIndex(day)?.let { idx ->
-                programmaticScroll = true
-                listState.animateScrollToItem(idx)
-                programmaticScroll = false
-            }
-        }
-    }
-
-    val tableMonday = table?.parsedMonday()
-    val headerWeek = tableMonday?.let {
-        val w = Math.floorDiv(ChronoUnit.DAYS.between(it, displayedWeekStart), 7).toInt() + 1
-        w.takeIf { wk -> wk in 1..30 }
-    }
-    val monthText = displayedWeekStart.format(DateTimeFormatter.ofPattern("yyyy年M月", Locale.CHINA))
-    val headerLabel = if (headerWeek != null) "$monthText · 第 $headerWeek 周" else monthText
-
     Column(Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(headerLabel, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                AnimatedVisibility(visible = selectedDate != today) {
-                    AssistChip(
-                        onClick = { jumpToDate(today) },
-                        label = { Text("今天") },
-                        modifier = Modifier.padding(start = 4.dp)
-                    )
-                }
-            }
-            Row {
-                IconButton(
-                    onClick = {
-                        scope.launch { pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0)) }
-                    },
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "上一周", Modifier.size(20.dp))
-                }
-                IconButton(
-                    onClick = {
-                        scope.launch { pagerState.animateScrollToPage((pagerState.currentPage + 1).coerceAtMost(WEEK_PAGER_COUNT - 1)) }
-                    },
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "下一周", Modifier.size(20.dp))
-                }
-            }
-        }
-
         HorizontalPager(
             state = pagerState,
             modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
@@ -583,7 +610,7 @@ private fun ScheduleDayModeContent(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(14.dp))
-                            .clickable { jumpToDate(day) }
+                            .clickable { onJumpToDate(day) }
                             .padding(vertical = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(4.dp)
