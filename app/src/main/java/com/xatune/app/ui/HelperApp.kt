@@ -891,6 +891,7 @@ private data class ScheduleEditorRequest(
                                         state = state,
                                         model = model,
                                         onTable = { model.setTimetableHubSegment(SchedulePreferences.SEGMENT_TIMETABLE); tab = 1 },
+                                        onOpenTimetableTab = { tab = 1 },
                                         onOpenSchedule = ::openSchedule,
                                         onCourse = { courseDetail = CourseDetailTarget(it) },
                                         onAcademic = { model.campus?.dismissError(); page = it },
@@ -916,6 +917,7 @@ private data class ScheduleEditorRequest(
                                         state = state,
                                         model = model,
                                         onTable = { model.setTimetableHubSegment(SchedulePreferences.SEGMENT_TIMETABLE); tab = 1 },
+                                        onOpenTimetableTab = { tab = 1 },
                                         onOpenSchedule = ::openSchedule,
                                         onCourse = { courseDetail = CourseDetailTarget(it) },
                                         onAcademic = { openCampusRoute(it) },
@@ -1756,6 +1758,7 @@ private data class ScheduleEditorRequest(
     state: UiState,
     model: HelperViewModel,
     onTable: () -> Unit,
+    onOpenTimetableTab: () -> Unit,
     onOpenSchedule: (ScheduleDisplayMode) -> Unit,
     onCourse: (CourseBlock) -> Unit,
     onAcademic: (String) -> Unit,
@@ -1955,7 +1958,7 @@ private data class ScheduleEditorRequest(
                 item {
                     ContentCard(
                         Modifier.fillMaxWidth(),
-                        onClick = { onOpenSchedule(ScheduleDisplayMode.DAY) }
+                        onClick = onOpenTimetableTab
                     ) {
                         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
