@@ -12,7 +12,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -518,7 +522,9 @@ private fun ScheduleDayCard(
         -1L -> "昨天"
         else -> null
     }
-    val dateHeader = "${summary.date.monthValue}月${summary.date.dayOfMonth}日 周${weekdayLabelFor(summary.date.dayOfWeek.value)}"
+    val dateHeader = "${summary.date.monthValue}月${summary.date.dayOfMonth}日"
+    val weekdayText = "周${weekdayLabelFor(summary.date.dayOfWeek.value)}"
+    val fullDateHeader = "$dateHeader $weekdayText"
 
     ContentCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -527,32 +533,48 @@ private fun ScheduleDayCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        dateHeader,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (relLabel == "今天") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                    )
-                    relLabel?.let {
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = if (it == "今天") MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
-                        ) {
-                            Text(
-                                it,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (it == "今天") MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                Row(
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    if (relLabel != null) {
+                        Text(
+                            relLabel,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = if (relLabel == "今天") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            fullDateHeader,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            modifier = Modifier.padding(bottom = 2.dp)
+                        )
+                    } else {
+                        Text(
+                            dateHeader,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            weekdayText,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            modifier = Modifier.padding(bottom = 2.dp)
+                        )
                     }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     weekNumber?.let {
                         Text("第 $it 周", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                }
-                IconButton(onClick = onAddForDay, modifier = Modifier.size(30.dp)) {
-                    Icon(Icons.Default.Add, "在该日添加日程", Modifier.size(18.dp))
+                    IconButton(onClick = onAddForDay, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.Default.Add, "在该日添加日程", Modifier.size(18.dp))
+                    }
                 }
             }
 
@@ -594,8 +616,10 @@ private fun ScheduleDayCard(
                                 timeBottom = endStr.ifEmpty { null },
                                 accent = MaterialTheme.colorScheme.primary,
                                 title = entry.block.name,
-                                subtitle = listOf(entry.block.room, entry.block.teacher).filter { it.isNotBlank() }.joinToString(" · "),
-                                pillText = if (isActive) "进行中" else "课程",
+                                subtitle = buildAnnotatedString {
+                                    append(listOf(entry.block.room, entry.block.teacher).filter { it.isNotBlank() }.joinToString(" · "))
+                                },
+                                pillText = if (isActive) "进行中" else null,
                                 isActive = isActive,
                                 isMuted = isMuted,
                                 onClick = { onCourse(entry.block) }
@@ -607,14 +631,23 @@ private fun ScheduleDayCard(
                             val endStr = Instant.ofEpochMilli(entry.endMillis).atZone(SchoolZone).format(fmt)
                             val isActive = nowMillis in entry.startMillis until entry.endMillis
                             val isMuted = nowMillis >= entry.endMillis
+                            val examAccent = Color(0xFF5B65DC)
+                            val loc = listOf(entry.exam.room, entry.exam.seat.takeIf { it.isNotBlank() }?.let { "座位 $it" }.orEmpty())
+                                .filter { it.isNotBlank() }.joinToString(" · ")
                             TimelineBasicRow(
                                 timeTop = startStr,
                                 timeBottom = endStr,
-                                accent = Color(0xFF5B65DC),
+                                accent = examAccent,
                                 title = entry.exam.course.ifBlank { entry.exam.name },
-                                subtitle = listOf(entry.exam.room, entry.exam.seat.takeIf { it.isNotBlank() }?.let { "座位 $it" }.orEmpty())
-                                    .filter { it.isNotBlank() }.joinToString(" · "),
-                                pillText = if (isActive) "进行中" else "考试",
+                                subtitle = buildAnnotatedString {
+                                    withStyle(SpanStyle(color = if (isMuted) MaterialTheme.colorScheme.onSurfaceVariant else examAccent, fontWeight = FontWeight.Medium)) {
+                                        append("考试")
+                                    }
+                                    if (loc.isNotBlank()) {
+                                        append(" · $loc")
+                                    }
+                                },
+                                pillText = if (isActive) "进行中" else null,
                                 isActive = isActive,
                                 isMuted = isMuted,
                                 onClick = {}
@@ -651,46 +684,100 @@ private fun ScheduleDayCard(
 }
 
 @Composable
+private fun TimelineMarker(accent: Color, highlighted: Boolean) {
+    Box(
+        modifier = Modifier
+            .padding(top = 5.dp)
+            .size(16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        if (highlighted) {
+            Box(
+                Modifier
+                    .size(16.dp)
+                    .clip(CircleShape)
+                    .background(accent.copy(alpha = 0.22f))
+            )
+        }
+        Box(
+            Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(accent)
+        )
+    }
+}
+
+@Composable
 private fun TimelineBasicRow(
     timeTop: String,
     timeBottom: String?,
     accent: Color,
     title: String,
-    subtitle: String,
-    pillText: String,
+    subtitle: androidx.compose.ui.text.AnnotatedString,
+    pillText: String?,
     isActive: Boolean,
     isMuted: Boolean,
     onClick: () -> Unit
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
-        color = if (isActive) accent.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(12.dp),
+        color = if (isActive) accent.copy(alpha = 0.08f) else Color.Transparent,
         modifier = Modifier.fillMaxWidth().alpha(if (isMuted) 0.56f else 1f)
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Column(Modifier.width(44.dp), horizontalAlignment = Alignment.End) {
-                Text(timeTop, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+            Column(Modifier.width(48.dp), horizontalAlignment = Alignment.Start) {
+                Text(
+                    timeTop,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    color = if (isMuted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+                )
                 timeBottom?.let {
-                    Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
-            Box(Modifier.width(3.dp).height(28.dp).clip(RoundedCornerShape(2.dp)).background(accent))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (subtitle.isNotBlank()) {
+            TimelineMarker(accent = accent, highlighted = isActive)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    pillText?.let {
+                        Surface(shape = RoundedCornerShape(999.dp), color = accent.copy(alpha = 0.14f)) {
+                            Text(it, modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium, color = accent)
+                        }
+                    }
+                }
+                if (subtitle.text.isNotBlank()) {
                     Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            Surface(shape = RoundedCornerShape(999.dp), color = accent.copy(alpha = 0.14f)) {
-                Text(pillText, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp), style = MaterialTheme.typography.labelSmall, color = accent)
-            }
         }
     }
+}
+
+private fun filteredItemLocation(item: ScheduleItem): String? {
+    val trimmed = item.location.trim()
+    if (trimmed.isEmpty()) return null
+    if (item.source == ScheduleItemSource.CHAOXING && trimmed == "学习通") return null
+    return trimmed
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -711,59 +798,92 @@ private fun ScheduleItemTimelineRow(
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val showChecked = item.isCompleted || isOptimisticChecked
+    val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val isAwaitingReview = item.remoteStatusText == "待批阅"
+    val extraMeta = listOfNotNull(
+        item.courseName.takeIf { it.isNotBlank() && it != item.title },
+        filteredItemLocation(item),
+        if (item.kind == ScheduleItemKind.CUSTOM_EXAM && item.seat.isNotBlank()) "座位 ${item.seat}" else null,
+        item.durationMinutes?.takeIf { it > 0 }?.let { "限时 $it 分钟" }
+    )
+    val metaLine = buildAnnotatedString {
+        withStyle(SpanStyle(color = if (isMuted) mutedColor else accent, fontWeight = FontWeight.Medium)) {
+            append(item.displayShortTypeLabel)
+        }
+        if (isAwaitingReview) {
+            append(" · ")
+            withStyle(SpanStyle(color = if (isMuted) mutedColor else Color(0xFF4F46E5), fontWeight = FontWeight.Medium)) {
+                append("待批阅")
+            }
+        } else if (item.source == ScheduleItemSource.CHAOXING) {
+            append(" · 学习通")
+        }
+        extraMeta.forEach { part ->
+            append(" · $part")
+        }
+        item.remainingTaskLabel?.let { task ->
+            append(" · ")
+            withStyle(SpanStyle(color = if (isMuted) mutedColor else Color(0xFF0D9488))) {
+                append(task)
+            }
+        }
+    }
     Box {
         Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = if (isActive) accent.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(12.dp),
+            color = if (isActive) accent.copy(alpha = 0.08f) else Color.Transparent,
             modifier = Modifier
                 .fillMaxWidth()
                 .alpha(if (isMuted || isOptimisticChecked) 0.56f else 1f)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .combinedClickable(onClick = onClick, onLongClick = { menuOpen = true })
         ) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Column(Modifier.width(44.dp), horizontalAlignment = Alignment.End) {
-                    Text(timeTop, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Column(Modifier.width(48.dp), horizontalAlignment = Alignment.Start) {
+                    Text(
+                        timeTop,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        color = if (isMuted) mutedColor else MaterialTheme.colorScheme.onSurface
+                    )
                     timeBottom?.let {
-                        Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            it,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            color = mutedColor
+                        )
                     }
                 }
-                Box(Modifier.width(3.dp).height(28.dp).clip(RoundedCornerShape(2.dp)).background(accent))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                TimelineMarker(accent = accent, highlighted = isActive)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
                             item.title,
                             style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.SemiBold,
                             textDecoration = if (showChecked) TextDecoration.LineThrough else TextDecoration.None,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
+                            modifier = Modifier.weight(1f)
                         )
-                        if (item.source == ScheduleItemSource.CHAOXING) {
-                            ChaoxingBadgePill(item.remoteStatusText)
+                        badgeText?.let {
+                            Surface(shape = RoundedCornerShape(999.dp), color = accent.copy(alpha = 0.14f)) {
+                                Text(it, modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium, color = accent)
+                            }
                         }
                     }
-                    val meta = listOfNotNull(
-                        item.courseName.takeIf { it.isNotBlank() && it != item.title },
-                        item.remainingTaskLabel,
-                        item.location.takeIf { it.isNotBlank() }
-                    ).joinToString(" · ")
-                    if (meta.isNotBlank()) {
-                        Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                badgeText?.let {
-                    Surface(shape = RoundedCornerShape(999.dp), color = accent.copy(alpha = 0.14f)) {
-                        Text(it, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp), style = MaterialTheme.typography.labelSmall, color = accent)
-                    }
+                    Text(metaLine, style = MaterialTheme.typography.bodySmall, color = mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (item.kind.supportsCompletion) {
-                    DeadlineCheckCircle(checked = showChecked, accent = accent, onToggle = onToggleCheck)
+                    Box(Modifier.padding(top = 2.dp)) {
+                        DeadlineCheckCircle(checked = showChecked, accent = accent, uncheckedTint = accent.copy(alpha = 0.8f), onToggle = onToggleCheck)
+                    }
                 }
             }
         }
@@ -775,20 +895,6 @@ private fun ScheduleItemTimelineRow(
             onPostpone = { menuOpen = false; onPostpone() },
             onEdit = { menuOpen = false; onClick() },
             onDelete = { menuOpen = false; onDelete() }
-        )
-    }
-}
-
-@Composable
-private fun ChaoxingBadgePill(remoteStatusText: String?) {
-    val label = if (remoteStatusText == "待批阅") "待批阅" else "学习通"
-    val color = Color(0xFF4F46E5)
-    Surface(shape = RoundedCornerShape(999.dp), color = color.copy(alpha = 0.13f)) {
-        Text(
-            label,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-            style = MaterialTheme.typography.labelSmall,
-            color = color
         )
     }
 }
@@ -1003,12 +1109,19 @@ private fun DdlBoardRow(
         ) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Box(Modifier.width(3.dp).height(32.dp).clip(RoundedCornerShape(2.dp)).background(accent))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.padding(top = 1.dp)) {
+                    DeadlineCheckCircle(
+                        checked = showChecked,
+                        accent = accent,
+                        uncheckedTint = accent.copy(alpha = 0.8f),
+                        onToggle = onToggleCheck
+                    )
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             item.title,
                             style = MaterialTheme.typography.bodyLarge,
@@ -1016,33 +1129,54 @@ private fun DdlBoardRow(
                             textDecoration = if (showChecked) TextDecoration.LineThrough else TextDecoration.None,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
+                            modifier = Modifier.weight(1f)
                         )
-                        if (item.source == ScheduleItemSource.CHAOXING) {
-                            ChaoxingBadgePill(item.remoteStatusText)
+                        if (!showChecked && item.resolvedDeadlineMillis != null) {
+                            val badgeColor = countdown.second ?: MaterialTheme.colorScheme.onSurfaceVariant
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = badgeColor.copy(alpha = 0.12f)
+                            ) {
+                                Text(
+                                    countdown.first,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = badgeColor
+                                )
+                            }
                         }
                     }
-                    val meta = listOfNotNull(
-                        item.displayShortTypeLabel,
-                        item.courseName.takeIf { it.isNotBlank() && it != item.title },
-                        item.remainingTaskLabel
-                    ).joinToString(" · ")
-                    Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        countdown.first,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = countdown.second ?: MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    item.resolvedDeadlineMillis?.let { ddl ->
+                    val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    val isAwaitingReview = item.remoteStatusText == "待批阅"
+                    val meta = buildAnnotatedString {
+                        withStyle(SpanStyle(color = if (showChecked) mutedColor else accent, fontWeight = FontWeight.Medium)) {
+                            append(item.displayShortTypeLabel)
+                        }
+                        if (isAwaitingReview) {
+                            append(" · ")
+                            withStyle(SpanStyle(color = if (showChecked) mutedColor else Color(0xFF4F46E5), fontWeight = FontWeight.Medium)) {
+                                append("待批阅")
+                            }
+                        } else if (item.source == ScheduleItemSource.CHAOXING) {
+                            append(" · 学习通")
+                        }
+                        item.courseName.takeIf { it.isNotBlank() && it != item.title }?.let { append(" · $it") }
+                        item.remainingTaskLabel?.let { task ->
+                            append(" · ")
+                            withStyle(SpanStyle(color = if (showChecked) mutedColor else Color(0xFF0D9488))) {
+                                append(task)
+                            }
+                        }
+                    }
+                    Text(meta, style = MaterialTheme.typography.bodySmall, color = mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val deadlineText = item.resolvedDeadlineMillis?.let { ddl ->
                         val dateText = Instant.ofEpochMilli(ddl).atZone(SchoolZone)
                             .format(DateTimeFormatter.ofPattern("M/d HH:mm"))
-                        Text(dateText, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                        "$dateText 截止"
+                    } ?: "未设截止时间"
+                    Text(deadlineText, style = MaterialTheme.typography.bodySmall, color = mutedColor)
                 }
-                DeadlineCheckCircle(checked = showChecked, accent = accent, onToggle = onToggleCheck)
             }
         }
         ScheduleItemContextMenu(

@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.*
@@ -18,9 +19,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -44,13 +47,14 @@ fun scheduleKindAccent(kind: ScheduleItemKind): Color = when (kind) {
 fun DeadlineCheckCircle(
     checked: Boolean,
     accent: Color = MaterialTheme.colorScheme.primary,
+    uncheckedTint: Color = MaterialTheme.colorScheme.outline,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Surface(
         shape = CircleShape,
         color = if (checked) accent else Color.Transparent,
-        border = BorderStroke(1.8.dp, if (checked) accent else MaterialTheme.colorScheme.outline),
+        border = BorderStroke(1.8.dp, if (checked) accent else uncheckedTint),
         modifier = modifier
             .size(26.dp)
             .clip(CircleShape)
@@ -67,6 +71,13 @@ fun DeadlineCheckCircle(
             }
         }
     }
+}
+
+private fun scheduleKindIcon(kind: ScheduleItemKind): ImageVector = when (kind) {
+    ScheduleItemKind.EVENT -> Icons.Default.Event
+    ScheduleItemKind.HOMEWORK -> Icons.Default.Assignment
+    ScheduleItemKind.CUSTOM_EXAM, ScheduleItemKind.ONLINE_EXAM -> Icons.Default.Quiz
+    ScheduleItemKind.ONLINE_STUDY -> Icons.Default.PlayCircleOutline
 }
 
 fun formatScheduleDateTime(millis: Long, allDay: Boolean = false): String {
@@ -104,12 +115,15 @@ fun ScheduleItemEditorSheet(
     chaoxingCourses: List<ChaoxingCourseProgress> = emptyList(),
     onOpenChaoxingUrl: ((String, String) -> Unit)? = null,
     onRequestChaoxingTaskRefresh: (() -> Unit)? = null,
+    onToggleComplete: ((String) -> Unit)? = null,
+    onPostpone: ((String) -> Unit)? = null,
     onSave: (ScheduleItem) -> Unit,
     onDelete: ((String) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val nowMillis = remember { System.currentTimeMillis() }
     val normalizedEditing = remember(editingItem) { editingItem?.normalized() }
+    var isEditing by remember(normalizedEditing?.id) { mutableStateOf(normalizedEditing == null) }
     val resolvedInitialKind = remember(normalizedEditing, initialKind, allowedKinds) {
         val candidate = normalizedEditing?.kind ?: initialKind
         if (candidate in allowedKinds) candidate else allowedKinds.firstOrNull() ?: ScheduleItemKind.EVENT
@@ -183,152 +197,200 @@ fun ScheduleItemEditorSheet(
 
     val canSave = title.trim().isNotEmpty() || (kind == ScheduleItemKind.ONLINE_STUDY && courseName.trim().isNotEmpty())
 
+    fun syncFormFromItem(item: ScheduleItem) {
+        kind = if (item.kind in allowedKinds) item.kind else allowedKinds.firstOrNull() ?: ScheduleItemKind.EVENT
+        title = item.title
+        courseName = item.courseName.ifBlank { initialCourseName }
+        isAllDay = item.isAllDay
+        val s = item.startMillis ?: defaultStartMillis(initialDate, nowMillis)
+        startMillis = s
+        endMillis = item.endMillis ?: if (kind == ScheduleItemKind.CUSTOM_EXAM) s + 2 * 3_600_000L else s + 3_600_000L
+        hasOpenTime = item.kind == ScheduleItemKind.ONLINE_EXAM && item.startMillis != null
+        val resolvedDdl = item.resolvedDeadlineMillis
+        hasDeadline = resolvedDdl != null
+        deadlineMillis = resolvedDdl ?: defaultDeadlineMillis(initialDate)
+        resetManualDeadline = false
+        location = item.location
+        seat = item.seat
+        hasDuration = (item.durationMinutes ?: 0) > 0
+        durationMinutes = item.durationMinutes?.takeIf { it > 0 } ?: 90
+        hasTaskCount = item.remainingTaskCount != null
+        remainingTaskCount = item.remainingTaskCount ?: 3
+        note = item.note
+    }
+
+    val sheetTitle = when {
+        normalizedEditing == null -> "新建${kind.shortLabel}"
+        !isEditing -> "${normalizedEditing.displayShortTypeLabel}详情"
+        else -> "编辑${kind.shortLabel}"
+    }
+
     KeyboardAwareBottomSheet(
-        title = if (normalizedEditing == null) "新建${kind.shortLabel}" else "编辑${normalizedEditing.displayShortTypeLabel}",
+        title = sheetTitle,
         onDismissRequest = onDismiss,
         sheetTestTag = "scheduleEditorSheet",
         headerActions = { scope ->
-            if (normalizedEditing != null && onDelete != null) {
+            if (normalizedEditing != null && !isEditing) {
                 IconButton(
-                    onClick = { showDeleteConfirm = true },
-                    modifier = Modifier.testTag("scheduleEditorDelete")
+                    onClick = {
+                        syncFormFromItem(normalizedEditing)
+                        isEditing = true
+                    },
+                    modifier = Modifier.testTag("scheduleEditorEdit")
                 ) {
-                    Icon(Icons.Default.DeleteOutline, "删除", tint = MaterialTheme.colorScheme.error)
+                    Icon(Icons.Default.Edit, "编辑")
                 }
-            }
-            TextButton(
-                enabled = canSave,
-                onClick = {
-                    scope.hideKeyboard()
-                    val now = System.currentTimeMillis()
-                    val effectiveTitle = title.trim().ifEmpty { courseName.trim() }
-                    val isDeadlineKind = kind.isDeadlineBased
-                    val finalStart: Long? = when {
-                        kind == ScheduleItemKind.EVENT -> startMillis
-                        kind == ScheduleItemKind.CUSTOM_EXAM -> startMillis
-                        kind == ScheduleItemKind.ONLINE_EXAM && hasOpenTime -> startMillis
-                        else -> null
+            } else {
+                if (normalizedEditing != null && isEditing) {
+                    TextButton(
+                        onClick = {
+                            scope.hideKeyboard()
+                            isEditing = false
+                        }
+                    ) {
+                        Text("取消")
                     }
-                    val finalEnd: Long? = when {
-                        kind == ScheduleItemKind.EVENT -> if (isAllDay) maxOf(startMillis, endMillis) else maxOf(startMillis, endMillis)
-                        kind == ScheduleItemKind.CUSTOM_EXAM -> maxOf(startMillis, endMillis)
-                        else -> null
-                    }
+                }
+                TextButton(
+                    enabled = canSave,
+                    onClick = {
+                        scope.hideKeyboard()
+                        val now = System.currentTimeMillis()
+                        val effectiveTitle = title.trim().ifEmpty { courseName.trim() }
+                        val isDeadlineKind = kind.isDeadlineBased
+                        val finalStart: Long? = when {
+                            kind == ScheduleItemKind.EVENT -> startMillis
+                            kind == ScheduleItemKind.CUSTOM_EXAM -> startMillis
+                            kind == ScheduleItemKind.ONLINE_EXAM && hasOpenTime -> startMillis
+                            else -> null
+                        }
+                        val finalEnd: Long? = when {
+                            kind == ScheduleItemKind.EVENT -> maxOf(startMillis, endMillis)
+                            kind == ScheduleItemKind.CUSTOM_EXAM -> maxOf(startMillis, endMillis)
+                            else -> null
+                        }
 
-                    val finalDeadline: Long?
-                    val finalAnchor: Long?
-                    val finalRemaining: Double?
-                    val finalManualDeadline: Boolean
-                    var needsChaoxingTaskRefresh = false
+                        val finalDeadline: Long?
+                        val finalAnchor: Long?
+                        val finalRemaining: Double?
+                        val finalManualDeadline: Boolean
+                        var needsChaoxingTaskRefresh = false
 
-                    if (!isDeadlineKind) {
-                        finalDeadline = null
-                        finalAnchor = null
-                        finalRemaining = null
-                        finalManualDeadline = false
-                    } else if (resetManualDeadline) {
-                        val syncedDeadline = normalizedEditing?.syncedChaoxingDeadlineMillis
-                        if (kind == ScheduleItemKind.ONLINE_STUDY) {
+                        if (!isDeadlineKind) {
                             finalDeadline = null
                             finalAnchor = null
                             finalRemaining = null
                             finalManualDeadline = false
-                        } else if (syncedDeadline != null) {
-                            finalDeadline = syncedDeadline
-                            finalAnchor = normalizedEditing.deadlineAnchorMillis
-                            finalRemaining = normalizedEditing.remainingSecondsAtSync
-                            finalManualDeadline = false
+                        } else if (resetManualDeadline) {
+                            val syncedDeadline = normalizedEditing?.syncedChaoxingDeadlineMillis
+                            if (kind == ScheduleItemKind.ONLINE_STUDY) {
+                                finalDeadline = null
+                                finalAnchor = null
+                                finalRemaining = null
+                                finalManualDeadline = false
+                            } else if (syncedDeadline != null) {
+                                finalDeadline = syncedDeadline
+                                finalAnchor = normalizedEditing.deadlineAnchorMillis
+                                finalRemaining = normalizedEditing.remainingSecondsAtSync
+                                finalManualDeadline = false
+                            } else {
+                                finalDeadline = if (hasDeadline) deadlineMillis else null
+                                finalAnchor = null
+                                finalRemaining = null
+                                finalManualDeadline = false
+                                needsChaoxingTaskRefresh = normalizedEditing?.source == ScheduleItemSource.CHAOXING
+                            }
+                        } else if (!hasDeadline) {
+                            finalDeadline = null
+                            finalAnchor = normalizedEditing?.deadlineAnchorMillis
+                            finalRemaining = normalizedEditing?.remainingSecondsAtSync
+                            finalManualDeadline = (normalizedEditing?.manualDeadline == true) || (initialResolvedDeadline != null)
                         } else {
-                            finalDeadline = if (hasDeadline) deadlineMillis else null
-                            finalAnchor = null
-                            finalRemaining = null
-                            finalManualDeadline = false
-                            needsChaoxingTaskRefresh = normalizedEditing?.source == ScheduleItemSource.CHAOXING
+                            val changed = initialResolvedDeadline == null || abs(deadlineMillis - initialResolvedDeadline) >= 1_000L
+                            finalDeadline = deadlineMillis
+                            finalAnchor = normalizedEditing?.deadlineAnchorMillis
+                            finalRemaining = normalizedEditing?.remainingSecondsAtSync
+                            finalManualDeadline = if (normalizedEditing?.source == ScheduleItemSource.CHAOXING && changed) {
+                                true
+                            } else {
+                                normalizedEditing?.manualDeadline == true
+                            }
                         }
-                    } else if (!hasDeadline) {
-                        finalDeadline = null
-                        finalAnchor = normalizedEditing?.deadlineAnchorMillis
-                        finalRemaining = normalizedEditing?.remainingSecondsAtSync
-                        finalManualDeadline = (normalizedEditing?.manualDeadline == true) || (initialResolvedDeadline != null)
-                    } else {
-                        val changed = initialResolvedDeadline == null || abs(deadlineMillis - initialResolvedDeadline) >= 1_000L
-                        finalDeadline = deadlineMillis
-                        finalAnchor = normalizedEditing?.deadlineAnchorMillis
-                        finalRemaining = normalizedEditing?.remainingSecondsAtSync
-                        finalManualDeadline = if (normalizedEditing?.source == ScheduleItemSource.CHAOXING && changed) {
-                            true
-                        } else {
-                            normalizedEditing?.manualDeadline == true
-                        }
-                    }
 
-                    val item = ScheduleItem(
-                        id = normalizedEditing?.id ?: java.util.UUID.randomUUID().toString(),
-                        kind = kind,
-                        title = effectiveTitle,
-                        courseName = if (isDeadlineKind) courseName.trim() else "",
-                        startMillis = finalStart,
-                        endMillis = finalEnd,
-                        deadlineMillis = finalDeadline,
-                        deadlineAnchorMillis = finalAnchor,
-                        remainingSecondsAtSync = finalRemaining,
-                        remoteStatusText = normalizedEditing?.remoteStatusText,
-                        isAllDay = if (kind == ScheduleItemKind.EVENT) isAllDay else false,
-                        location = location.trim(),
-                        seat = if (kind == ScheduleItemKind.CUSTOM_EXAM) seat.trim() else "",
-                        durationMinutes = if (kind == ScheduleItemKind.ONLINE_EXAM && hasDuration) durationMinutes else null,
-                        remainingTaskCount = if (kind == ScheduleItemKind.ONLINE_STUDY && hasTaskCount) remainingTaskCount else null,
-                        note = note.trim(),
-                        isCompleted = if (kind.supportsCompletion) (normalizedEditing?.isCompleted ?: false) else false,
-                        completedAtMillis = if (kind.supportsCompletion) normalizedEditing?.completedAtMillis else null,
-                        manualCompleted = if (kind.supportsCompletion) (normalizedEditing?.manualCompleted ?: false) else false,
-                        manualDeadline = finalManualDeadline,
-                        source = normalizedEditing?.source ?: ScheduleItemSource.MANUAL,
-                        externalId = normalizedEditing?.externalId,
-                        sourceUrl = normalizedEditing?.sourceUrl,
-                        createdAtMillis = normalizedEditing?.createdAtMillis ?: now,
-                        updatedAtMillis = now
-                    )
-                    onSave(item)
-                    onDismiss()
-                    if (needsChaoxingTaskRefresh) {
-                        onRequestChaoxingTaskRefresh?.invoke()
-                    }
-                },
-                modifier = Modifier.testTag("scheduleEditorSave")
-            ) {
-                Text("保存", fontWeight = FontWeight.SemiBold)
+                        val item = ScheduleItem(
+                            id = normalizedEditing?.id ?: java.util.UUID.randomUUID().toString(),
+                            kind = kind,
+                            title = effectiveTitle,
+                            courseName = if (isDeadlineKind) courseName.trim() else "",
+                            startMillis = finalStart,
+                            endMillis = finalEnd,
+                            deadlineMillis = finalDeadline,
+                            deadlineAnchorMillis = finalAnchor,
+                            remainingSecondsAtSync = finalRemaining,
+                            remoteStatusText = normalizedEditing?.remoteStatusText,
+                            isAllDay = if (kind == ScheduleItemKind.EVENT) isAllDay else false,
+                            location = location.trim(),
+                            seat = if (kind == ScheduleItemKind.CUSTOM_EXAM) seat.trim() else "",
+                            durationMinutes = if (kind == ScheduleItemKind.ONLINE_EXAM && hasDuration) durationMinutes else null,
+                            remainingTaskCount = if (kind == ScheduleItemKind.ONLINE_STUDY && hasTaskCount) remainingTaskCount else null,
+                            note = note.trim(),
+                            isCompleted = if (kind.supportsCompletion) (normalizedEditing?.isCompleted ?: false) else false,
+                            completedAtMillis = if (kind.supportsCompletion) normalizedEditing?.completedAtMillis else null,
+                            manualCompleted = if (kind.supportsCompletion) (normalizedEditing?.manualCompleted ?: false) else false,
+                            manualDeadline = finalManualDeadline,
+                            source = normalizedEditing?.source ?: ScheduleItemSource.MANUAL,
+                            externalId = normalizedEditing?.externalId,
+                            sourceUrl = normalizedEditing?.sourceUrl,
+                            createdAtMillis = normalizedEditing?.createdAtMillis ?: now,
+                            updatedAtMillis = now
+                        )
+                        onSave(item)
+                        if (needsChaoxingTaskRefresh) {
+                            onRequestChaoxingTaskRefresh?.invoke()
+                        }
+                        if (normalizedEditing != null) {
+                            isEditing = false
+                        } else {
+                            onDismiss()
+                        }
+                    },
+                    modifier = Modifier.testTag("scheduleEditorSave")
+                ) {
+                    Text("保存", fontWeight = FontWeight.SemiBold)
+                }
             }
         }
     ) { _ ->
+        if (normalizedEditing != null && !isEditing) {
+            ScheduleItemDetailContent(
+                item = normalizedEditing,
+                nowMillis = nowMillis,
+                matchingChaoxingCourse = matchingChaoxingCourse,
+                showChapters = showChapters,
+                onToggleChapters = { showChapters = !showChapters },
+                onToggleComplete = onToggleComplete?.let { fn -> { fn(normalizedEditing.id) } },
+                onOpenChaoxingUrl = onOpenChaoxingUrl,
+                onPostpone = onPostpone?.let { fn -> { fn(normalizedEditing.id) } },
+                onDelete = onDelete?.let { { showDeleteConfirm = true } }
+            )
+            return@KeyboardAwareBottomSheet
+        }
+
         if (normalizedEditing?.source == ScheduleItemSource.CHAOXING) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("数据来源：学习通自动同步", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
-                        normalizedEditing.remoteStatusText?.takeIf { it.isNotBlank() }?.let { st ->
-                            Surface(shape = RoundedCornerShape(999.dp), color = MaterialTheme.colorScheme.surface) {
-                                Text(st, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall)
-                            }
-                        }
-                    }
-                    val url = normalizedEditing.sourceUrl
-                    if (!url.isNullOrBlank() && onOpenChaoxingUrl != null) {
-                        OutlinedButton(
-                            onClick = { onOpenChaoxingUrl(normalizedEditing.title, url) },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.OpenInNew, null, Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("在学习通中查看")
+                Row(
+                    Modifier.fillMaxWidth().padding(14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("数据来源：学习通自动同步", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
+                    normalizedEditing.remoteStatusText?.takeIf { it.isNotBlank() }?.let { st ->
+                        Surface(shape = RoundedCornerShape(999.dp), color = MaterialTheme.colorScheme.surface) {
+                            Text(st, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
@@ -493,8 +555,10 @@ fun ScheduleItemEditorSheet(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
+                                val kindAccent = scheduleKindAccent(kind)
                                 ScheduleAggregator.deadlinePresets(nowMillis).forEach { preset ->
-                                    AssistChip(
+                                    val isSelected = abs(deadlineMillis - preset.millis) < 60_000L
+                                    Surface(
                                         onClick = {
                                             resetManualDeadline = false
                                             deadlineMillis = if (kind == ScheduleItemKind.ONLINE_EXAM && hasOpenTime && preset.millis < startMillis) {
@@ -503,8 +567,16 @@ fun ScheduleItemEditorSheet(
                                                 preset.millis
                                             }
                                         },
-                                        label = { Text(preset.label) }
-                                    )
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = if (isSelected) kindAccent else MaterialTheme.colorScheme.surfaceContainerHighest
+                                    ) {
+                                        Text(
+                                            preset.label,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -769,6 +841,326 @@ fun ScheduleItemEditorSheet(
                     TextButton(onClick = { pickingTarget = null }) { Text("取消") }
                 }
             )
+        }
+    }
+}
+
+@Composable
+private fun ScheduleItemDetailContent(
+    item: ScheduleItem,
+    nowMillis: Long,
+    matchingChaoxingCourse: ChaoxingCourseProgress?,
+    showChapters: Boolean,
+    onToggleChapters: () -> Unit,
+    onToggleComplete: (() -> Unit)?,
+    onOpenChaoxingUrl: ((String, String) -> Unit)?,
+    onPostpone: (() -> Unit)?,
+    onDelete: (() -> Unit)?
+) {
+    val accent = scheduleKindAccent(item.kind)
+    val isChaoxingHomework = item.externalId?.startsWith("work:") == true
+    val hasWebAction = item.source == ScheduleItemSource.CHAOXING &&
+        !isChaoxingHomework &&
+        !item.sourceUrl.isNullOrBlank() &&
+        onOpenChaoxingUrl != null
+
+    val statusBadge: Pair<String, Color>? = when {
+        item.kind.supportsCompletion && item.isCompleted -> "已完成" to Color(0xFF16A34A)
+        item.resolvedDeadlineMillis != null -> {
+            val diffSec = (item.resolvedDeadlineMillis!! - nowMillis) / 1000L
+            when {
+                diffSec < 0L -> "已逾期" to Color(0xFFDC2626)
+                diffSec < 86_400L -> "即将截止" to Color(0xFFEA580C)
+                else -> null
+            }
+        }
+        item.startMillis != null && item.endMillis != null && nowMillis in item.startMillis!! until item.endMillis!! ->
+            "进行中" to accent
+        else -> null
+    }
+
+    // 头部摘要
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(shape = RoundedCornerShape(999.dp), color = accent.copy(alpha = 0.12f)) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(scheduleKindIcon(item.kind), null, tint = accent, modifier = Modifier.size(13.dp))
+                    Text(item.displayShortTypeLabel, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = accent)
+                }
+            }
+            if (item.source == ScheduleItemSource.CHAOXING) {
+                val remoteStatus = item.remoteStatusText?.takeIf { it.isNotBlank() }
+                val label = remoteStatus ?: "学习通"
+                val tint = if (remoteStatus == "待批阅") Color(0xFF4F46E5) else MaterialTheme.colorScheme.onSurfaceVariant
+                val bg = if (remoteStatus == "待批阅") tint.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceContainerHighest
+                Surface(shape = RoundedCornerShape(999.dp), color = bg) {
+                    Text(label, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium, color = tint)
+                }
+            }
+            statusBadge?.let { (text, tint) ->
+                Surface(shape = RoundedCornerShape(999.dp), color = tint.copy(alpha = 0.12f)) {
+                    Text(text, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = tint)
+                }
+            }
+        }
+        SelectionContainer {
+            Text(
+                item.title,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                textDecoration = if (item.isCompleted && item.kind.supportsCompletion) TextDecoration.LineThrough else TextDecoration.None,
+                color = if (item.isCompleted && item.kind.supportsCompletion) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+            )
+        }
+        if (item.courseName.isNotBlank()) {
+            SelectionContainer {
+                Text(item.courseName, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+
+    // 主操作区（学习通作业链接依赖 App 原生 JSBridge，不提供内嵌打开入口）
+    if ((item.kind.supportsCompletion && onToggleComplete != null) || hasWebAction) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            if (item.kind.supportsCompletion && onToggleComplete != null) {
+                if (item.isCompleted) {
+                    OutlinedButton(
+                        onClick = onToggleComplete,
+                        border = BorderStroke(1.dp, accent),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = accent),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.CheckCircle, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("已完成", fontWeight = FontWeight.SemiBold)
+                    }
+                } else {
+                    Button(
+                        onClick = onToggleComplete,
+                        colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.CheckCircleOutline, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("标记已完成", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+            if (hasWebAction) {
+                OutlinedButton(
+                    onClick = { onOpenChaoxingUrl?.invoke(item.title, item.sourceUrl.orEmpty()) },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.OpenInNew, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("在学习通中打开", fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+
+    // 核心信息卡片（有值才显示）
+    val trimmedLocation = item.location.trim().takeUnless {
+        it.isEmpty() || (item.source == ScheduleItemSource.CHAOXING && it == "学习通")
+    }
+    val hasTimeInfo = item.startMillis != null || item.endMillis != null || item.resolvedDeadlineMillis != null
+    val hasCoreInfo = hasTimeInfo ||
+        (item.durationMinutes ?: 0) > 0 ||
+        item.remainingTaskLabel != null ||
+        trimmedLocation != null ||
+        (item.kind == ScheduleItemKind.CUSTOM_EXAM && item.seat.isNotBlank()) ||
+        item.note.isNotBlank()
+
+    if (hasCoreInfo) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (item.kind == ScheduleItemKind.EVENT || item.kind == ScheduleItemKind.CUSTOM_EXAM) {
+                    item.startMillis?.let {
+                        DetailInfoRow(
+                            icon = Icons.Default.Schedule,
+                            label = if (item.kind == ScheduleItemKind.CUSTOM_EXAM) "开考时间" else "开始时间",
+                            value = formatScheduleDateTime(it, item.isAllDay)
+                        )
+                    }
+                    item.endMillis?.let {
+                        DetailInfoRow(
+                            icon = Icons.Default.Schedule,
+                            label = "结束时间",
+                            value = formatScheduleDateTime(it, item.isAllDay)
+                        )
+                    }
+                } else {
+                    if (item.kind == ScheduleItemKind.ONLINE_EXAM) {
+                        item.startMillis?.let {
+                            DetailInfoRow(
+                                icon = Icons.Default.PlayArrow,
+                                label = "开放时间",
+                                value = formatScheduleDateTime(it, false)
+                            )
+                        }
+                    }
+                    item.resolvedDeadlineMillis?.let {
+                        DetailInfoRow(
+                            icon = Icons.Default.Alarm,
+                            label = "截止时间",
+                            value = formatScheduleDateTime(it, false)
+                        )
+                    }
+                }
+                item.durationMinutes?.takeIf { it > 0 }?.let { mins ->
+                    DetailInfoRow(icon = Icons.Default.Timer, label = "答题限时", value = "$mins 分钟")
+                }
+                item.remainingTaskLabel?.let { taskLabel ->
+                    DetailInfoRow(
+                        icon = Icons.Default.Checklist,
+                        label = "任务进度",
+                        value = taskLabel,
+                        valueColor = Color(0xFF0D9488)
+                    )
+                }
+                trimmedLocation?.let { loc ->
+                    DetailInfoRow(
+                        icon = Icons.Default.Place,
+                        label = if (item.kind == ScheduleItemKind.CUSTOM_EXAM) "考场" else "地点",
+                        value = loc
+                    )
+                }
+                if (item.kind == ScheduleItemKind.CUSTOM_EXAM && item.seat.isNotBlank()) {
+                    DetailInfoRow(icon = Icons.Default.EventSeat, label = "座位号", value = item.seat)
+                }
+                if (item.note.isNotBlank()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Notes, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("备注", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        SelectionContainer {
+                            Text(item.note, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 学习通课程章节明细
+    if (matchingChaoxingCourse != null && matchingChaoxingCourse.pendingLeaves.isNotEmpty()) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onToggleChapters)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        "待完成章节明细 (${matchingChaoxingCourse.pendingLeaves.size} 节)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Icon(if (showChapters) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
+                }
+                AnimatedVisibility(visible = showChapters) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        HorizontalDivider()
+                        matchingChaoxingCourse.pendingLeaves.forEach { leaf ->
+                            val label = listOf(leaf.chapterNumber, leaf.name).filter { it.isNotBlank() }.joinToString(" ").ifEmpty { "未命名章节" }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(label, modifier = Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.bodySmall)
+                                Text("${leaf.pendingCount} 个", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = Color(0xFF0D9488))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 次要操作
+    val showPostpone = item.kind.isDeadlineBased && !item.isCompleted && item.resolvedDeadlineMillis != null && onPostpone != null
+    if (showPostpone || onDelete != null) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.fillMaxWidth()) {
+                if (showPostpone) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = { onPostpone?.invoke() })
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(Icons.Default.Update, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                        Text("推迟 1 天", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
+                    }
+                    if (onDelete != null) {
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    }
+                }
+                if (onDelete != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onDelete)
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                            .testTag("scheduleEditorDelete"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(Icons.Default.DeleteOutline, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
+                        Text("删除${item.displayShortTypeLabel}", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailInfoRow(
+    icon: ImageVector,
+    label: String,
+    value: String,
+    valueColor: Color = MaterialTheme.colorScheme.onSurface
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(icon, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        SelectionContainer {
+            Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = valueColor)
         }
     }
 }

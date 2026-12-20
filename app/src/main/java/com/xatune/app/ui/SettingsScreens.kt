@@ -258,8 +258,8 @@ fun SettingsScreen(
                             item { shape ->
                                 GroupedNavigationRow(
                                     shape = shape,
-                                    title = "日程",
-                                    subtitle = "线上考试展示与日程提醒",
+                                    title = "日程与待办",
+                                    subtitle = "线上考试展示、日历写入与提醒",
                                     icon = Icons.Default.EventNote,
                                     onClick = onScheduleSettings
                                 )
@@ -698,6 +698,11 @@ fun TimetableSettingsScreen(
                         }
                     }
                 }
+                if (!state.demo) {
+                    item {
+                        CalendarSyncSection(mode = CalendarSyncSectionMode.TIMETABLE)
+                    }
+                }
                 if (!state.demo && onReminders != null) {
                     item {
                         GroupedSection(title = "通知") {
@@ -705,7 +710,7 @@ fun TimetableSettingsScreen(
                                 GroupedNavigationRow(
                                     shape = shape,
                                     title = "提醒",
-                                    subtitle = if (state.isStandalone || state.isGraduate) "设置上课前通知与写入系统日历" else "设置上课与考试前通知",
+                                    subtitle = if (state.isStandalone || state.isGraduate) "设置上课前通知" else "设置上课与考试前通知",
                                     icon = Icons.Default.Notifications,
                                     onClick = onReminders
                                 )

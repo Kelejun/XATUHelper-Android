@@ -1677,8 +1677,13 @@ private data class ScheduleEditorRequest(
     if (history) TimetableHistoryDialog(state, { history = false }, model::saveEdits)
 
     scheduleEditor?.let { req ->
+        val latestItem = remember(req.editingItem, state.scheduleItems) {
+            req.editingItem?.let { editing ->
+                state.scheduleItems.firstOrNull { it.id == editing.id } ?: editing
+            }
+        }
         ScheduleItemEditorSheet(
-            editingItem = req.editingItem,
+            editingItem = latestItem,
             initialKind = req.initialKind,
             initialDate = req.initialDate,
             initialCourseName = req.initialCourseName,
@@ -1689,6 +1694,8 @@ private data class ScheduleEditorRequest(
             chaoxingCourses = chaoxingState.snapshot.courses,
             onOpenChaoxingUrl = { title, url -> chaoxingWebTarget = title to url },
             onRequestChaoxingTaskRefresh = model::syncChaoxingTasksOnly,
+            onToggleComplete = model::toggleScheduleItemCompleted,
+            onPostpone = { id -> model.postponeScheduleItemDeadline(id, 1) },
             onSave = model::upsertScheduleItem,
             onDelete = model::deleteScheduleItem,
             onDismiss = { scheduleEditor = null }

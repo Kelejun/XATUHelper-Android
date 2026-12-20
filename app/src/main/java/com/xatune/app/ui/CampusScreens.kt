@@ -661,14 +661,18 @@ fun CalendarScreen(controller: CampusController, onBack: () -> Unit, showDiagnos
     }
 }
 
+enum class CalendarSyncSectionMode { TIMETABLE, SCHEDULE }
+
 @Composable
-private fun CalendarSyncSection(
-    permissionEpoch: Int,
-    coursesOnly: Boolean = false
+fun CalendarSyncSection(
+    mode: CalendarSyncSectionMode,
+    permissionEpoch: Int = 0
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val syncState by CalendarSyncManager.state.collectAsStateWithLifecycle()
+    var resumeEpoch by remember { mutableIntStateOf(0) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumeEpoch++ }
     var hasPermission by remember { mutableStateOf(CalendarSyncManager.hasCalendarPermissions(context)) }
     var busy by remember { mutableStateOf(false) }
     var layoutMenuOpen by remember { mutableStateOf(false) }
@@ -676,13 +680,20 @@ private fun CalendarSyncSection(
     var showDisableDialog by remember { mutableStateOf(false) }
     var removalError by remember { mutableStateOf<String?>(null) }
 
+    val isTimetableMode = mode == CalendarSyncSectionMode.TIMETABLE
+    val isSectionEnabled = if (isTimetableMode) {
+        syncState.enabled && (syncState.includeCourses || syncState.includeExams)
+    } else {
+        syncState.enabled && syncState.includeScheduleItems
+    }
+
     LaunchedEffect(Unit) {
         CalendarSyncManager.refreshState(context)
         hasPermission = CalendarSyncManager.hasCalendarPermissions(context)
     }
 
-    LaunchedEffect(permissionEpoch) {
-        if (permissionEpoch == 0) return@LaunchedEffect
+    LaunchedEffect(permissionEpoch, resumeEpoch) {
+        if (permissionEpoch == 0 && resumeEpoch == 0) return@LaunchedEffect
         val previous = hasPermission
         val current = CalendarSyncManager.hasCalendarPermissions(context)
         hasPermission = current
@@ -702,14 +713,24 @@ private fun CalendarSyncSection(
 
     fun enableAfterGrant() {
         val current = CalendarSyncManager.refreshState(context)
-        val ensureAll = !current.includeCourses && !current.includeExams && !current.includeScheduleItems
-        CalendarSyncManager.updateSettings(
-            context = context,
-            enabled = true,
-            includeCourses = if (ensureAll) true else current.includeCourses,
-            includeExams = if (ensureAll) true else current.includeExams,
-            includeScheduleItems = if (ensureAll) true else current.includeScheduleItems
-        )
+        if (isTimetableMode) {
+            val ensureBoth = !current.includeCourses && !current.includeExams
+            CalendarSyncManager.updateSettings(
+                context = context,
+                enabled = true,
+                includeCourses = if (ensureBoth) true else current.includeCourses,
+                includeExams = if (ensureBoth) true else current.includeExams,
+                includeScheduleItems = if (!current.enabled) false else current.includeScheduleItems
+            )
+        } else {
+            CalendarSyncManager.updateSettings(
+                context = context,
+                enabled = true,
+                includeCourses = if (!current.enabled) false else current.includeCourses,
+                includeExams = if (!current.enabled) false else current.includeExams,
+                includeScheduleItems = true
+            )
+        }
         scope.launch {
             CalendarSyncManager.syncCurrentAccount(context, manual = true)
         }
@@ -730,6 +751,16 @@ private fun CalendarSyncSection(
 
     fun requestDisable() {
         if (busy) return
+        if (isTimetableMode && syncState.enabled && syncState.includeScheduleItems) {
+            CalendarSyncManager.updateSettings(context, includeCourses = false, includeExams = false)
+            scope.launch { CalendarSyncManager.syncCurrentAccount(context, manual = true) }
+            return
+        }
+        if (!isTimetableMode && syncState.enabled && (syncState.includeCourses || syncState.includeExams)) {
+            CalendarSyncManager.updateSettings(context, includeScheduleItems = false)
+            scope.launch { CalendarSyncManager.syncCurrentAccount(context, manual = true) }
+            return
+        }
         scope.launch {
             busy = true
             val hasManaged = CalendarSyncManager.hasManagedCalendars(context)
@@ -753,14 +784,18 @@ private fun CalendarSyncSection(
         }
     }
 
-    val footer = if (!syncState.enabled) {
-        "将当前学期课程、考试、日程与待办写入系统日历专属分组，不添加系统日历提醒闹钟，退出登录不删除已写入日程。"
+    val footer = if (!isSectionEnabled) {
+        if (isTimetableMode) {
+            "将当前学期课程与考试写入系统日历专属分组，不添加系统日历提醒闹钟，退出登录不删除已写入日程。"
+        } else {
+            "将日程与待办写入系统日历专属分组，不添加系统日历提醒闹钟。"
+        }
     } else {
         when {
             !hasPermission -> "未获得系统日历读写权限，开启后才会同步。"
             !syncState.lastError.isNullOrBlank() -> syncState.lastError
             syncState.lastSyncedAt != null -> "上次更新：${moneyTime(syncState.lastSyncedAt!!)}"
-            else -> "已开启自动更新，课表、考试或日程更新时自动同步。"
+            else -> if (isTimetableMode) "已开启自动更新，课表或考试更新时自动同步。" else "已开启自动更新，日程与待办更新时自动同步。"
         }
     }
 
@@ -768,11 +803,11 @@ private fun CalendarSyncSection(
         item { shape ->
             GroupedToggleRow(
                 shape = shape,
-                title = "写入日历日程",
-                subtitle = "自动同步当前学期课程、考试、日程与待办到系统日历",
-                checked = syncState.enabled,
+                title = if (isTimetableMode) "写入日历日程" else "写入日程",
+                subtitle = if (isTimetableMode) "自动同步当前学期课程与考试到系统日历" else "自动同步日程与待办到系统日历",
+                checked = isSectionEnabled,
                 onCheckedChange = { target ->
-                    if (busy || target == syncState.enabled) return@GroupedToggleRow
+                    if (busy || target == isSectionEnabled) return@GroupedToggleRow
                     if (target) {
                         if (CalendarSyncManager.hasCalendarPermissions(context)) {
                             hasPermission = true
@@ -788,93 +823,76 @@ private fun CalendarSyncSection(
                 },
                 icon = Icons.Default.Event,
                 enabled = !busy,
-                switchModifier = Modifier.testTag("calendarSyncEnabled")
+                switchModifier = Modifier.testTag(if (isTimetableMode) "calendarSyncEnabled" else "calendarSyncSchedule")
             )
         }
 
-        if (syncState.enabled) {
-            item { shape ->
-                Box {
-                    GroupedNavigationRow(
-                        shape = shape,
-                        title = "日历方式",
-                        value = syncState.layout.label,
-                        enabled = !busy && !syncState.syncing,
-                        modifier = Modifier.testTag("calendarSyncLayout"),
-                        onClick = { layoutMenuOpen = true }
-                    )
-                    DropdownMenu(layoutMenuOpen, { layoutMenuOpen = false }) {
-                        CalendarSyncLayout.entries.forEach { option ->
-                            DropdownMenuItem(
-                                text = { Text(option.label) },
-                                onClick = {
-                                    layoutMenuOpen = false
-                                    if (option != syncState.layout) {
-                                        CalendarSyncManager.updateSettings(context, layout = option)
-                                        scope.launch { CalendarSyncManager.syncCurrentAccount(context, manual = true) }
+        if (isSectionEnabled) {
+            if (isTimetableMode) {
+                item { shape ->
+                    Box {
+                        GroupedNavigationRow(
+                            shape = shape,
+                            title = "日历方式",
+                            value = syncState.layout.label,
+                            enabled = !busy && !syncState.syncing,
+                            modifier = Modifier.testTag("calendarSyncLayout"),
+                            onClick = { layoutMenuOpen = true }
+                        )
+                        DropdownMenu(layoutMenuOpen, { layoutMenuOpen = false }) {
+                            CalendarSyncLayout.entries.forEach { option ->
+                                DropdownMenuItem(
+                                    text = { Text(option.label) },
+                                    onClick = {
+                                        layoutMenuOpen = false
+                                        if (option != syncState.layout) {
+                                            CalendarSyncManager.updateSettings(context, layout = option)
+                                            scope.launch { CalendarSyncManager.syncCurrentAccount(context, manual = true) }
+                                        }
                                     }
-                                }
-                            )
+                                )
+                            }
                         }
                     }
                 }
-            }
 
-            item { shape ->
-                GroupedToggleRow(
-                    shape = shape,
-                    title = "写入课程",
-                    checked = syncState.includeCourses,
-                    onCheckedChange = { target ->
-                        if (busy || syncState.syncing || target == syncState.includeCourses) return@GroupedToggleRow
-                        if (!target && !syncState.includeExams && !syncState.includeScheduleItems) {
-                            requestDisable()
-                        } else {
-                            CalendarSyncManager.updateSettings(context, includeCourses = target)
-                            scope.launch { CalendarSyncManager.syncCurrentAccount(context, manual = true) }
-                        }
-                    },
-                    enabled = !busy && !syncState.syncing,
-                    switchModifier = Modifier.testTag("calendarSyncCourses")
-                )
-            }
+                item { shape ->
+                    GroupedToggleRow(
+                        shape = shape,
+                        title = "写入课程",
+                        checked = syncState.includeCourses,
+                        onCheckedChange = { target ->
+                            if (busy || syncState.syncing || target == syncState.includeCourses) return@GroupedToggleRow
+                            if (!target && !syncState.includeExams) {
+                                requestDisable()
+                            } else {
+                                CalendarSyncManager.updateSettings(context, includeCourses = target)
+                                scope.launch { CalendarSyncManager.syncCurrentAccount(context, manual = true) }
+                            }
+                        },
+                        enabled = !busy && !syncState.syncing,
+                        switchModifier = Modifier.testTag("calendarSyncCourses")
+                    )
+                }
 
-            item { shape ->
-                GroupedToggleRow(
-                    shape = shape,
-                    title = "写入考试",
-                    checked = syncState.includeExams,
-                    onCheckedChange = { target ->
-                        if (busy || syncState.syncing || target == syncState.includeExams) return@GroupedToggleRow
-                        if (!target && !syncState.includeCourses && !syncState.includeScheduleItems) {
-                            requestDisable()
-                        } else {
-                            CalendarSyncManager.updateSettings(context, includeExams = target)
-                            scope.launch { CalendarSyncManager.syncCurrentAccount(context, manual = true) }
-                        }
-                    },
-                    enabled = !busy && !syncState.syncing,
-                    switchModifier = Modifier.testTag("calendarSyncExams")
-                )
-            }
-
-            item { shape ->
-                GroupedToggleRow(
-                    shape = shape,
-                    title = "写入日程与待办",
-                    checked = syncState.includeScheduleItems,
-                    onCheckedChange = { target ->
-                        if (busy || syncState.syncing || target == syncState.includeScheduleItems) return@GroupedToggleRow
-                        if (!target && !syncState.includeCourses && !syncState.includeExams) {
-                            requestDisable()
-                        } else {
-                            CalendarSyncManager.updateSettings(context, includeScheduleItems = target)
-                            scope.launch { CalendarSyncManager.syncCurrentAccount(context, manual = true) }
-                        }
-                    },
-                    enabled = !busy && !syncState.syncing,
-                    switchModifier = Modifier.testTag("calendarSyncSchedule")
-                )
+                item { shape ->
+                    GroupedToggleRow(
+                        shape = shape,
+                        title = "写入考试",
+                        checked = syncState.includeExams,
+                        onCheckedChange = { target ->
+                            if (busy || syncState.syncing || target == syncState.includeExams) return@GroupedToggleRow
+                            if (!target && !syncState.includeCourses) {
+                                requestDisable()
+                            } else {
+                                CalendarSyncManager.updateSettings(context, includeExams = target)
+                                scope.launch { CalendarSyncManager.syncCurrentAccount(context, manual = true) }
+                            }
+                        },
+                        enabled = !busy && !syncState.syncing,
+                        switchModifier = Modifier.testTag("calendarSyncExams")
+                    )
+                }
             }
 
             if (!hasPermission) {
@@ -1004,10 +1022,6 @@ fun ReminderScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier.fillMaxSize().testTag("reminders")
         ) {
-            item {
-                CalendarSyncSection(permissionEpoch = permissionEpoch, coursesOnly = coursesOnly)
-            }
-
             item {
                 GroupedSection(
                     title = "课程提醒",

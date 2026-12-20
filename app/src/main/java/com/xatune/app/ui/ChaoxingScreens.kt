@@ -1022,7 +1022,6 @@ fun ChaoxingWebViewScreen(
                         layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
-                        settings.userAgentString = ChaoxingURLs.DESKTOP_USER_AGENT
                         settings.useWideViewPort = true
                         settings.loadWithOverviewMode = true
                         settings.builtInZoomControls = true
@@ -1072,7 +1071,6 @@ fun ChaoxingWebViewScreen(
                                 val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
                                 val relay = WebView(ctx).apply {
                                     settings.javaScriptEnabled = true
-                                    settings.userAgentString = ChaoxingURLs.DESKTOP_USER_AGENT
                                     webViewClient = object : WebViewClient() {
                                         override fun shouldOverrideUrlLoading(
                                             relayView: WebView,

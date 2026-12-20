@@ -26,7 +26,7 @@ fun ScheduleSettingsScreen(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             LargeTopAppBar(
-                title = { Text("日程", fontWeight = FontWeight.SemiBold) },
+                title = { Text("日程与待办", fontWeight = FontWeight.SemiBold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
@@ -58,14 +58,19 @@ fun ScheduleSettingsScreen(
                         }
                     }
                 }
+                if (!state.demo) {
+                    item {
+                        CalendarSyncSection(mode = CalendarSyncSectionMode.SCHEDULE)
+                    }
+                }
                 if (!state.demo && onOpenReminders != null) {
                     item {
-                        GroupedSection(title = "通知与日历") {
+                        GroupedSection(title = "通知") {
                             item { shape ->
                                 GroupedNavigationRow(
                                     shape = shape,
                                     title = "提醒",
-                                    subtitle = "课程、考试、待办与日程提醒及日历写入",
+                                    subtitle = "课程、考试、待办与日程提醒",
                                     icon = Icons.Default.Notifications,
                                     onClick = onOpenReminders
                                 )
