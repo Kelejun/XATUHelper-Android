@@ -1,14 +1,10 @@
 package com.xatune.app.ui
 
 import android.annotation.SuppressLint
-import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
-import android.os.Message
 import android.view.ViewGroup
 import android.webkit.CookieManager
-import android.webkit.JsPromptResult
-import android.webkit.JsResult
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -25,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -33,7 +28,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -82,25 +76,11 @@ private fun clearChaoxingCookiesFromManager() {
     manager.flush()
 }
 
-private fun injectChaoxingCookiesIntoManager(cookieHeader: String) {
-    val manager = CookieManager.getInstance()
-    manager.setAcceptCookie(true)
-    val entries = ChaoxingCookieHelper.cookieEntriesForWebView(cookieHeader)
-    for (entry in entries) {
-        manager.setCookie("https://chaoxing.com/", entry)
-        manager.setCookie(ChaoxingURLs.REFERER_API, entry)
-        manager.setCookie(ChaoxingURLs.REFERER_COURSE, entry)
-        manager.setCookie(ChaoxingURLs.REFERER_MOBILE, entry)
-    }
-    manager.flush()
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChaoxingSyncScreen(
     model: HelperViewModel,
-    onBack: () -> Unit,
-    onOpenWebUrl: (String, String) -> Unit
+    onBack: () -> Unit
 ) {
     val chaoxing by model.chaoxingState.collectAsStateWithLifecycle()
     val snapshot = chaoxing.snapshot
@@ -355,16 +335,6 @@ fun ChaoxingSyncScreen(
                                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                                 ) {
                                                     HorizontalDivider()
-                                                    course.coursePageUrl?.let { url ->
-                                                        TextButton(
-                                                            onClick = { onOpenWebUrl(course.courseName, url) },
-                                                            contentPadding = PaddingValues(horizontal = 4.dp)
-                                                        ) {
-                                                            Icon(Icons.AutoMirrored.Filled.OpenInNew, null, Modifier.size(16.dp))
-                                                            Spacer(Modifier.width(6.dp))
-                                                            Text("打开课程首页")
-                                                        }
-                                                    }
                                                     course.pendingLeaves.forEach { leaf ->
                                                         val label = listOf(leaf.chapterNumber, leaf.name)
                                                             .filter { it.isNotBlank() }
@@ -436,22 +406,16 @@ fun ChaoxingSyncScreen(
                                                 HorizontalDivider()
                                                 clearedCourses.forEach { course ->
                                                     Row(
-                                                        Modifier.fillMaxWidth(),
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.SpaceBetween
+                                                        Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
                                                     ) {
                                                         Text(
                                                             course.courseName,
-                                                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                                            modifier = Modifier.fillMaxWidth(),
                                                             style = MaterialTheme.typography.bodySmall,
                                                             maxLines = 1,
                                                             overflow = TextOverflow.Ellipsis
                                                         )
-                                                        course.coursePageUrl?.let { url ->
-                                                            TextButton(onClick = { onOpenWebUrl(course.courseName, url) }) {
-                                                                Text("打开")
-                                                            }
-                                                        }
                                                     }
                                                 }
                                             }
@@ -924,255 +888,6 @@ fun ChaoxingLoginDialog(
             },
             dismissButton = {
                 TextButton(enabled = !verifying, onClick = { showPasteCookie = false }) { Text("取消") }
-            }
-        )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@SuppressLint("SetJavaScriptEnabled")
-@Composable
-fun ChaoxingWebViewScreen(
-    title: String,
-    url: String,
-    cookieHeader: String?,
-    onClose: () -> Unit
-) {
-    val context = LocalContext.current
-    var web by remember { mutableStateOf<WebView?>(null) }
-    var loading by remember { mutableStateOf(true) }
-    var canGoBack by remember { mutableStateOf(false) }
-    var currentUrl by remember { mutableStateOf(url) }
-    val relayViews = remember { mutableListOf<WebView>() }
-
-    var jsAlert by remember { mutableStateOf<Pair<String, JsResult>?>(null) }
-    var jsConfirm by remember { mutableStateOf<Pair<String, JsResult>?>(null) }
-    var jsPrompt by remember { mutableStateOf<Triple<String, String, JsPromptResult>?>(null) }
-    var jsPromptText by remember { mutableStateOf("") }
-
-    BackHandler(enabled = canGoBack) {
-        web?.goBack()
-    }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            jsAlert?.second?.cancel()
-            jsConfirm?.second?.cancel()
-            jsPrompt?.third?.cancel()
-            relayViews.forEach { r ->
-                r.stopLoading()
-                r.webViewClient = WebViewClient()
-                r.removeAllViews()
-                r.destroy()
-            }
-            relayViews.clear()
-            web?.apply {
-                stopLoading()
-                webChromeClient = null
-                webViewClient = WebViewClient()
-                removeAllViews()
-                destroy()
-            }
-            web = null
-        }
-    }
-
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        topBar = {
-            TopAppBar(
-                title = { Text(title.ifBlank { "学习通" }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = {
-                    IconButton(onClick = { if (canGoBack) web?.goBack() else onClose() }) {
-                        Icon(
-                            if (canGoBack) Icons.AutoMirrored.Filled.ArrowBack else Icons.Default.Close,
-                            if (canGoBack) "上一页" else "关闭"
-                        )
-                    }
-                },
-                actions = {
-                    if (canGoBack) {
-                        IconButton(onClick = onClose) {
-                            Icon(Icons.Default.Close, "关闭")
-                        }
-                    }
-                    IconButton(onClick = {
-                        runCatching {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(currentUrl.ifBlank { url })))
-                        }
-                    }) {
-                        Icon(Icons.AutoMirrored.Filled.OpenInNew, "在浏览器中打开")
-                    }
-                    IconButton(onClick = { web?.reload() }) {
-                        Icon(Icons.Default.Refresh, "刷新")
-                    }
-                }
-            )
-        }
-    ) { padding ->
-        Column(Modifier.padding(padding).imePadding().fillMaxSize()) {
-            LoadingProgress(loading)
-            AndroidView(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                factory = { ctx ->
-                    if (!cookieHeader.isNullOrBlank()) {
-                        injectChaoxingCookiesIntoManager(cookieHeader)
-                    }
-                    WebView(ctx).apply {
-                        layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        settings.useWideViewPort = true
-                        settings.loadWithOverviewMode = true
-                        settings.builtInZoomControls = true
-                        settings.displayZoomControls = false
-                        settings.javaScriptCanOpenWindowsAutomatically = true
-                        settings.setSupportMultipleWindows(true)
-                        settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                        val mainWeb = this
-                        webViewClient = object : WebViewClient() {
-                            override fun onPageStarted(view: WebView, u: String?, favicon: Bitmap?) {
-                                loading = true
-                                if (!u.isNullOrBlank()) currentUrl = u
-                                canGoBack = view.canGoBack()
-                            }
-
-                            override fun onPageFinished(view: WebView, u: String?) {
-                                loading = false
-                                if (!u.isNullOrBlank()) currentUrl = u
-                                canGoBack = view.canGoBack()
-                            }
-
-                            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                                val target = request.url?.toString().orEmpty()
-                                val upgraded = upgradeChaoxingHttpUrl(target)
-                                if (upgraded != null) {
-                                    currentUrl = upgraded
-                                    view.loadUrl(upgraded)
-                                    return true
-                                }
-                                if (target.startsWith("http://") || target.startsWith("https://")) {
-                                    return false
-                                }
-                                return runCatching {
-                                    ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target)))
-                                    true
-                                }.getOrDefault(false)
-                            }
-                        }
-                        webChromeClient = object : WebChromeClient() {
-                            override fun onCreateWindow(
-                                view: WebView?,
-                                isDialog: Boolean,
-                                isUserGesture: Boolean,
-                                resultMsg: Message?
-                            ): Boolean {
-                                val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
-                                val relay = WebView(ctx).apply {
-                                    settings.javaScriptEnabled = true
-                                    webViewClient = object : WebViewClient() {
-                                        override fun shouldOverrideUrlLoading(
-                                            relayView: WebView,
-                                            request: WebResourceRequest
-                                        ): Boolean {
-                                            val target = request.url?.toString().orEmpty()
-                                            if (target.isNotBlank() && target != "about:blank") {
-                                                mainWeb.post {
-                                                    val safeTarget = upgradeChaoxingHttpUrl(target) ?: target
-                                                    if (safeTarget.startsWith("http://") || safeTarget.startsWith("https://")) {
-                                                        mainWeb.loadUrl(safeTarget)
-                                                    } else {
-                                                        runCatching {
-                                                            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target)))
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                            relayViews.remove(relayView)
-                                            relayView.post {
-                                                relayView.stopLoading()
-                                                relayView.destroy()
-                                            }
-                                            return true
-                                        }
-                                    }
-                                }
-                                relayViews += relay
-                                transport.webView = relay
-                                resultMsg.sendToTarget()
-                                return true
-                            }
-
-                            override fun onJsAlert(view: WebView?, u: String?, message: String?, result: JsResult): Boolean {
-                                jsAlert = (message.orEmpty() to result)
-                                return true
-                            }
-
-                            override fun onJsConfirm(view: WebView?, u: String?, message: String?, result: JsResult): Boolean {
-                                jsConfirm = (message.orEmpty() to result)
-                                return true
-                            }
-
-                            override fun onJsPrompt(
-                                view: WebView?,
-                                u: String?,
-                                message: String?,
-                                defaultValue: String?,
-                                result: JsPromptResult
-                            ): Boolean {
-                                jsPromptText = defaultValue.orEmpty()
-                                jsPrompt = Triple(message.orEmpty(), defaultValue.orEmpty(), result)
-                                return true
-                            }
-                        }
-                        loadUrl(upgradeChaoxingHttpUrl(url) ?: url)
-                        web = this
-                    }
-                }
-            )
-        }
-    }
-
-    jsAlert?.let { (message, result) ->
-        AlertDialog(
-            onDismissRequest = { result.cancel(); jsAlert = null },
-            text = { Text(message) },
-            confirmButton = {
-                TextButton(onClick = { result.confirm(); jsAlert = null }) { Text("好") }
-            }
-        )
-    }
-
-    jsConfirm?.let { (message, result) ->
-        AlertDialog(
-            onDismissRequest = { result.cancel(); jsConfirm = null },
-            text = { Text(message) },
-            confirmButton = {
-                TextButton(onClick = { result.confirm(); jsConfirm = null }) { Text("确定") }
-            },
-            dismissButton = {
-                TextButton(onClick = { result.cancel(); jsConfirm = null }) { Text("取消") }
-            }
-        )
-    }
-
-    jsPrompt?.let { (message, _, result) ->
-        AlertDialog(
-            onDismissRequest = { result.cancel(); jsPrompt = null },
-            title = if (message.isNotBlank()) ({ Text(message) }) else null,
-            text = {
-                OutlinedTextField(
-                    value = jsPromptText,
-                    onValueChange = { jsPromptText = it },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { result.confirm(jsPromptText); jsPrompt = null }) { Text("确定") }
-            },
-            dismissButton = {
-                TextButton(onClick = { result.cancel(); jsPrompt = null }) { Text("取消") }
             }
         )
     }

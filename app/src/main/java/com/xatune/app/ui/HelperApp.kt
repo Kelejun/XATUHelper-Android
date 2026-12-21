@@ -546,7 +546,6 @@ private data class ScheduleEditorRequest(
     var groupSelection by remember { mutableStateOf<GroupGridRun?>(null) }
     var editRequest by remember { mutableStateOf<CourseEditRequest?>(null) }
     var scheduleEditor by remember { mutableStateOf<ScheduleEditorRequest?>(null) }
-    var chaoxingWebTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     var history by remember { mutableStateOf(false) }
     var timetableTitleMenu by remember { mutableStateOf(false) }
     var timetableOverflow by remember { mutableStateOf(false) }
@@ -743,8 +742,7 @@ private data class ScheduleEditorRequest(
         )
         "chaoxingSync" -> ChaoxingSyncScreen(
             model = model,
-            onBack = { page = chaoxingReturn },
-            onOpenWebUrl = { title, url -> chaoxingWebTarget = title to url }
+            onBack = { page = chaoxingReturn }
         )
         "openSourceLicenses" -> OpenSourceLicensesScreen(
             onBack = { page = if (state.isStandalone) null else "settings" }
@@ -1714,7 +1712,6 @@ private data class ScheduleEditorRequest(
                 model.suggestedCourseNames(state)
             },
             chaoxingCourses = chaoxingState.snapshot.courses,
-            onOpenChaoxingUrl = { title, url -> chaoxingWebTarget = title to url },
             onRequestChaoxingTaskRefresh = model::syncChaoxingTasksOnly,
             onToggleComplete = model::toggleScheduleItemCompleted,
             onPostpone = { id -> model.postponeScheduleItemDeadline(id, 1) },
@@ -1722,20 +1719,6 @@ private data class ScheduleEditorRequest(
             onDelete = model::deleteScheduleItem,
             onDismiss = { scheduleEditor = null }
         )
-    }
-
-    chaoxingWebTarget?.let { (webTitle, webUrl) ->
-        Dialog(
-            onDismissRequest = { chaoxingWebTarget = null },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
-        ) {
-            ChaoxingWebViewScreen(
-                title = webTitle,
-                url = webUrl,
-                cookieHeader = model.chaoxingCookie(),
-                onClose = { chaoxingWebTarget = null }
-            )
-        }
     }
 
     if (showCalibration) {

@@ -23,7 +23,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -145,7 +144,6 @@ fun ScheduleItemEditorSheet(
     allowedKinds: List<ScheduleItemKind> = ScheduleItemKind.entries,
     suggestedCourses: List<String> = emptyList(),
     chaoxingCourses: List<ChaoxingCourseProgress> = emptyList(),
-    onOpenChaoxingUrl: ((String, String) -> Unit)? = null,
     onRequestChaoxingTaskRefresh: (() -> Unit)? = null,
     onToggleComplete: ((String) -> Unit)? = null,
     onPostpone: ((String) -> Unit)? = null,
@@ -412,7 +410,6 @@ fun ScheduleItemEditorSheet(
                         showChapters = showChapters,
                         onToggleChapters = { showChapters = !showChapters },
                         onToggleComplete = onToggleComplete?.let { fn -> { fn(normalizedEditing.id) } },
-                        onOpenChaoxingUrl = onOpenChaoxingUrl,
                         onPostpone = onPostpone?.let { fn -> { fn(normalizedEditing.id) } },
                         onDelete = onDelete?.let { { showDeleteConfirm = true } }
                     )
@@ -898,16 +895,10 @@ private fun ScheduleItemDetailContent(
     showChapters: Boolean,
     onToggleChapters: () -> Unit,
     onToggleComplete: (() -> Unit)?,
-    onOpenChaoxingUrl: ((String, String) -> Unit)?,
     onPostpone: (() -> Unit)?,
     onDelete: (() -> Unit)?
 ) {
     val accent = scheduleKindAccent(item.kind)
-    val isChaoxingHomework = item.externalId?.startsWith("work:") == true
-    val hasWebAction = item.source == ScheduleItemSource.CHAOXING &&
-        !isChaoxingHomework &&
-        !item.sourceUrl.isNullOrBlank() &&
-        onOpenChaoxingUrl != null
 
     val statusBadge: Pair<String, Color>? = when {
         item.kind.supportsCompletion && item.isCompleted -> "已完成" to Color(0xFF16A34A)
@@ -971,42 +962,28 @@ private fun ScheduleItemDetailContent(
         }
     }
 
-    // 主操作区（学习通作业链接依赖 App 原生 JSBridge，不提供内嵌打开入口）
-    if ((item.kind.supportsCompletion && onToggleComplete != null) || hasWebAction) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            if (item.kind.supportsCompletion && onToggleComplete != null) {
-                if (item.isCompleted) {
-                    OutlinedButton(
-                        onClick = onToggleComplete,
-                        border = BorderStroke(1.dp, accent),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = accent),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Default.CheckCircle, null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("已完成", fontWeight = FontWeight.SemiBold)
-                    }
-                } else {
-                    Button(
-                        onClick = onToggleComplete,
-                        colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Default.CheckCircleOutline, null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("标记已完成", fontWeight = FontWeight.SemiBold)
-                    }
-                }
+    // 主操作区
+    if (item.kind.supportsCompletion && onToggleComplete != null) {
+        if (item.isCompleted) {
+            OutlinedButton(
+                onClick = onToggleComplete,
+                border = BorderStroke(1.dp, accent),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = accent),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.CheckCircle, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("已完成", fontWeight = FontWeight.SemiBold)
             }
-            if (hasWebAction) {
-                OutlinedButton(
-                    onClick = { onOpenChaoxingUrl?.invoke(item.title, item.sourceUrl.orEmpty()) },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.OpenInNew, null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("在学习通中打开", fontWeight = FontWeight.SemiBold)
-                }
+        } else {
+            Button(
+                onClick = onToggleComplete,
+                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.CheckCircleOutline, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("标记已完成", fontWeight = FontWeight.SemiBold)
             }
         }
     }
