@@ -538,6 +538,7 @@ private data class ScheduleEditorRequest(
     var timetableSettingsReturn by rememberSaveable { mutableStateOf<String?>("settings") }
     var remindersReturn by rememberSaveable { mutableStateOf<String?>("settings") }
     var scheduleSettingsReturn by rememberSaveable { mutableStateOf<String?>("settings") }
+    var homeCardSettingsReturn by rememberSaveable { mutableStateOf<String?>("settings") }
     var chaoxingReturn by rememberSaveable { mutableStateOf<String?>("settings") }
     var academicScope by rememberSaveable { mutableStateOf<String?>(null) }
     var showCalibration by remember { mutableStateOf(false) }
@@ -566,6 +567,8 @@ private data class ScheduleEditorRequest(
     val chaoxingState by model.chaoxingState.collectAsStateWithLifecycle()
     val hubSegment by model.hubSegmentFlow.collectAsStateWithLifecycle()
     val scheduleDisplayMode by model.scheduleDisplayModeFlow.collectAsStateWithLifecycle()
+    val homeCardOrderRaw by model.homeCardOrderFlow.collectAsStateWithLifecycle()
+    val homeCardHiddenRaw by model.homeCardHiddenFlow.collectAsStateWithLifecycle()
     val chaoxingStatusText = when {
         chaoxingState.authExpired -> "已失效"
         chaoxingState.isConnected -> "已连接"
@@ -730,9 +733,19 @@ private data class ScheduleEditorRequest(
             onOpenSourceLicenses = { page = "openSourceLicenses" },
             onManageGraduateCas = if (state.isGraduate && !state.demo) model::openGraduateCasBind else null,
             onScheduleSettings = { scheduleSettingsReturn = "settings"; page = "scheduleSettings" },
+            onHomeCardSettings = { homeCardSettingsReturn = "settings"; page = "homeCardSettings" },
             onChaoxingSync = { openChaoxingSyncPage("settings") },
             chaoxingStatusText = chaoxingStatusText,
             onWhatsNew = { showsWhatsNew = true }
+        )
+        "homeCardSettings" -> HomeCardSettingsScreen(
+            isStandalone = state.isStandalone,
+            orderRaw = homeCardOrderRaw,
+            hiddenRaw = homeCardHiddenRaw,
+            onSaveOrder = model::setHomeCardOrder,
+            onSaveHidden = model::setHomeCardHidden,
+            onReset = model::resetHomeCardSettings,
+            onBack = { page = homeCardSettingsReturn }
         )
         "scheduleSettings" -> ScheduleSettingsScreen(
             state = state,
@@ -907,7 +920,10 @@ private data class ScheduleEditorRequest(
                                         onImportTimetable = { showUniversalImport = true },
                                         onEditScheduleItem = { item, kind ->
                                             scheduleEditor = ScheduleEditorRequest(editingItem = item, initialKind = kind)
-                                        }
+                                        },
+                                        orderRaw = homeCardOrderRaw,
+                                        hiddenRaw = homeCardHiddenRaw,
+                                        onOpenHomeCardSettings = { homeCardSettingsReturn = null; page = "homeCardSettings" }
                                     )
                                 }
                             } else {
@@ -925,9 +941,13 @@ private data class ScheduleEditorRequest(
                                         onCourse = { courseDetail = CourseDetailTarget(it) },
                                         onAcademic = { openCampusRoute(it) },
                                         campus = campusState,
+                                        onAddCourse = if (canEdit) ({ editRequest = CourseEditRequest(EditKind.ADD) }) else null,
                                         onEditScheduleItem = { item, kind ->
                                             scheduleEditor = ScheduleEditorRequest(editingItem = item, initialKind = kind)
-                                        }
+                                        },
+                                        orderRaw = homeCardOrderRaw,
+                                        hiddenRaw = homeCardHiddenRaw,
+                                        onOpenHomeCardSettings = { homeCardSettingsReturn = null; page = "homeCardSettings" }
                                     )
                                 }
                             }
@@ -1199,6 +1219,7 @@ private data class ScheduleEditorRequest(
                                     onSwitchToCampusLogin = model::leaveStandaloneMode,
                                     onOpenSourceLicenses = { page = "openSourceLicenses" },
                                     onScheduleSettings = { scheduleSettingsReturn = null; page = "scheduleSettings" },
+                                    onHomeCardSettings = { homeCardSettingsReturn = null; page = "homeCardSettings" },
                                     onChaoxingSync = { openChaoxingSyncPage(null) },
                                     chaoxingStatusText = chaoxingStatusText,
                                     onWhatsNew = { showsWhatsNew = true }

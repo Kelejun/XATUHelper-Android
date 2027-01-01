@@ -86,6 +86,8 @@ class HelperViewModel(
         chaoxingController?.state ?: MutableStateFlow(ChaoxingUiState()).asStateFlow()
     val hubSegmentFlow: StateFlow<String> = schedulePreferences.hubSegmentFlow
     val scheduleDisplayModeFlow: StateFlow<ScheduleDisplayMode> = schedulePreferences.displayModeFlow
+    val homeCardOrderFlow: StateFlow<String> = schedulePreferences.homeCardOrderFlow
+    val homeCardHiddenFlow: StateFlow<String> = schedulePreferences.homeCardHiddenFlow
     val campus = campusRepository?.let { CampusController(it, viewModelScope, syncSystems) }
     val destination = MutableStateFlow<String?>(null)
     fun webSessionExpired() { mutable.update { it.copy(needsLogin = true) } }
@@ -1504,6 +1506,19 @@ class HelperViewModel(
         schedulePreferences.includeOnlineExamInNextExam = enabled
         mutable.update { it.copy(includeOnlineExamInNextExam = enabled) }
         viewModelScope.launch { runCatching { syncSystems() } }
+    }
+
+    fun setHomeCardOrder(order: List<HomeCardKind>) {
+        schedulePreferences.homeCardOrderRaw = HomeCardLayoutConfig.encodeOrder(order)
+    }
+
+    fun setHomeCardHidden(hidden: Set<HomeCardKind>) {
+        schedulePreferences.homeCardHiddenRaw = HomeCardLayoutConfig.encodeHidden(hidden)
+    }
+
+    fun resetHomeCardSettings() {
+        schedulePreferences.homeCardOrderRaw = HomeCardLayoutConfig.defaultOrderRaw
+        schedulePreferences.homeCardHiddenRaw = ""
     }
 
     fun upsertScheduleItem(item: ScheduleItem) {

@@ -5,7 +5,7 @@ import java.time.LocalDate
 
 fun parentPage(page: String?): String? = when (page) {
     "notifications", "widgets", "checkinLocation", "announcementHistory",
-    "timetableSettings", "scheduleSettings", "chaoxingSync",
+    "homeCardSettings", "timetableSettings", "scheduleSettings", "chaoxingSync",
     "informationUpdates", "appUpdates", "support", "openSourceLicenses" -> "settings"
     "periodScheduleEditor", "standaloneSemesters" -> "timetableSettings"
     "charge", "electricityHistory" -> "electricity"

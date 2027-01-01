@@ -74,6 +74,7 @@ fun SettingsScreen(
     onOpenSourceLicenses: (() -> Unit)? = null,
     onManageGraduateCas: (() -> Unit)? = null,
     onScheduleSettings: (() -> Unit)? = null,
+    onHomeCardSettings: (() -> Unit)? = null,
     onChaoxingSync: (() -> Unit)? = null,
     chaoxingStatusText: String? = null,
     onWhatsNew: (() -> Unit)? = null
@@ -223,6 +224,17 @@ fun SettingsScreen(
 
                 item {
                     GroupedSection(title = "通用") {
+                        if (onHomeCardSettings != null) {
+                            item { shape ->
+                                GroupedNavigationRow(
+                                    shape = shape,
+                                    title = "首页卡片",
+                                    subtitle = "自定义首页显示内容与顺序",
+                                    icon = Icons.Default.DashboardCustomize,
+                                    onClick = onHomeCardSettings
+                                )
+                            }
+                        }
                         if (onTimetableSettings != null) {
                             item { shape ->
                                 GroupedNavigationRow(
