@@ -205,7 +205,21 @@ class TimetableRepository(
             return@guarded snapshot
         }
         val snapshot = when (kind) {
-            AcademicKind.EXAMS -> AcademicSnapshot(exams = authenticated(version) { network.exams(scope) })
+            AcademicKind.EXAMS -> {
+                val result = authenticated(version) { network.examsResult(scope) }
+                if (result.exams.isEmpty() && result.serverErrorBatches.isNotEmpty()) {
+                    val previous = store.academic(account, AcademicKind.EXAMS, scope)
+                    AcademicSnapshot(
+                        exams = previous?.exams.orEmpty(),
+                        examServerErrorBatches = result.serverErrorBatches
+                    )
+                } else {
+                    AcademicSnapshot(
+                        exams = result.exams,
+                        examServerErrorBatches = result.serverErrorBatches.takeIf { it.isNotEmpty() }
+                    )
+                }
+            }
             AcademicKind.GRADES -> AcademicSnapshot(grades = authenticated(version) { network.grades(scope, scope == "all") })
             AcademicKind.PLAN -> {
                 // Entering this screen must not burn CAS password attempts automatically.

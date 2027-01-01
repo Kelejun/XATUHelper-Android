@@ -186,6 +186,20 @@ class SchoolCookies(private val manager: CookieManager, private val vault: Secre
         }
         manager.flush()
     }
+    @Synchronized fun setSemesterCookie(semesterId: String) {
+        val trimmed = semesterId.trim()
+        if (trimmed.isEmpty()) return
+        clearSemesterCookie()
+        val cookieValue = "semester.id=$trimmed; Path=/eams"
+        onMainAndWait { done ->
+            manager.setCookie(SchoolUrls.eams, cookieValue) { done.countDown() }
+        }
+        val httpUrl = SchoolUrls.eams.toHttpUrl()
+        Cookie.parse(httpUrl, cookieValue)?.let { cookie ->
+            capturedCookies()[cookieKey(cookie)] = CookieRecord(SchoolUrls.eams, cookie.toString(), cookie.hostOnly)
+        }
+        manager.flush()
+    }
     @Synchronized fun clear() {
         captured = linkedMapOf()
         onMainAndWait { done -> manager.removeAllCookies { done.countDown() } }
@@ -206,8 +220,21 @@ object CasCrypto {
     }
 }
 
-class SchoolNetwork(cookies: CookieJar, private val base: String = SchoolUrls.eams, private val loginUrl: String = SchoolUrls.login) {
+data class ExamsFetchResult(
+    val exams: List<com.xatune.app.model.Exam>,
+    val serverErrorBatches: List<String> = emptyList()
+)
+
+class SchoolNetwork(
+    cookies: CookieJar,
+    private val base: String = SchoolUrls.eams,
+    private val loginUrl: String = SchoolUrls.login,
+    private val minPathIntervalMs: Long = 3000L,
+    private val rateLimitBackoffMs: List<Long> = listOf(3100L, 4500L)
+) {
     private val cookies: CookieJar = cookies
+    private val pathLastRequestAt = mutableMapOf<String, Long>()
+    private val pathPaceLock = Any()
     @Volatile internal var sessionCheck: () -> Unit = {}
     private val client = OkHttpClient.Builder().cookieJar(cookies).connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS).callTimeout(45, TimeUnit.SECONDS)
@@ -308,20 +335,91 @@ class SchoolNetwork(cookies: CookieJar, private val base: String = SchoolUrls.ea
     } catch (_: java.io.IOException) {
         false
     }
-    private fun request(url: String, form: Map<String, String>? = null, auth: Boolean = true): Pair<String, String> {
-        sessionCheck()
-        val builder = Request.Builder().url(CasHttps.upgrade(url))
-        form?.let { values -> builder.post(FormBody.Builder().apply { values.forEach { (k, v) -> add(k, v) } }.build()) }
-        val response = try { client.newCall(builder.build()).execute() } catch (e: java.net.ProtocolException) { throw SessionExpired() }
-        response.use {
-            sessionCheck()
-            if (!it.isSuccessful) throw java.io.IOException("学校服务返回 HTTP ${it.code}，请稍后重试")
-            val html = it.body?.string() ?: throw ParseFailure("学校服务没有返回内容")
-            sessionCheck()
-            val finalUrl = it.request.url.toString()
-            if (auth && (it.request.url.host != base.toHttpUrl().host || EamsParser.isLogin(html))) throw SessionExpired()
-            return html to finalUrl
+    private fun ensureSemesterCookie(semesterId: String) {
+        val trimmed = semesterId.trim()
+        if (trimmed.isEmpty()) return
+        if (cookies is SchoolCookies) {
+            cookies.setSemesterCookie(trimmed)
+            return
         }
+        val eamsUrl = base.toHttpUrl()
+        val cookie = Cookie.Builder()
+            .name("semester.id")
+            .value(trimmed)
+            .hostOnlyDomain(eamsUrl.host)
+            .path("/eams")
+            .build()
+        cookies.saveFromResponse(eamsUrl, listOf(cookie))
+    }
+
+    private fun pacePath(url: String) {
+        if (minPathIntervalMs <= 0L) return
+        val key = url.toHttpUrlOrNull()?.encodedPath ?: url
+        val waitMs = synchronized(pathPaceLock) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            val last = pathLastRequestAt[key]
+            val target = if (last != null) last + minPathIntervalMs else now
+            val wait = (target - now).coerceAtLeast(0L)
+            pathLastRequestAt[key] = maxOf(now, target)
+            wait
+        }
+        if (waitMs > 0L) {
+            Thread.sleep(waitMs)
+        }
+    }
+
+    private data class RawResponse(val code: Int, val body: String, val finalUrl: String)
+
+    private fun executeRaw(
+        url: String,
+        form: Map<String, String>? = null,
+        auth: Boolean = true,
+        extraHeaders: Map<String, String> = emptyMap(),
+        allowErrorBody: Boolean = false
+    ): RawResponse {
+        val upgradedUrl = CasHttps.upgrade(url)
+        var attempt = 0
+        while (true) {
+            sessionCheck()
+            if (auth) pacePath(upgradedUrl)
+            val builder = Request.Builder().url(upgradedUrl)
+            extraHeaders.forEach { (k, v) -> builder.header(k, v) }
+            form?.let { values ->
+                builder.post(FormBody.Builder().apply { values.forEach { (k, v) -> add(k, v) } }.build())
+            }
+            val raw = try {
+                client.newCall(builder.build()).execute().use { res ->
+                    sessionCheck()
+                    val body = res.body?.string().orEmpty()
+                    sessionCheck()
+                    RawResponse(res.code, body, res.request.url.toString())
+                }
+            } catch (e: java.net.ProtocolException) {
+                throw SessionExpired()
+            }
+            if (auth && (raw.finalUrl.toHttpUrl().host != base.toHttpUrl().host || EamsParser.isLogin(raw.body))) {
+                throw SessionExpired()
+            }
+            if (isRateLimitedHtml(raw.body)) {
+                val backoff = rateLimitBackoffMs.getOrNull(attempt)
+                if (backoff != null) {
+                    attempt += 1
+                    Thread.sleep(backoff)
+                    continue
+                }
+                throw java.io.IOException("教务系统提示操作过于频繁，请稍后再试")
+            }
+            if (raw.code !in 200..299 && !allowErrorBody) {
+                throw java.io.IOException("学校服务返回 HTTP ${raw.code}，请稍后重试")
+            }
+            return raw
+        }
+    }
+
+    private fun request(url: String, form: Map<String, String>? = null, auth: Boolean = true): Pair<String, String> {
+        val raw = executeRaw(url = url, form = form, auth = auth)
+        if (raw.body.isEmpty()) throw ParseFailure("学校服务没有返回内容")
+        return raw.body to raw.finalUrl
     }
     fun login(account: String, password: String) {
         val (html, landed) = request(loginUrl, auth = false)
@@ -436,28 +534,100 @@ class SchoolNetwork(cookies: CookieJar, private val base: String = SchoolUrls.ea
     fun semesters(shell: com.xatune.app.model.Shell) = EamsParser.semesters(request(base + "dataQuery.action", mapOf("tagId" to shell.tagId, "dataType" to "semesterCalendar", "value" to shell.semesterId, "empty" to "false")).first)
     fun officialWeek(): Int? = EamsParser.officialWeek(request(base + "homeExt!main.action").first)
     fun table(shell: com.xatune.app.model.Shell, semester: String, kind: com.xatune.app.model.TableKind): com.xatune.app.model.ParsedTable {
+        ensureSemesterCookie(semester)
         val id = if (kind == com.xatune.app.model.TableKind.STUDENT) shell.studentId else shell.classId ?: throw IllegalStateException("这个账号没有班级课表")
         return TimetableParser.parse(request(base + "courseTableForStd!courseTable.action", mapOf("ignoreHead" to "1", "setting.kind" to kind.wire, "startWeek" to "", "project.id" to shell.projectId, "semester.id" to semester, "ids" to id)).first)
     }
     private fun page(path: String, query: Map<String, String> = emptyMap()): String = pageWithProject(path, query).first
-    fun exams(semester: String): List<com.xatune.app.model.Exam> {
-        val shell = page("stdExamTable.action", mapOf("semester.id" to semester))
-        val batches = Jsoup.parse(shell).select("select[name=examBatch.id] option[value]").map { it.attr("value") }.filter { it.toLongOrNull() != null }
-        var validEmpty = false
-        var failure: ParseFailure? = null
-        for (batch in (listOf("0") + batches).distinct()) {
-            try {
-                val result = AcademicParser.exams(page("stdExamTable!examTable.action", mapOf("examBatch.id" to batch, "semester.id" to semester)))
-                if (result.isNotEmpty()) return result
-                validEmpty = true
-            } catch (e: ParseFailure) { failure = e }
+    fun examsResult(semester: String): ExamsFetchResult {
+        ensureSemesterCookie(semester)
+        val shellUrl = (base + "stdExamTable.action").toHttpUrl().newBuilder()
+            .addQueryParameter("semester.id", semester)
+            .build()
+            .toString()
+        var shellResponse = executeRaw(shellUrl, auth = true, allowErrorBody = true)
+        if (shellResponse.code == 500) {
+            runCatching { request(base + "courseTableForStd.action") }
+            ensureSemesterCookie(semester)
+            shellResponse = executeRaw(shellUrl, auth = true, allowErrorBody = true)
         }
-        if (validEmpty) return emptyList()
-        throw failure ?: ParseFailure("未读取到考试安排")
+        if (shellResponse.code !in 200..299) {
+            throw java.io.IOException("学校服务返回 HTTP ${shellResponse.code}，请稍后重试")
+        }
+        val modulePath = base.toHttpUrl().encodedPath + "stdExamTable.action"
+        val shellHtml = resolveMultiProjectIfNeeded(
+            shellResponse.body,
+            shellResponse.finalUrl,
+            modulePath,
+            mapOf("semester.id" to semester)
+        ).first
+
+        val options = Jsoup.parse(shellHtml).select("select[name=examBatch.id] option[value]")
+            .map { it.attr("value").trim() to it.text().trim() }
+            .filter { (id, _) -> id.toLongOrNull() != null }
+            .distinctBy { it.first }
+        val zeroOption = options.firstOrNull { it.first == "0" }
+        val concreteBatches = options.filter { it.first != "0" }
+        val shouldUseZero = concreteBatches.isEmpty() ||
+            zeroOption != null && listOf("全部", "所有", "all").any { zeroOption.second.contains(it, ignoreCase = true) }
+        val batchesToFetch: List<Pair<String, String>> = when {
+            shouldUseZero && zeroOption != null -> listOf(zeroOption)
+            concreteBatches.isNotEmpty() -> concreteBatches
+            else -> listOf("0" to "全部")
+        }
+
+        val mergedExams = mutableListOf<com.xatune.app.model.Exam>()
+        val serverErrorBatches = mutableListOf<String>()
+        var validEmpty = false
+        var lastFailure: ParseFailure? = null
+        val headers = mapOf(
+            "X-Requested-With" to "XMLHttpRequest",
+            "Referer" to (base + "stdExamTable.action")
+        )
+        for ((batchId, batchName) in batchesToFetch) {
+            val tableUrl = (base + "stdExamTable!examTable.action").toHttpUrl().newBuilder()
+                .addQueryParameter("examBatch.id", batchId)
+                .build()
+                .toString()
+            val response = executeRaw(
+                url = tableUrl,
+                auth = true,
+                extraHeaders = headers,
+                allowErrorBody = true
+            )
+            if (isKnownExamTemplate500(response.code, response.body)) {
+                serverErrorBatches.add(batchName.ifBlank { batchId })
+                continue
+            }
+            if (response.code !in 200..299) {
+                throw java.io.IOException("学校服务返回 HTTP ${response.code}，请稍后重试")
+            }
+            try {
+                val parsed = AcademicParser.exams(response.body)
+                if (parsed.isNotEmpty()) {
+                    mergedExams.addAll(parsed)
+                } else {
+                    validEmpty = true
+                }
+            } catch (e: ParseFailure) {
+                val actionError = extractActionError(response.body)
+                if (actionError != null) {
+                    throw java.io.IOException(actionError)
+                }
+                lastFailure = e
+            }
+        }
+        val distinctExams = mergedExams.distinctBy { it.id }
+        if (distinctExams.isNotEmpty() || validEmpty || serverErrorBatches.isNotEmpty()) {
+            return ExamsFetchResult(distinctExams, serverErrorBatches.distinct())
+        }
+        throw lastFailure ?: ParseFailure("未读取到考试安排")
     }
+    fun exams(semester: String): List<com.xatune.app.model.Exam> = examsResult(semester).exams
     fun grades(semester: String, all: Boolean): com.xatune.app.model.GradePage {
         fun parse(html: String) = AcademicParser.grades(html)
         if (all) return parse(page("teach/grade/course/person!historyCourseGrade.action", mapOf("projectType" to "MAJOR")))
+        ensureSemesterCookie(semester)
         val shell = page("teach/grade/course/person.action", mapOf("semester.id" to semester))
         val resolved = Regex("""semesterCalendar\s*\(\s*\{[^}]*?value\s*:\s*["'](\d+)["']""").find(shell)?.groupValues?.get(1) ?: semester
         return parse(page("teach/grade/course/person!search.action", mapOf("semesterId" to resolved, "projectType" to "", "looked" to "yes")))
@@ -466,5 +636,18 @@ class SchoolNetwork(cookies: CookieJar, private val base: String = SchoolUrls.ea
     fun catalog() = AcademicParser.catalog(page("myPlan.action"))
     companion object {
         fun captchaRequired(html: String): Boolean = Regex("""captchaSwitch\s*=\s*["']?(1|true)\b""", RegexOption.IGNORE_CASE).containsMatchIn(html)
+        internal fun isRateLimitedHtml(html: String): Boolean =
+            listOf("请不要过快点击", "点击过快", "操作过于频繁").any { it in html }
+        internal fun isKnownExamTemplate500(code: Int, html: String): Boolean {
+            if (code != 500) return false
+            return html.contains("examActivity.startAt") ||
+                html.contains("examTable.ftl") ||
+                html.contains("freemarker.core.InvalidReferenceException") ||
+                (html.contains("出错了") && html.contains("Error happened"))
+        }
+        internal fun extractActionError(html: String): String? {
+            val text = Jsoup.parse(html).select(".actionError, .ui-state-error").text().trim()
+            return text.takeIf { it.isNotBlank() }?.take(120)
+        }
     }
 }

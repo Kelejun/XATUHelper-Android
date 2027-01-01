@@ -22,28 +22,50 @@ object AcademicParser {
         listOf("没有考试安排", "暂无考试", "没有查询到", "未查询到", "没有符合条件", "暂无成绩", "无符合条件", "暂无数据", "没有数据", "无数据").any { it in text }
     }
     fun exams(html: String): List<Exam> {
-        val (header, rows) = businessTable(html) { h -> h.any { "课程名称" in it || "科目" in it } && h.any { "时间" in it || "日期" in it || "考场" in it } }
-            ?: return if (emptyKnown(html)) emptyList() else throw ParseFailure("没有识别到考试表，已保留原有缓存。")
+        val (header, rows) = businessTable(html) { h ->
+            h.any { "课程名称" in it || "科目" in it } &&
+                h.any { "时间" in it || "日期" in it || "安排" in it || "考场" in it || "地点" in it }
+        } ?: return if (emptyKnown(html)) emptyList() else throw ParseFailure("没有识别到考试表，已保留原有缓存。")
         fun col(vararg words: String) = header.indexOfFirst { h -> words.any { it in h } }
         val courseCol = col("课程名称", "科目")
-        val timeCol = col("考试时间", "时间", "日期")
-        val dateCol = col("日期")
+        val codeCol = col("课程序号", "课程代码", "课程号")
+        val nameCol = col("考试名称").takeIf { it >= 0 }
+            ?: header.indexOfFirst { h ->
+                val idx = header.indexOf(h)
+                idx != courseCol && idx != codeCol && ("考试类别" in h || "考试类型" in h)
+            }
+        val dateCol = col("考试日期", "日期")
+        val arrangeCol = col("考试安排", "考试时间", "时间").takeIf { it != dateCol } ?: -1
+        val seatCol = col("考场座位号", "座位号", "座位")
+        val roomCol = header.indexOfFirst { h ->
+            val idx = header.indexOf(h)
+            idx != seatCol && ("考试地点" in h || "考场" in h || "教室" in h || "地点" in h)
+        }
+        val statusCol = col("考试情况", "考试状态")
+        val noteCol = col("其它说明", "其他说明", "备注", "说明")
         return rows.mapNotNull { row ->
-            fun at(index: Int) = row.getOrNull(index).orEmpty()
+            fun at(index: Int) = if (index < 0) "" else row.getOrNull(index).orEmpty()
             val course = at(courseCol)
             if (course.isBlank() || row.size < 2 || course.contains("课程名称")) return@mapNotNull null
-            var time = at(timeCol)
             val date = at(dateCol)
-            if (date.isNotBlank() && date != time && !time.contains(date)) time = "$date $time".trim()
+            val arrange = at(arrangeCol)
+            var time = when {
+                date.isNotBlank() && arrange.isNotBlank() && !arrange.contains(date) -> "$date $arrange"
+                arrange.isNotBlank() -> arrange
+                else -> date
+            }.trim()
             if (!Regex("""\d{1,2}:\d{2}""").containsMatchIn(time)) {
                 row.firstOrNull { Regex("""\d{1,2}:\d{2}""").containsMatchIn(it) }?.let { time = "$time $it".trim() }
             }
             time = normalizedExamTime(time)
-            val room = at(col("考场", "教室", "地点"))
+            val room = at(roomCol)
             if (time.isBlank() && room.isBlank()) return@mapNotNull null
-            val code = at(col("课程序号", "课程代码", "课程号"))
-            val name = at(col("考试名称"))
-            Exam("$code|$course|$name|$time|$room", course, code, name, time, room, at(col("座位")), at(col("备注", "说明")))
+            val code = at(codeCol)
+            val name = at(nameCol)
+            val status = at(statusCol).takeIf { it.isNotBlank() && it != "正常" }
+            val rawNote = at(noteCol)
+            val note = listOfNotNull(status, rawNote.takeIf { it.isNotBlank() }).joinToString(" · ")
+            Exam("$code|$course|$name|$time|$room", course, code, name, time, room, at(seatCol), note)
         }.distinctBy { it.id }
     }
     fun grades(html: String): GradePage {

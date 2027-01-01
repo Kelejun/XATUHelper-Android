@@ -83,11 +83,17 @@ class AcademicTest {
     @Test fun examsFallBackToPublishedBatchesWhenAllIsEmpty() {
         MockWebServer().use { server ->
             server.start()
-            val net = SchoolNetwork(CookieJar.NO_COOKIES, server.url("/eams/").toString(), server.url("/login").toString())
+            val net = SchoolNetwork(
+                CookieJar.NO_COOKIES,
+                server.url("/eams/").toString(),
+                server.url("/login").toString(),
+                minPathIntervalMs = 0L
+            )
             server.enqueue(MockResponse().setBody("<select name='examBatch.id'><option value='2'>期末</option></select>"))
-            server.enqueue(MockResponse().setBody("暂无考试")); server.enqueue(MockResponse().setBody(exam))
+            server.enqueue(MockResponse().setBody(exam))
             assertEquals(1, net.exams("101").size)
-            server.takeRequest(); server.takeRequest(); assertTrue(server.takeRequest().path!!.contains("examBatch.id=2"))
+            server.takeRequest()
+            assertTrue(server.takeRequest().path!!.contains("examBatch.id=2"))
         }
     }
 }

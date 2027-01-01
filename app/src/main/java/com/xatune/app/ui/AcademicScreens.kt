@@ -1,9 +1,11 @@
 package com.xatune.app.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -235,6 +237,7 @@ fun AcademicScreen(
                             chaoxing = chaoxing,
                             semester = state.semesters.firstOrNull { it.id == semester },
                             fetchedAt = data?.fetchedAt ?: 0L,
+                            serverErrorBatches = if (supportsOfficialExams) data?.serverErrorBatches.orEmpty() else emptyList(),
                             onShowOnlineExams = { model.setIncludeOnlineExamInNextExam(true) },
                             onEditExam = { onEditExam?.invoke(it) },
                             onToggleOnlineCompleted = model::toggleScheduleItemCompleted,
@@ -269,11 +272,14 @@ private fun ExamList(
     chaoxing: ChaoxingUiState,
     semester: Semester?,
     fetchedAt: Long,
+    serverErrorBatches: List<String> = emptyList(),
     onShowOnlineExams: () -> Unit,
     onEditExam: (ScheduleItem?) -> Unit,
     onToggleOnlineCompleted: (String) -> Unit,
     onOpenChaoxingSync: () -> Unit
 ) {
+    val dark = isSystemInDarkTheme()
+    val examTint = CampusSemanticColors.exam(dark)
     val anchor = runCatching { LocalDate.parse(semester?.startDate?.take(10)) }.getOrNull() ?: schoolToday()
     var now by remember { mutableStateOf(java.time.ZonedDateTime.now(SchoolZone)) }
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { now = java.time.ZonedDateTime.now(SchoolZone) }
@@ -311,9 +317,31 @@ private fun ExamList(
 
     LazyColumn(
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize().testTag("examsList")
     ) {
+        if (serverErrorBatches.isNotEmpty()) {
+            item(key = "serverErrorBatches") {
+                val warnTint = CampusSemanticColors.electricity(dark)
+                ContentCard(modifier = Modifier.fillMaxWidth(), tint = warnTint) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        CardHeader(
+                            title = "学校服务器内部错误（${serverErrorBatches.joinToString("、")}）",
+                            icon = Icons.Default.WarningAmber,
+                            tint = warnTint
+                        )
+                        Text(
+                            text = "该批次暂未排定或教务模板异常，其余批次与已保存缓存不受影响。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
         if (visibleItems.isEmpty()) {
             item {
                 if (hiddenOnlineExamCount > 0) {
@@ -358,31 +386,27 @@ private fun ExamList(
             nextExam?.let { item ->
                 val exam = item.exam
                 item(key = "next:${item.id}") {
-                    Card(
-                        onClick = { item.scheduleItem?.let(onEditExam) },
-                        enabled = item.scheduleItem != null,
+                    ContentCard(
+                        onClick = item.scheduleItem?.let { s -> ({ onEditExam(s) }) },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(24.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                        tint = examTint
                     ) {
                         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("下一场考试", style = MaterialTheme.typography.labelLarge)
+                                    Icon(Icons.Default.Description, null, tint = examTint, modifier = Modifier.size(16.dp))
+                                    Text("下一场考试", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     if (item.isCustom) {
                                         ExamTypeBadge(isOnline = item.isOnline)
                                     }
                                 }
                                 val remaining = exam.remainingText(anchor, now)
                                 if (remaining.isNotEmpty()) {
-                                    Surface(shape = RoundedCornerShape(999.dp), color = MaterialTheme.colorScheme.primary) {
-                                        Text(
-                                            remaining,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp).testTag("examCountdown:${exam.id}"),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onPrimary
-                                        )
-                                    }
+                                    StatusPill(
+                                        text = remaining,
+                                        color = examTint,
+                                        modifier = Modifier.testTag("examCountdown:${exam.id}")
+                                    )
                                 }
                             }
                             Text(exam.course.ifBlank { exam.name.ifBlank { "考试" } }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
@@ -391,10 +415,11 @@ private fun ExamList(
                             val seatSuffix = if (!item.isOnline && exam.seat.isNotBlank()) " · 座位 ${exam.seat}" else ""
                             Text(
                                 "$placePrefix${exam.room.ifEmpty { "待公布" }}$seatSuffix",
-                                style = MaterialTheme.typography.bodyMedium
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            if (exam.name.isNotBlank()) Text(exam.name, style = MaterialTheme.typography.bodySmall)
-                            if (exam.note.isNotBlank()) Text(exam.note, style = MaterialTheme.typography.bodySmall)
+                            if (exam.name.isNotBlank()) Text(exam.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (exam.note.isNotBlank()) Text(exam.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -582,49 +607,57 @@ private fun GradeList(page: GradePage, scope: String, fetchedAt: Long, isGraduat
     }
     val gpa = page.summary.gpa ?: weighted.takeIf { it.isNotEmpty() }?.let { entries -> entries.sumOf { it.first * it.second } / entries.sumOf { it.first } }
 
+    val dark = isSystemInDarkTheme()
+    val gradeTint = CampusSemanticColors.grade(dark)
     LazyColumn(
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize().testTag("gradesList")
     ) {
         if (search.isBlank()) {
             item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                    shape = RoundedCornerShape(24.dp),
-                    modifier = Modifier.fillMaxWidth()
+                ContentCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    tint = gradeTint
                 ) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(20.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (isGraduate) {
-                            val totalCredits = page.summary.credits ?: page.grades.sumOf { it.credit.toDoubleOrNull() ?: 0.0 }
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("已修学分", style = MaterialTheme.typography.labelLarge)
-                                Text(number(totalCredits), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
-                                Text("数据取自研究生管理信息系统", style = MaterialTheme.typography.bodySmall)
-                            }
-                            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("${page.summary.count ?: page.grades.size} 门", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                                Text("已出成绩课程", style = MaterialTheme.typography.bodyMedium)
-                            }
-                        } else {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("平均绩点", style = MaterialTheme.typography.labelLarge)
-                                Text(gpa?.let(::number) ?: "—", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
-                                Text(
-                                    if (page.summary.gpa != null) "来自教务系统汇总" else "按学分加权计算",
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            }
-                            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("${page.summary.count ?: page.grades.size} 门", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                                Text(
-                                    "${number(page.summary.credits ?: page.grades.sumOf { it.credit.toDoubleOrNull() ?: 0.0 })} 学分",
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
+                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CardHeader(
+                            title = if (isGraduate) "已修学分" else "成绩概览",
+                            icon = Icons.Default.Assessment,
+                            tint = gradeTint
+                        )
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Bottom
+                        ) {
+                            if (isGraduate) {
+                                val totalCredits = page.summary.credits ?: page.grades.sumOf { it.credit.toDoubleOrNull() ?: 0.0 }
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(number(totalCredits), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+                                    Text("数据取自研究生管理信息系统", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("${page.summary.count ?: page.grades.size} 门", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                                    Text("已出成绩课程", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            } else {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(gpa?.let(::number) ?: "—", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        if (page.summary.gpa != null) "来自教务系统汇总" else "按学分加权计算",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("${page.summary.count ?: page.grades.size} 门", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        "${number(page.summary.credits ?: page.grades.sumOf { it.credit.toDoubleOrNull() ?: 0.0 })} 学分",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }
@@ -636,7 +669,7 @@ private fun GradeList(page: GradePage, scope: String, fetchedAt: Long, isGraduat
                 value = search,
                 onValueChange = { search = it },
                 singleLine = true,
-                shape = RoundedCornerShape(16.dp),
+                shape = CircleShape,
                 placeholder = { Text("搜索课程或课程号") },
                 leadingIcon = { Icon(Icons.Default.Search, null) },
                 trailingIcon = if (search.isNotBlank()) ({ IconButton(onClick = { search = "" }) { Icon(Icons.Default.Close, "清除") } }) else null,
@@ -749,26 +782,38 @@ private fun PlanList(plan: StudyPlan, catalog: List<CourseInfo>, warning: String
     fun matches(course: PlanCourse): Boolean = (query.isBlank() || matchesCourse(course.name, course.code, query)) && (term.isBlank() || info(course)?.term == term)
     val rows = remember(plan, query, term, catalog) { plan.sections.flatMap { it.allCourses() }.filter(::matches) }
 
+    val dark = isSystemInDarkTheme()
+    val planTint = CampusSemanticColors.plan(dark)
+    val harmonizedPlan = rememberHarmonizedSemantic(planTint)
     LazyColumn(
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize().testTag("planList")
     ) {
         item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                shape = RoundedCornerShape(24.dp),
-                modifier = Modifier.fillMaxWidth()
+            ContentCard(
+                modifier = Modifier.fillMaxWidth(),
+                tint = planTint
             ) {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("毕业学分", style = MaterialTheme.typography.labelLarge)
-                    Text("${number(plan.earned)} / ${number(plan.required)}", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
-                    LinearProgressIndicator(
-                        progress = { if (plan.required > 0) (plan.earned / plan.required).toFloat().coerceIn(0f, 1f) else 0f },
-                        modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(999.dp))
+                    CardHeader(
+                        title = "毕业学分",
+                        icon = Icons.Default.School,
+                        tint = planTint
                     )
-                    Text("还差 ${number((plan.required - plan.earned).coerceAtLeast(0.0))} 学分${if (plan.gpa.isNotBlank()) " · GPA ${plan.gpa}" else ""}", style = MaterialTheme.typography.bodyMedium)
-                    if (plan.major.isNotBlank()) Text(plan.major, style = MaterialTheme.typography.bodySmall)
+                    Text("${number(plan.earned)} / ${number(plan.required)}", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+                    ExpressiveLinearProgress(
+                        progress = { if (plan.required > 0) (plan.earned / plan.required).toFloat().coerceIn(0f, 1f) else 0f },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = harmonizedPlan,
+                        trackColor = harmonizedPlan.copy(alpha = 0.18f)
+                    )
+                    Text(
+                        "还差 ${number((plan.required - plan.earned).coerceAtLeast(0.0))} 学分${if (plan.gpa.isNotBlank()) " · GPA ${plan.gpa}" else ""}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (plan.major.isNotBlank()) Text(plan.major, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -778,7 +823,7 @@ private fun PlanList(plan: StudyPlan, catalog: List<CourseInfo>, warning: String
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    shape = RoundedCornerShape(16.dp),
+                    shape = CircleShape,
                     placeholder = { Text("搜索计划课程") },
                     leadingIcon = { Icon(Icons.Default.Search, null) },
                     singleLine = true,
