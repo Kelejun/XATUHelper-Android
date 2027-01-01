@@ -1,6 +1,7 @@
 package com.xatune.app.data
 
 import android.content.Context
+import com.xatune.app.model.CampusPinnedConfig
 import com.xatune.app.model.HomeCardLayoutConfig
 import com.xatune.app.model.ScheduleDisplayMode
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -13,11 +14,13 @@ interface SchedulePreferencesStorage {
     var scheduleDisplayMode: ScheduleDisplayMode
     var homeCardOrderRaw: String
     var homeCardHiddenRaw: String
+    var campusPinnedRaw: String
     val includeOnlineExamFlow: StateFlow<Boolean>
     val hubSegmentFlow: StateFlow<String>
     val displayModeFlow: StateFlow<ScheduleDisplayMode>
     val homeCardOrderFlow: StateFlow<String>
     val homeCardHiddenFlow: StateFlow<String>
+    val campusPinnedFlow: StateFlow<String>
 }
 
 class SchedulePreferences(context: Context) : SchedulePreferencesStorage {
@@ -39,12 +42,16 @@ class SchedulePreferences(context: Context) : SchedulePreferencesStorage {
     private val mutableHomeCardHidden = MutableStateFlow(
         prefs.getString(HomeCardLayoutConfig.HIDDEN_STORAGE_KEY, "").orEmpty()
     )
+    private val mutableCampusPinned = MutableStateFlow(
+        prefs.getString(CampusPinnedConfig.STORAGE_KEY, "").orEmpty()
+    )
 
     override val includeOnlineExamFlow: StateFlow<Boolean> = mutableIncludeOnlineExam.asStateFlow()
     override val hubSegmentFlow: StateFlow<String> = mutableHubSegment.asStateFlow()
     override val displayModeFlow: StateFlow<ScheduleDisplayMode> = mutableDisplayMode.asStateFlow()
     override val homeCardOrderFlow: StateFlow<String> = mutableHomeCardOrder.asStateFlow()
     override val homeCardHiddenFlow: StateFlow<String> = mutableHomeCardHidden.asStateFlow()
+    override val campusPinnedFlow: StateFlow<String> = mutableCampusPinned.asStateFlow()
 
     override var includeOnlineExamInNextExam: Boolean
         get() = prefs.getBoolean(KEY_INCLUDE_ONLINE_EXAM, false)
@@ -83,6 +90,13 @@ class SchedulePreferences(context: Context) : SchedulePreferencesStorage {
             mutableHomeCardHidden.value = value
         }
 
+    override var campusPinnedRaw: String
+        get() = prefs.getString(CampusPinnedConfig.STORAGE_KEY, "").orEmpty()
+        set(value) {
+            prefs.edit().putString(CampusPinnedConfig.STORAGE_KEY, value).apply()
+            mutableCampusPinned.value = value
+        }
+
     private fun normalizeSegment(raw: String?): String =
         if (raw == SEGMENT_SCHEDULE) SEGMENT_SCHEDULE else SEGMENT_TIMETABLE
 
@@ -101,19 +115,22 @@ class InMemorySchedulePreferences(
     hubSegment: String = SchedulePreferences.SEGMENT_TIMETABLE,
     displayMode: ScheduleDisplayMode = ScheduleDisplayMode.DAY,
     homeCardOrderRaw: String = HomeCardLayoutConfig.defaultOrderRaw,
-    homeCardHiddenRaw: String = ""
+    homeCardHiddenRaw: String = "",
+    campusPinnedRaw: String = ""
 ) : SchedulePreferencesStorage {
     private val mutableIncludeOnlineExam = MutableStateFlow(includeOnlineExam)
     private val mutableHubSegment = MutableStateFlow(hubSegment)
     private val mutableDisplayMode = MutableStateFlow(displayMode)
     private val mutableHomeCardOrder = MutableStateFlow(homeCardOrderRaw)
     private val mutableHomeCardHidden = MutableStateFlow(homeCardHiddenRaw)
+    private val mutableCampusPinned = MutableStateFlow(campusPinnedRaw)
 
     override val includeOnlineExamFlow: StateFlow<Boolean> = mutableIncludeOnlineExam.asStateFlow()
     override val hubSegmentFlow: StateFlow<String> = mutableHubSegment.asStateFlow()
     override val displayModeFlow: StateFlow<ScheduleDisplayMode> = mutableDisplayMode.asStateFlow()
     override val homeCardOrderFlow: StateFlow<String> = mutableHomeCardOrder.asStateFlow()
     override val homeCardHiddenFlow: StateFlow<String> = mutableHomeCardHidden.asStateFlow()
+    override val campusPinnedFlow: StateFlow<String> = mutableCampusPinned.asStateFlow()
 
     override var includeOnlineExamInNextExam: Boolean
         get() = mutableIncludeOnlineExam.value
@@ -134,4 +151,8 @@ class InMemorySchedulePreferences(
     override var homeCardHiddenRaw: String
         get() = mutableHomeCardHidden.value
         set(value) { mutableHomeCardHidden.value = value }
+
+    override var campusPinnedRaw: String
+        get() = mutableCampusPinned.value
+        set(value) { mutableCampusPinned.value = value }
 }

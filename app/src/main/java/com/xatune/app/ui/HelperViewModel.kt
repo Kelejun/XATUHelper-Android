@@ -88,6 +88,7 @@ class HelperViewModel(
     val scheduleDisplayModeFlow: StateFlow<ScheduleDisplayMode> = schedulePreferences.displayModeFlow
     val homeCardOrderFlow: StateFlow<String> = schedulePreferences.homeCardOrderFlow
     val homeCardHiddenFlow: StateFlow<String> = schedulePreferences.homeCardHiddenFlow
+    val campusPinnedFlow: StateFlow<String> = schedulePreferences.campusPinnedFlow
     val campus = campusRepository?.let { CampusController(it, viewModelScope, syncSystems) }
     val destination = MutableStateFlow<String?>(null)
     fun webSessionExpired() { mutable.update { it.copy(needsLogin = true) } }
@@ -1519,6 +1520,10 @@ class HelperViewModel(
     fun resetHomeCardSettings() {
         schedulePreferences.homeCardOrderRaw = HomeCardLayoutConfig.defaultOrderRaw
         schedulePreferences.homeCardHiddenRaw = ""
+    }
+
+    fun setCampusPinnedKeys(keys: List<String>) {
+        schedulePreferences.campusPinnedRaw = CampusPinnedConfig.encodePinned(keys)
     }
 
     fun upsertScheduleItem(item: ScheduleItem) {

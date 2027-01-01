@@ -569,6 +569,7 @@ private data class ScheduleEditorRequest(
     val scheduleDisplayMode by model.scheduleDisplayModeFlow.collectAsStateWithLifecycle()
     val homeCardOrderRaw by model.homeCardOrderFlow.collectAsStateWithLifecycle()
     val homeCardHiddenRaw by model.homeCardHiddenFlow.collectAsStateWithLifecycle()
+    val campusPinnedRaw by model.campusPinnedFlow.collectAsStateWithLifecycle()
     val chaoxingStatusText = when {
         chaoxingState.authExpired -> "已失效"
         chaoxingState.isConnected -> "已连接"
@@ -1229,6 +1230,8 @@ private data class ScheduleEditorRequest(
                                     campus = campusState,
                                     isGraduate = state.isGraduate,
                                     graduateCasBound = state.graduateCasBound,
+                                    pinnedRaw = campusPinnedRaw,
+                                    onSavePinnedKeys = model::setCampusPinnedKeys,
                                     onSettings = { page = "settings" },
                                     onOpen = { openCampusRoute(it) }
                                 )
