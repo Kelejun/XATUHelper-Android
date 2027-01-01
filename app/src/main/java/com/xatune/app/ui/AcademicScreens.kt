@@ -201,10 +201,10 @@ fun AcademicScreen(
                         }
                     }
                     reading.error?.let { message ->
-                        Card(
-                            Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                            shape = RoundedCornerShape(20.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+                        ContentCard(
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                            tint = MaterialTheme.colorScheme.error,
+                            cornerRadius = 20.dp
                         ) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(message, color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodyMedium)

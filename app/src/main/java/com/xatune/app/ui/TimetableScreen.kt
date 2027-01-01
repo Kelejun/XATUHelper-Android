@@ -225,7 +225,13 @@ import java.time.format.DateTimeFormatter
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        IconTile(Icons.Default.CalendarMonth, prominent = true)
+                        SemanticIconBadge(
+                            icon = Icons.Default.CalendarMonth,
+                            tint = CampusSemanticColors.course(isSystemInDarkTheme()),
+                            size = 46.dp,
+                            iconSize = 24.dp,
+                            cornerRadius = 14.dp
+                        )
                         Text("当前学期还没有课程", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text(
                             "可从学校教务网页直接导入课表，或手动添加课程。",

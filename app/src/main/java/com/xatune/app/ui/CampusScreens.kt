@@ -169,7 +169,13 @@ fun ElectricityScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            IconTile(Icons.Default.Bolt, prominent = true)
+                            SemanticIconBadge(
+                                icon = Icons.Default.Bolt,
+                                tint = CampusSemanticColors.electricity(isSystemInDarkTheme()),
+                                size = 46.dp,
+                                iconSize = 24.dp,
+                                cornerRadius = 14.dp
+                            )
                             Text("选择宿舍", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                             Text("绑定楼栋和房间后，即可查看宿舍电费余额与每日用量趋势。", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 6.dp)) {

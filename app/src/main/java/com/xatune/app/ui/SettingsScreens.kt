@@ -863,7 +863,13 @@ fun AppUpdatesScreen(
                     ContentCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                IconTile(Icons.Default.SystemUpdate, prominent = true)
+                                SemanticIconBadge(
+                                    icon = Icons.Default.SystemUpdate,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    size = 46.dp,
+                                    iconSize = 24.dp,
+                                    cornerRadius = 14.dp
+                                )
                                 Column {
                                     Text(
                                         "XATune ${BuildConfig.VERSION_NAME} (${BuildConfig.GIT_COMMIT})",

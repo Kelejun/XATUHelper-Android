@@ -576,9 +576,10 @@ fun LibraryScreen(
                                         Text("共找到 $searchTotal 条结果", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     items(searchResults, key = { it.bibId }) { book ->
-                                        Card(
-                                            shape = RoundedCornerShape(12.dp),
-                                            modifier = Modifier.fillMaxWidth().clickable {
+                                        ContentCard(
+                                            cornerRadius = 16.dp,
+                                            modifier = Modifier.fillMaxWidth(),
+                                            onClick = {
                                                 bookRoute = LibraryBookRoute(book.bibId, book.title)
                                             }
                                         ) {
@@ -659,9 +660,10 @@ fun LibraryScreen(
                                     }
                                 }
                                 items(loans, key = { it.loanId.ifBlank { it.barCode } }) { loan ->
-                                    Card(
-                                        shape = RoundedCornerShape(12.dp),
-                                        modifier = Modifier.fillMaxWidth().clickable {
+                                    ContentCard(
+                                        cornerRadius = 16.dp,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        onClick = {
                                             if (loan.bibId.isNotEmpty()) bookRoute = LibraryBookRoute(loan.bibId, loan.title)
                                         }
                                     ) {
@@ -731,9 +733,10 @@ fun LibraryScreen(
                                     Text("累计借阅 $historyTotal 本", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 items(historyItems, key = { "${it.bibId}_${it.barCode}_${it.loanDate}" }) { item ->
-                                    Card(
-                                        shape = RoundedCornerShape(12.dp),
-                                        modifier = Modifier.fillMaxWidth().clickable {
+                                    ContentCard(
+                                        cornerRadius = 16.dp,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        onClick = {
                                             if (item.bibId.isNotEmpty()) bookRoute = LibraryBookRoute(item.bibId, item.title)
                                         }
                                     ) {

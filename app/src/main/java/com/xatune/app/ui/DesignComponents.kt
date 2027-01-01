@@ -302,28 +302,6 @@ internal fun ResponsiveWidthBox(
 }
 
 @Composable
-internal fun SectionHeading(title: String, detail: String? = null) {
-    Column(Modifier.padding(top = 8.dp, bottom = 2.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-    }
-}
-
-@Composable
-internal fun IconTile(
-    icon: ImageVector,
-    prominent: Boolean = false,
-    containerColor: Color? = null,
-    contentColor: Color? = null
-) {
-    val bg = containerColor ?: if (prominent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer
-    val fg = contentColor ?: if (prominent) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer
-    Surface(shape = RoundedCornerShape(16.dp), color = bg, contentColor = fg) {
-        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(22.dp)) }
-    }
-}
-
-@Composable
 internal fun ServiceRow(
     title: String,
     detail: String,
@@ -341,36 +319,6 @@ internal fun ServiceRow(
         selectableDetail = selectableDetail,
         onClick = onClick
     )
-}
-
-@Composable
-internal fun ToggleRow(
-    title: String,
-    detail: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-    switchModifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
-) {
-    Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Row(
-            Modifier.then(switchModifier)
-                .toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
-                .padding(contentPadding),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(title, style = MaterialTheme.typography.bodyLarge, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
-                if (detail.isNotBlank()) {
-                    Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            Switch(checked, null, enabled = enabled)
-        }
-    }
 }
 
 @Composable

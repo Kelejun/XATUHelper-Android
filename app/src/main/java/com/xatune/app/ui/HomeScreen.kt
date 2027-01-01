@@ -607,12 +607,11 @@ private fun HomeFocusCourseCard(
         darkAlpha = 0.20f
     )
 
-    Card(
-        onClick = onClick,
-        modifier = modifier.expressivePressScale(interactionSource),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        interactionSource = interactionSource
+    ContentCard(
+        modifier = modifier,
+        tint = courseColors.accent,
+        cornerRadius = 20.dp,
+        onClick = onClick
     ) {
         Column(
             modifier = Modifier

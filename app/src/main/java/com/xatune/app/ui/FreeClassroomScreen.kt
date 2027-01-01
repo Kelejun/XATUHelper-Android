@@ -698,7 +698,7 @@ fun FreeClassroomScreen(
     }
 
     if (showFilterSheet) {
-        ModalBottomSheet(onDismissRequest = { showFilterSheet = false }) {
+        AppModalBottomSheet(onDismissRequest = { showFilterSheet = false }, skipPartiallyExpanded = false) { _ ->
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

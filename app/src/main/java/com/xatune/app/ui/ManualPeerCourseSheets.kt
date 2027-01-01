@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -113,35 +114,26 @@ fun ManualPeerCreateDialog(
     var weekOffset by remember { mutableIntStateOf(0) }
     var offsetMenuOpen by remember { mutableStateOf(false) }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        ApplyDialogTransition()
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = { Text("添加外校课表") },
-                    navigationIcon = {
-                        IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "取消") }
-                    },
-                    actions = {
-                        TextButton(
-                            enabled = nickname.trim().isNotEmpty(),
-                            onClick = {
-                                onCreate(nickname, schoolName, colorIndex, weekOffset)
-                                onDismiss()
-                            }
-                        ) { Text("创建") }
-                    }
-                )
-            }
-        ) { padding ->
-            Column(
-                modifier = Modifier
-                    .padding(padding)
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
+    KeyboardAwareBottomSheet(
+        title = "添加外校课表",
+        onDismissRequest = onDismiss,
+        skipPartiallyExpanded = true,
+        headerActions = { sheet ->
+            TextButton(onClick = sheet.dismiss) { Text("取消") }
+            TextButton(
+                enabled = nickname.trim().isNotEmpty(),
+                onClick = {
+                    sheet.hideKeyboard()
+                    onCreate(nickname, schoolName, colorIndex, weekOffset)
+                    sheet.dismiss()
+                }
+            ) { Text("创建") }
+        }
+    ) { _ ->
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
                 Text("成员信息", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(
                     value = nickname,
@@ -179,7 +171,6 @@ fun ManualPeerCreateDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            }
         }
     }
 }
@@ -206,37 +197,40 @@ fun ManualPeerCourseManagerDialog(
         }.orEmpty()
     }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        ApplyDialogTransition()
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = { Text(if (peer != null) "${peer.nickname}的课程" else "课程管理") },
-                    navigationIcon = {
-                        IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
-                    },
-                    actions = {
-                        if (peer != null) {
-                            IconButton(onClick = { showAddCourse = true }) {
-                                Icon(Icons.Default.Add, "添加课程")
-                            }
-                        }
-                        TextButton(onClick = onDismiss) { Text("完成") }
-                    }
+    AppModalBottomSheet(onDismissRequest = onDismiss, skipPartiallyExpanded = true) { dismiss ->
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.86f)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    if (peer != null) "${peer.nickname}的课程" else "课程管理",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
                 )
+                if (peer != null) {
+                    IconButton(onClick = { showAddCourse = true }) {
+                        Icon(Icons.Default.Add, "添加课程")
+                    }
+                }
+                TextButton(onClick = dismiss) { Text("完成") }
             }
-        ) { padding ->
             if (peer == null) {
-                Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Text("成员不存在", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else {
                 Column(
                     modifier = Modifier
-                        .padding(padding)
-                        .fillMaxSize()
+                        .weight(1f)
+                        .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(16.dp),
+                        .padding(horizontal = 20.dp, vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     // 成员信息摘要卡
@@ -433,35 +427,26 @@ fun ManualPeerCourseEditorDialog(
     }
     val clampedDefaultWeek = (defaultWeek + peer.effectiveWeekOffset).coerceIn(1, 30)
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        ApplyDialogTransition()
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = { Text(if (editingBlock == null) "添加外校课程" else "编辑外校课程") },
-                    navigationIcon = {
-                        IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "取消") }
-                    },
-                    actions = {
-                        TextButton(
-                            enabled = canSave,
-                            onClick = {
-                                onSave(name, teacher, room, day, startPeriod, endPeriod, selectedWeeks.sorted())
-                                onDismiss()
-                            }
-                        ) { Text("保存") }
-                    }
-                )
-            }
-        ) { padding ->
-            Column(
-                modifier = Modifier
-                    .padding(padding)
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+    KeyboardAwareBottomSheet(
+        title = if (editingBlock == null) "添加外校课程" else "编辑外校课程",
+        onDismissRequest = onDismiss,
+        skipPartiallyExpanded = true,
+        headerActions = { sheet ->
+            TextButton(onClick = sheet.dismiss) { Text("取消") }
+            TextButton(
+                enabled = canSave,
+                onClick = {
+                    sheet.hideKeyboard()
+                    onSave(name, teacher, room, day, startPeriod, endPeriod, selectedWeeks.sorted())
+                    sheet.dismiss()
+                }
+            ) { Text("保存") }
+        }
+    ) { _ ->
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
                 Text("课程信息", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(
                     value = name,
@@ -582,7 +567,6 @@ fun ManualPeerCourseEditorDialog(
                         Text("删除这门课程", color = MaterialTheme.colorScheme.error)
                     }
                 }
-            }
         }
     }
 }

@@ -457,54 +457,45 @@ fun PeerImportConfirmDialog(
     val isDifferentLocalSemester = activeSemesterId.isNotEmpty() && targetSemesterId != activeSemesterId
     val blockCount = remember(payload) { courseBlocksFrom(payload.courses).size }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        ApplyDialogTransition()
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = { Text(if (targetExisting == null) "导入好友课表" else "更新好友课表") },
-                    navigationIcon = {
-                        IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "取消") }
-                    },
-                    actions = {
-                        TextButton(
-                            onClick = {
-                                val cleanName = nickname.trim().ifEmpty { payload.nickname }
-                                val cleanSchool = schoolName.trim().ifEmpty { null }
-                                val clampedOffset = weekOffset.coerceIn(-6, 6).takeIf { it != 0 }
-                                val peer = PeerTimetable(
-                                    id = payload.memberId,
-                                    nickname = cleanName,
-                                    semesterId = targetSemesterId,
-                                    semesterName = targetSemesterName,
-                                    mode = payload.mode,
-                                    colorIndex = colorIndex,
-                                    importedAt = System.currentTimeMillis(),
-                                    courses = payload.courses,
-                                    isManual = targetExisting?.isManual,
-                                    schoolName = cleanSchool,
-                                    weekOffset = clampedOffset,
-                                    weekOneMonday = payload.weekOneMonday,
-                                    periodSchedule = payload.periodSchedule
-                                )
-                                onSave(peer, targetExisting?.id, isDifferentLocalSemester)
-                                onDismiss()
-                            }
-                        ) {
-                            Text(if (targetExisting == null) "保存" else "更新")
-                        }
-                    }
-                )
-            }
-        ) { padding ->
-            Column(
-                modifier = Modifier
-                    .padding(padding)
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+    KeyboardAwareBottomSheet(
+        title = if (targetExisting == null) "导入好友课表" else "更新好友课表",
+        onDismissRequest = onDismiss,
+        skipPartiallyExpanded = true,
+        headerActions = { sheet ->
+            TextButton(onClick = sheet.dismiss) { Text("取消") }
+            TextButton(
+                onClick = {
+                    sheet.hideKeyboard()
+                    val cleanName = nickname.trim().ifEmpty { payload.nickname }
+                    val cleanSchool = schoolName.trim().ifEmpty { null }
+                    val clampedOffset = weekOffset.coerceIn(-6, 6).takeIf { it != 0 }
+                    val peer = PeerTimetable(
+                        id = payload.memberId,
+                        nickname = cleanName,
+                        semesterId = targetSemesterId,
+                        semesterName = targetSemesterName,
+                        mode = payload.mode,
+                        colorIndex = colorIndex,
+                        importedAt = System.currentTimeMillis(),
+                        courses = payload.courses,
+                        isManual = targetExisting?.isManual,
+                        schoolName = cleanSchool,
+                        weekOffset = clampedOffset,
+                        weekOneMonday = payload.weekOneMonday,
+                        periodSchedule = payload.periodSchedule
+                    )
+                    onSave(peer, targetExisting?.id, isDifferentLocalSemester)
+                    sheet.dismiss()
+                }
             ) {
+                Text(if (targetExisting == null) "保存" else "更新")
+            }
+        }
+    ) { _ ->
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
                 if (targetExisting != null) {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
@@ -636,7 +627,6 @@ fun PeerImportConfirmDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-            }
         }
     }
 }
@@ -654,40 +644,31 @@ fun PeerEditDialog(
     var weekOffset by remember(peer) { mutableIntStateOf(peer.effectiveWeekOffset.coerceIn(-6, 6)) }
     var offsetMenuOpen by remember { mutableStateOf(false) }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        ApplyDialogTransition()
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = { Text("编辑成员") },
-                    navigationIcon = {
-                        IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "取消") }
-                    },
-                    actions = {
-                        TextButton(
-                            onClick = {
-                                val clean = nickname.trim().ifEmpty { peer.nickname }
-                                onSave(
-                                    clean,
-                                    colorIndex,
-                                    schoolName,
-                                    weekOffset
-                                )
-                                onDismiss()
-                            }
-                        ) { Text("保存") }
-                    }
-                )
-            }
-        ) { padding ->
-            Column(
-                modifier = Modifier
-                    .padding(padding)
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
+    KeyboardAwareBottomSheet(
+        title = "编辑成员",
+        onDismissRequest = onDismiss,
+        skipPartiallyExpanded = true,
+        headerActions = { sheet ->
+            TextButton(onClick = sheet.dismiss) { Text("取消") }
+            TextButton(
+                onClick = {
+                    sheet.hideKeyboard()
+                    val clean = nickname.trim().ifEmpty { peer.nickname }
+                    onSave(
+                        clean,
+                        colorIndex,
+                        schoolName,
+                        weekOffset
+                    )
+                    sheet.dismiss()
+                }
+            ) { Text("保存") }
+        }
+    ) { _ ->
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
                 OutlinedTextField(
                     value = nickname,
                     onValueChange = { nickname = if (it.length > 20) it.take(20) else it },
@@ -725,7 +706,6 @@ fun PeerEditDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            }
         }
     }
 }

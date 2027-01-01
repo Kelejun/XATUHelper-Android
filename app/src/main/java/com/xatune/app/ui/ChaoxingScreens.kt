@@ -222,9 +222,10 @@ fun ChaoxingSyncScreen(
 
                 chaoxing.error?.takeIf { it.isNotBlank() }?.let { err ->
                     item {
-                        Card(
-                            shape = RoundedCornerShape(18.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+                        ContentCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            tint = MaterialTheme.colorScheme.error,
+                            cornerRadius = 18.dp
                         ) {
                             Row(
                                 Modifier.fillMaxWidth().padding(14.dp),
@@ -513,41 +514,23 @@ fun ChaoxingCourseSelectionDialog(
     }
     val enabledCount = remember(reasons) { reasons.values.count { it.shouldFetch } }
 
-    Dialog(
+    KeyboardAwareBottomSheet(
+        title = "管理同步课程",
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        ApplyDialogTransition()
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            topBar = {
-                TopAppBar(
-                    title = { Text("管理同步课程") },
-                    navigationIcon = {
-                        IconButton(onClick = onDismiss) {
-                            Icon(Icons.Default.Close, "关闭")
-                        }
-                    }
-                )
-            }
-        ) { padding ->
-            ResponsiveWidthBox(modifier = Modifier.padding(padding).fillMaxSize()) {
-                Column(Modifier.fillMaxSize()) {
-                    if (chaoxing.isSyncing) {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    }
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        placeholder = { Text("搜索课程或班级名称") },
-                        leadingIcon = { Icon(Icons.Default.Search, null) },
-                        trailingIcon = if (query.isNotEmpty()) ({
-                            IconButton(onClick = { query = "" }) { Icon(Icons.Default.Clear, "清除") }
-                        }) else null,
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)
-                    )
-                    Row(
+        skipPartiallyExpanded = true,
+        headerActions = { sheet ->
+            TextButton(onClick = sheet.dismiss) { Text("完成") }
+        }
+    ) { _ ->
+        if (chaoxing.isSyncing) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
+        SearchCapsuleBar(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = "搜索课程或班级名称"
+        )
+        Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -572,17 +555,17 @@ fun ChaoxingCourseSelectionDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
                     )
-                    LazyColumn(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        items(sortedCourses, key = { it.id }) { course ->
+                        sortedCourses.forEachIndexed { index, course ->
                             val reason = reasons[course.id]
                             val enabled = reason?.shouldFetch == true
+                            val shape = groupedItemShape(index, sortedCourses.size)
                             Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                shape = shape,
+                                color = MaterialTheme.colorScheme.surfaceContainer,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -631,9 +614,6 @@ fun ChaoxingCourseSelectionDialog(
                             }
                         }
                     }
-                }
-            }
-        }
     }
 }
 
