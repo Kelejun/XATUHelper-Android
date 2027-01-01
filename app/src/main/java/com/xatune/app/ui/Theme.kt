@@ -9,6 +9,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable fun HelperTheme(content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
     val colors = if (Build.VERSION.SDK_INT >= 31) {
@@ -27,7 +28,17 @@ import androidx.compose.ui.platform.LocalContext
         background = Color(0xFFF8F9FF), surface = Color(0xFFF8F9FF), onSurface = Color(0xFF191C22), onSurfaceVariant = Color(0xFF434751),
         surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF0F3FA), surfaceContainer = Color(0xFFEAEEF6),
         surfaceContainerHigh = Color(0xFFE4E8F0), surfaceContainerHighest = Color(0xFFDEE2EB), outlineVariant = Color(0xFFC3C8D3))
-    MaterialTheme(colorScheme = colors, typography = Typography(), shapes = Shapes(
-        extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(16.dp),
-        large = RoundedCornerShape(20.dp), extraLarge = RoundedCornerShape(28.dp)), content = content)
+    MaterialExpressiveTheme(
+        colorScheme = colors,
+        motionScheme = MotionScheme.expressive(),
+        typography = Typography(),
+        shapes = Shapes(
+            extraSmall = RoundedCornerShape(8.dp),
+            small = RoundedCornerShape(12.dp),
+            medium = RoundedCornerShape(16.dp),
+            large = RoundedCornerShape(20.dp),
+            extraLarge = RoundedCornerShape(28.dp)
+        ),
+        content = content
+    )
 }

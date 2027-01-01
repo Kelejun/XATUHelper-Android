@@ -2,9 +2,13 @@ package com.xatune.app.ui
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
@@ -345,11 +349,196 @@ internal fun EmptyState(title: String, detail: String, icon: ImageVector = Icons
 }
 
 @Composable
-internal fun ContentCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    val colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-    val shape = RoundedCornerShape(GroupOuterRadius)
-    if (onClick == null) Card(modifier = modifier, shape = shape, colors = colors, content = content)
-    else Card(onClick = onClick, modifier = modifier, shape = shape, colors = colors, content = content)
+internal fun ContentCard(
+    modifier: Modifier = Modifier,
+    tint: Color? = null,
+    cornerRadius: Dp = GroupOuterRadius,
+    pressScale: Boolean = true,
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val containerColor = tonalCardContainerColor(tint)
+    val colors = CardDefaults.cardColors(containerColor = containerColor)
+    val shape = RoundedCornerShape(cornerRadius)
+    if (onClick == null) {
+        Card(modifier = modifier, shape = shape, colors = colors, content = content)
+    } else {
+        val interactionSource = remember { MutableInteractionSource() }
+        val scaleMod = if (pressScale) Modifier.expressivePressScale(interactionSource) else Modifier
+        Card(
+            onClick = onClick,
+            modifier = modifier.then(scaleMod),
+            shape = shape,
+            colors = colors,
+            interactionSource = interactionSource,
+            content = content
+        )
+    }
+}
+
+/**
+ * Compact card header matching the iOS XCardHeader grammar:
+ * small semantic icon + muted title + optional count/status pill + optional trailing text or action.
+ */
+@Composable
+internal fun CardHeader(
+    title: String,
+    icon: ImageVector,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    badgeText: String? = null,
+    badgeColor: Color = tint,
+    trailingText: String? = null,
+    showChevron: Boolean = false,
+    trailingContent: (@Composable () -> Unit)? = null,
+    onClick: (() -> Unit)? = null
+) {
+    val harmonizedTint = rememberHarmonizedSemantic(tint)
+    val rowModifier = if (onClick != null) {
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 2.dp)
+    } else {
+        modifier.fillMaxWidth()
+    }
+    Row(
+        modifier = rowModifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = harmonizedTint,
+            modifier = Modifier.size(16.dp)
+        )
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (!badgeText.isNullOrBlank()) {
+            StatusPill(text = badgeText, color = badgeColor)
+        }
+        Spacer(Modifier.weight(1f))
+        if (!trailingText.isNullOrBlank()) {
+            Text(
+                text = trailingText,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        trailingContent?.invoke()
+        if (showChevron) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
+
+/**
+ * Rounded square semantic icon badge with soft tinted background (Material 3 tonal equivalent of XIconBadge).
+ */
+@Composable
+internal fun SemanticIconBadge(
+    icon: ImageVector,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    size: Dp = 36.dp,
+    iconSize: Dp = 20.dp,
+    cornerRadius: Dp = 12.dp,
+    harmonize: Boolean = true
+) {
+    val resolvedTint = if (harmonize) rememberHarmonizedSemantic(tint) else tint
+    val bgAlpha = if (isSystemInDarkTheme()) 0.20f else 0.13f
+    Surface(
+        modifier = modifier.size(size),
+        shape = RoundedCornerShape(cornerRadius),
+        color = resolvedTint.copy(alpha = bgAlpha),
+        contentColor = resolvedTint
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(iconSize))
+        }
+    }
+}
+
+/**
+ * Capsule status badge used for urgent counts, tags, and course/exam states.
+ */
+@Composable
+internal fun StatusPill(
+    text: String,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = CircleShape,
+        color = color.copy(alpha = 0.14f)
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = color,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+        )
+    }
+}
+
+/**
+ * Compact capsule button for external campus web links.
+ */
+@Composable
+internal fun WebLinkCapsule(
+    title: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tint: Color = MaterialTheme.colorScheme.primary
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    Surface(
+        onClick = onClick,
+        modifier = modifier.expressivePressScale(interactionSource, pressedScale = 0.97f),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+        interactionSource = interactionSource
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
 }
 
 // --- School Year / Term hierarchical menu helpers ---
