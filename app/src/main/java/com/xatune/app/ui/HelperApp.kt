@@ -438,6 +438,7 @@ import kotlinx.coroutines.withContext
                         onDismissRequest = { openSourceLicenses = false },
                         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
                     ) {
+        ApplyDialogTransition()
                         OpenSourceLicensesScreen(onBack = { openSourceLicenses = false })
                     }
                 }

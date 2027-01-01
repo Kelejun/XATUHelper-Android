@@ -18,6 +18,7 @@ import androidx.compose.ui.window.DialogProperties
     val context = LocalContext.current
     val text = remember { context.assets.open("privacy-policy.txt").bufferedReader().use { it.readText() } }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        ApplyDialogTransition()
         Scaffold(topBar = { TopAppBar(title = { Text("隐私政策") }, navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "关闭隐私政策") } }) }) { padding ->
             Text(text, Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), style = MaterialTheme.typography.bodyLarge)
         }

@@ -14,7 +14,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogWindowProvider
 
 /** Finite Compose animations inherit Android's animator duration scale, including zero. */
 object AppMotion {
@@ -32,7 +34,10 @@ object AppMotion {
     key(target) {
         val progress = remember { Animatable(0f) }
         val spatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
-        LaunchedEffect(Unit) { progress.animateTo(1f, spatialSpec) }
+        LaunchedEffect(Unit) {
+            withFrameNanos { }
+            progress.animateTo(1f, spatialSpec)
+        }
         Box(modifier.fillMaxSize().graphicsLayer {
             alpha = progress.value.coerceIn(0f, 1f)
             translationX = direction * 20.dp.toPx() * (1f - progress.value)
@@ -67,23 +72,15 @@ object AppMotion {
 }
 
 /**
- * Smooth vertical lift + fade entrance wrapper for full-screen or custom Compose Dialogs.
+ * Binds hardware-accelerated Android Window enter/exit animations (RenderThread) to a Dialog.
+ * Avoids main-thread Compose animation jank during heavy first-frame dialog inflation.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable internal fun ExpressiveDialogContainer(
-    modifier: Modifier = Modifier,
-    content: @Composable BoxScope.() -> Unit
-) {
-    val progress = remember { Animatable(0f) }
-    val spatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
-    LaunchedEffect(Unit) { progress.animateTo(1f, spatialSpec) }
-    Box(
-        modifier = modifier.graphicsLayer {
-            alpha = progress.value.coerceIn(0f, 1f)
-            translationY = 20.dp.toPx() * (1f - progress.value)
-        },
-        content = content
-    )
+@Composable internal fun ApplyDialogTransition() {
+    val view = LocalView.current
+    SideEffect {
+        val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+        window.setWindowAnimations(com.xatune.app.R.style.XatuneDialogAnimation)
+    }
 }
 
 /** Used inside finite-height columns; outgoing progress/content collapses smoothly. */

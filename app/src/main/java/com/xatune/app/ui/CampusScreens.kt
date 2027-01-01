@@ -669,7 +669,7 @@ fun CalendarScreen(controller: CampusController, onBack: () -> Unit, showDiagnos
     }
 
     if (image) Dialog(onDismissRequest = { image = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-        ExpressiveDialogContainer(Modifier.fillMaxSize()) {
+        ApplyDialogTransition()
         val pageUrl = state.calendar?.pageUrl.orEmpty()
         val canOpenBrowser = pageUrl.startsWith("http://") || pageUrl.startsWith("https://")
         val isDemoCalendar = state.calendar?.imageUrl?.startsWith("demo://") == true
@@ -794,7 +794,6 @@ fun CalendarScreen(controller: CampusController, onBack: () -> Unit, showDiagnos
                     }
                 }
             }
-        }
         }
     }
 }

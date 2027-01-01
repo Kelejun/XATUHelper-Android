@@ -458,6 +458,7 @@ fun PeerImportConfirmDialog(
     val blockCount = remember(payload) { courseBlocksFrom(payload.courses).size }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        ApplyDialogTransition()
         Scaffold(
             topBar = {
                 TopAppBar(
@@ -654,6 +655,7 @@ fun PeerEditDialog(
     var offsetMenuOpen by remember { mutableStateOf(false) }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        ApplyDialogTransition()
         Scaffold(
             topBar = {
                 TopAppBar(

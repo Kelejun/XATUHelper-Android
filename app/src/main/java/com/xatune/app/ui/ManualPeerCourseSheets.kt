@@ -114,6 +114,7 @@ fun ManualPeerCreateDialog(
     var offsetMenuOpen by remember { mutableStateOf(false) }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        ApplyDialogTransition()
         Scaffold(
             topBar = {
                 TopAppBar(
@@ -206,6 +207,7 @@ fun ManualPeerCourseManagerDialog(
     }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        ApplyDialogTransition()
         Scaffold(
             topBar = {
                 TopAppBar(
@@ -432,6 +434,7 @@ fun ManualPeerCourseEditorDialog(
     val clampedDefaultWeek = (defaultWeek + peer.effectiveWeekOffset).coerceIn(1, 30)
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        ApplyDialogTransition()
         Scaffold(
             topBar = {
                 TopAppBar(

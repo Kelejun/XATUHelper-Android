@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -41,33 +40,40 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardHide
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 class KeyboardAwareBottomSheetScope(
     val imeVisible: Boolean,
@@ -75,7 +81,7 @@ class KeyboardAwareBottomSheetScope(
     val dismiss: () -> Unit
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun KeyboardAwareBottomSheet(
     title: String,
@@ -86,8 +92,34 @@ fun KeyboardAwareBottomSheet(
     footer: (@Composable ColumnScope.(KeyboardAwareBottomSheetScope) -> Unit)? = null,
     content: @Composable ColumnScope.(KeyboardAwareBottomSheetScope) -> Unit
 ) {
+    val scope = rememberCoroutineScope()
+    val enterSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    val exitSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+    val sheetProgress = remember { Animatable(0f) }
+    var isDismissing by remember { mutableStateOf(false) }
+
+    val focusManagerRef = remember { arrayOfNulls<androidx.compose.ui.focus.FocusManager>(1) }
+    val keyboardRef = remember { arrayOfNulls<androidx.compose.ui.platform.SoftwareKeyboardController>(1) }
+    val hideKeyboard: () -> Unit = {
+        focusManagerRef[0]?.clearFocus(force = true)
+        keyboardRef[0]?.hide()
+    }
+    val requestDismiss: () -> Unit = {
+        if (dismissEnabled && !isDismissing) {
+            isDismissing = true
+            hideKeyboard()
+            scope.launch {
+                try {
+                    sheetProgress.animateTo(0f, exitSpec)
+                } finally {
+                    onDismissRequest()
+                }
+            }
+        }
+    }
+
     Dialog(
-        onDismissRequest = { if (dismissEnabled) onDismissRequest() },
+        onDismissRequest = requestDismiss,
         properties = DialogProperties(
             dismissOnBackPress = dismissEnabled,
             dismissOnClickOutside = false,
@@ -99,6 +131,7 @@ fun KeyboardAwareBottomSheet(
         SideEffect {
             val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
             WindowCompat.setDecorFitsSystemWindows(window, false)
+            window.setWindowAnimations(0)
             window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             window.setDimAmount(0f)
             window.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
@@ -112,47 +145,49 @@ fun KeyboardAwareBottomSheet(
 
         val focusManager = LocalFocusManager.current
         val keyboardController = LocalSoftwareKeyboardController.current
-        val density = LocalDensity.current
-        val scope = rememberCoroutineScope()
-
-        val imeVisible = WindowInsets.ime.getBottom(density) > 0
-        val hideKeyboard: () -> Unit = {
-            focusManager.clearFocus(force = true)
-            keyboardController?.hide()
+        SideEffect {
+            focusManagerRef[0] = focusManager
+            keyboardRef[0] = keyboardController
         }
-        val dismiss: () -> Unit = {
-            if (dismissEnabled) {
-                hideKeyboard()
-                onDismissRequest()
+        val density = LocalDensity.current
+
+        LaunchedEffect(Unit) {
+            withFrameNanos { }
+            if (!isDismissing) {
+                sheetProgress.animateTo(1f, enterSpec)
             }
         }
-        val sheetScope = remember(imeVisible, hideKeyboard, dismiss) {
+
+        val imeVisible = WindowInsets.ime.getBottom(density) > 0
+        val sheetScope = remember(imeVisible, hideKeyboard, requestDismiss) {
             KeyboardAwareBottomSheetScope(
                 imeVisible = imeVisible,
                 hideKeyboard = hideKeyboard,
-                dismiss = dismiss
+                dismiss = requestDismiss
             )
         }
 
+        val defaultHeightPx = with(density) { 360.dp.toPx() }
+        var sheetHeightPx by remember { mutableFloatStateOf(defaultHeightPx) }
         val dragOffsetPx = remember { Animatable(0f) }
         val dismissThresholdPx = with(density) { 72.dp.toPx() }
         val dismissVelocityPx = with(density) { 600.dp.toPx() }
-        val dismissProgress = (dragOffsetPx.value / dismissThresholdPx).coerceIn(0f, 1f)
-        val scrimColor = BottomSheetDefaults.ScrimColor.let {
-            it.copy(alpha = it.alpha * (1f - dismissProgress))
-        }
 
         Box(Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(scrimColor)
+                    .graphicsLayer {
+                        val dragProgress = (dragOffsetPx.value / dismissThresholdPx).coerceIn(0f, 1f)
+                        alpha = (sheetProgress.value * (1f - dragProgress)).coerceIn(0f, 1f)
+                    }
+                    .background(BottomSheetDefaults.ScrimColor)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
-                        enabled = dismissEnabled,
+                        enabled = dismissEnabled && !isDismissing,
                         onClickLabel = "关闭",
-                        onClick = dismiss
+                        onClick = requestDismiss
                     )
             )
             Box(
@@ -170,7 +205,13 @@ fun KeyboardAwareBottomSheet(
                         .fillMaxWidth()
                         .widthIn(max = BottomSheetDefaults.SheetMaxWidth)
                         .then(if (sheetTestTag != null) Modifier.testTag(sheetTestTag) else Modifier)
-                        .offset { IntOffset(0, dragOffsetPx.value.roundToInt().coerceAtLeast(0)) }
+                        .onSizeChanged { size ->
+                            if (size.height > 0) sheetHeightPx = size.height.toFloat()
+                        }
+                        .graphicsLayer {
+                            val slideDistance = sheetHeightPx.coerceAtLeast(1f)
+                            translationY = ((1f - sheetProgress.value) * slideDistance + dragOffsetPx.value).coerceAtLeast(0f)
+                        }
                         .pointerInput(Unit) {
                             detectTapGestures(onTap = { hideKeyboard() })
                         }
@@ -185,7 +226,7 @@ fun KeyboardAwareBottomSheet(
                                 .fillMaxWidth()
                                 .draggable(
                                     orientation = Orientation.Vertical,
-                                    enabled = dismissEnabled,
+                                    enabled = dismissEnabled && !isDismissing,
                                     state = rememberDraggableState { delta ->
                                         scope.launch {
                                             val next = (dragOffsetPx.value + delta).coerceAtLeast(0f)
@@ -194,7 +235,7 @@ fun KeyboardAwareBottomSheet(
                                     },
                                     onDragStopped = { velocity ->
                                         if (dragOffsetPx.value > dismissThresholdPx || velocity > dismissVelocityPx) {
-                                            dismiss()
+                                            requestDismiss()
                                         } else {
                                             scope.launch {
                                                 dragOffsetPx.animateTo(

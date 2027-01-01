@@ -175,6 +175,7 @@ fun TimetableShareDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
+        ApplyDialogTransition()
         Scaffold(
             topBar = {
                 TopAppBar(

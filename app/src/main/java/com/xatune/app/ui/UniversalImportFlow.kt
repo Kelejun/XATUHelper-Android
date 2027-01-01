@@ -137,6 +137,7 @@ fun UniversalImportDialog(
     }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        ApplyDialogTransition()
         BackHandler { popOrDismiss() }
         Surface(Modifier.fillMaxSize()) {
             when (val route = backStack.last()) {

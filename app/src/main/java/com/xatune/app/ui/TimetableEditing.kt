@@ -274,7 +274,7 @@ fun TimetableEditDialog(
     }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        ExpressiveDialogContainer(Modifier.fillMaxSize()) {
+        ApplyDialogTransition()
         Scaffold(
             topBar = {
                 TopAppBar(
@@ -604,7 +604,6 @@ fun TimetableEditDialog(
                 }
             }
         }
-        }
     }
 
     proposedEdits?.let { pendingEdits ->
@@ -639,7 +638,7 @@ fun TimetableHistoryDialog(
     var undo by remember { mutableStateOf<TimetableEdit?>(null) }
     var repair by remember { mutableStateOf<Pair<TimetableEdit, List<TimetableConflict>>?>(null) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        ExpressiveDialogContainer(Modifier.fillMaxSize()) {
+        ApplyDialogTransition()
         Scaffold(
             topBar = {
                 TopAppBar(
@@ -801,7 +800,6 @@ fun TimetableHistoryDialog(
                     }
                 }
             }
-        }
         }
     }
     undo?.let { edit ->

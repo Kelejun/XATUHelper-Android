@@ -1245,6 +1245,7 @@ private fun ScheduleCoursePickerDialog(
         if (q.isEmpty()) courses else courses.filter { it.contains(q, ignoreCase = true) }
     }
     Dialog(onDismissRequest = onDismiss) {
+        ApplyDialogTransition()
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,

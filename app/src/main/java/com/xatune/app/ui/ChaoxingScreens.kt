@@ -517,6 +517,7 @@ fun ChaoxingCourseSelectionDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
+        ApplyDialogTransition()
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             topBar = {
@@ -706,6 +707,7 @@ fun ChaoxingLoginDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
+        ApplyDialogTransition()
         Scaffold(modifier = Modifier.fillMaxSize(),
             topBar = {
                 TopAppBar(

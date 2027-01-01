@@ -19,6 +19,7 @@ fun CalendarCorrectionEditor(current: SchoolCalendar, original: SchoolCalendar, 
     val draft = CalendarCorrection(spans, notes.lines())
     val error = draft.error()
     Dialog(onDismissRequest = { if (!busy) close() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        ApplyDialogTransition()
         Surface(Modifier.fillMaxSize().testTag("calendarEditor")) {
             Column(Modifier.safeDrawingPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {

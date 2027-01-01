@@ -219,36 +219,35 @@ fun WhatsNewDialog(
         },
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        ExpressiveDialogContainer {
-            Surface(
-                shape = RoundedCornerShape(28.dp),
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 0.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 520.dp)
-                    .fillMaxHeight(0.90f)
-                    .padding(horizontal = 12.dp, vertical = 16.dp)
-                    .testTag("whatsNewDialog")
-            ) {
-                ExpressiveTabContent(
-                    targetState = showFullChangelog,
-                    modifier = Modifier.fillMaxSize(),
-                    label = "whatsNewPage"
-                ) { fullChangelog ->
-                    if (fullChangelog) {
-                        WhatsNewFullChangelogContent(
-                            release = release,
-                            onBack = { showFullChangelog = false }
-                        )
-                    } else {
-                        WhatsNewOverviewContent(
-                            release = release,
-                            onShowChangelog = { showFullChangelog = true },
-                            onOpenSupport = onOpenSupport,
-                            onContinue = onContinue
-                        )
-                    }
+        ApplyDialogTransition()
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 520.dp)
+                .fillMaxHeight(0.90f)
+                .padding(horizontal = 12.dp, vertical = 16.dp)
+                .testTag("whatsNewDialog")
+        ) {
+            ExpressiveTabContent(
+                targetState = showFullChangelog,
+                modifier = Modifier.fillMaxSize(),
+                label = "whatsNewPage"
+            ) { fullChangelog ->
+                if (fullChangelog) {
+                    WhatsNewFullChangelogContent(
+                        release = release,
+                        onBack = { showFullChangelog = false }
+                    )
+                } else {
+                    WhatsNewOverviewContent(
+                        release = release,
+                        onShowChangelog = { showFullChangelog = true },
+                        onOpenSupport = onOpenSupport,
+                        onContinue = onContinue
+                    )
                 }
             }
         }
