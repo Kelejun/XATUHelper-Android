@@ -112,11 +112,140 @@ fun sourceFor(table: Timetable, block: CourseBlock, weeks: List<Int>): EditSourc
 }
 
 data class TimetableConflict(val name: String, val weeks: List<Int>)
-fun timetableConflicts(after: Timetable, edit: TimetableEdit, hideRemoteCourses: Boolean = true): List<TimetableConflict> {
-    val added = after.courses.filter { it.localId?.startsWith(edit.prefix) == true }
-    val others = after.courses.filter { it.localId?.startsWith(edit.prefix) != true && it.shouldDisplay(hideRemoteCourses) }
+
+fun timetableConflicts(after: Timetable, edit: TimetableEdit, hideRemoteCourses: Boolean = true): List<TimetableConflict> =
+    timetableConflicts(after, listOf(edit), hideRemoteCourses)
+
+fun timetableConflicts(
+    after: Timetable,
+    edits: List<TimetableEdit>,
+    hideRemoteCourses: Boolean = true
+): List<TimetableConflict> {
+    if (edits.isEmpty()) return emptyList()
+    val prefixes = edits.map { it.prefix }
+    val added = after.courses.filter { course ->
+        course.localId?.let { id -> prefixes.any { id.startsWith(it) } } == true
+    }
+    val others = after.courses.filter { course ->
+        course.localId?.let { id -> prefixes.any { id.startsWith(it) } } != true &&
+            course.shouldDisplay(hideRemoteCourses)
+    }
     return others.groupBy { it.key to it.name }.values.mapNotNull { entries ->
-        val weeks = entries.flatMap { other -> added.filter { it.day == other.day && it.period == other.period }.flatMap { it.weeks.intersect(other.weeks.toSet()) } }.distinct().sorted()
+        val weeks = entries.flatMap { other ->
+            added.filter { it.day == other.day && it.period == other.period }
+                .flatMap { it.weeks.intersect(other.weeks.toSet()) }
+        }.distinct().sorted()
         if (weeks.isEmpty()) null else TimetableConflict(entries.first().name, weeks)
     }
 }
+
+private data class SlotAggregationKey(
+    val key: String,
+    val name: String,
+    val teacher: String,
+    val room: String,
+    val day: Int,
+    val start: Int,
+    val end: Int
+)
+
+private fun CourseBlock.aggregationKey(): SlotAggregationKey =
+    SlotAggregationKey(key, name, teacher, room, day, start, end)
+
+private fun CourseBlock.matchesSameCourse(target: CourseBlock): Boolean {
+    val targetKey = target.key.trim()
+    val selfKey = key.trim()
+    if (targetKey.isNotEmpty() && selfKey.isNotEmpty()) {
+        return selfKey == targetKey
+    }
+    val targetName = target.name.trim()
+    val selfName = name.trim()
+    return targetName.isNotEmpty() && selfName == targetName
+}
+
+/**
+ * Returns all weekly slots belonging to the same course as [target], sorted by (day, start, end, id).
+ * Always includes [target]. Matches by trimmed non-empty course key first, falling back to course name.
+ */
+fun sameCourseSlots(
+    table: Timetable,
+    target: CourseBlock,
+    hideRemoteCourses: Boolean = true
+): List<CourseBlock> {
+    val includeRemote = !hideRemoteCourses || target.isRemote
+    val grouped = linkedMapOf<SlotAggregationKey, Pair<CourseBlock, MutableSet<Int>>>()
+    for (week in 1..30) {
+        blocksFor(table.courses, week).forEach { candidate ->
+            if (!includeRemote && candidate.isRemote) return@forEach
+            if (!candidate.matchesSameCourse(target)) return@forEach
+            val k = candidate.aggregationKey()
+            val existing = grouped[k]
+            if (existing == null) {
+                grouped[k] = candidate to candidate.weeks.toMutableSet()
+            } else {
+                existing.second.addAll(candidate.weeks)
+            }
+        }
+    }
+    val targetKey = target.aggregationKey()
+    if (targetKey !in grouped) {
+        grouped[targetKey] = target to target.weeks.toMutableSet()
+    }
+    return grouped.values.map { (block, weeks) ->
+        val sortedWeeks = weeks.filter { it in 1..30 }.sorted()
+        block.copy(weeks = sortedWeeks)
+    }.sortedWith(compareBy({ it.day }, { it.start }, { it.end }, { it.id }))
+}
+
+/**
+ * Builds independent MOVE edits for each selected slot whose weeks intersect [selectedWeeks].
+ * Pass null for [targetDay], [targetStart], or [roomInput] to keep each slot's original value.
+ */
+fun buildBatchMoveEdits(
+    table: Timetable,
+    slots: List<CourseBlock>,
+    selectedWeeks: Set<Int>,
+    targetDay: Int?,
+    targetStart: Int?,
+    roomInput: String?,
+    weekOffset: Int
+): List<TimetableEdit> = slots
+    .sortedWith(compareBy({ it.day }, { it.start }, { it.end }, { it.id }))
+    .mapNotNull { slot ->
+        val slotWeeks = selectedWeeks.intersect(slot.weeks.toSet()).filter { it in 1..30 }.sorted()
+        if (slotWeeks.isEmpty()) return@mapNotNull null
+        val destDay = targetDay ?: slot.day
+        val destStart = targetStart ?: slot.start
+        val destRoom = roomInput ?: slot.room
+        if (destDay == slot.day && destStart == slot.start && destRoom == slot.room && weekOffset == 0) {
+            return@mapNotNull null
+        }
+        TimetableEdit(
+            kind = EditKind.MOVE,
+            source = sourceFor(table, slot, slotWeeks),
+            destination = EditDestination(
+                day = destDay,
+                start = destStart,
+                room = destRoom,
+                weekOffset = weekOffset
+            )
+        )
+    }
+
+/**
+ * Builds independent REMOVE edits for each selected slot whose weeks intersect [selectedWeeks].
+ */
+fun buildBatchRemoveEdits(
+    table: Timetable,
+    slots: List<CourseBlock>,
+    selectedWeeks: Set<Int>
+): List<TimetableEdit> = slots
+    .sortedWith(compareBy({ it.day }, { it.start }, { it.end }, { it.id }))
+    .mapNotNull { slot ->
+        val slotWeeks = selectedWeeks.intersect(slot.weeks.toSet()).filter { it in 1..30 }.sorted()
+        if (slotWeeks.isEmpty()) return@mapNotNull null
+        TimetableEdit(
+            kind = EditKind.REMOVE,
+            source = sourceFor(table, slot, slotWeeks)
+        )
+    }

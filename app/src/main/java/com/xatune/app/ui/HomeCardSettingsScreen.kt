@@ -154,13 +154,13 @@ internal fun HomeCardSettingsScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                                    .padding(horizontal = 12.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(32.dp)
+                                        .size(width = 24.dp, height = 40.dp)
                                         .draggableHandle(
                                             onDragStarted = {
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -178,77 +178,93 @@ internal fun HomeCardSettingsScreen(
                                         imageVector = Icons.Default.DragHandle,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(20.dp)
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
-
-                                SemanticIconBadge(
-                                    icon = homeCardIcon(card),
-                                    tint = homeCardTint(card, dark),
-                                    size = 34.dp,
-                                    iconSize = 18.dp,
-                                    cornerRadius = 10.dp,
-                                    modifier = Modifier.graphicsLayer { alpha = if (isEnabled) 1f else 0.45f }
-                                )
 
                                 Column(
                                     modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Text(
-                                        text = card.title,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = if (isEnabled) {
-                                            MaterialTheme.colorScheme.onSurface
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = card.subtitle,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    IconButton(
-                                        onClick = { moveCard(index, index - 1) },
-                                        enabled = index > 0,
-                                        modifier = Modifier.size(28.dp)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Default.KeyboardArrowUp,
-                                            contentDescription = "上移 ${card.title}",
-                                            modifier = Modifier.size(18.dp)
+                                        SemanticIconBadge(
+                                            icon = homeCardIcon(card),
+                                            tint = homeCardTint(card, dark),
+                                            size = 32.dp,
+                                            iconSize = 18.dp,
+                                            cornerRadius = 10.dp,
+                                            modifier = Modifier.graphicsLayer { alpha = if (isEnabled) 1f else 0.45f }
+                                        )
+                                        Text(
+                                            text = card.title,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.Medium,
+                                            color = if (isEnabled) {
+                                                MaterialTheme.colorScheme.onSurface
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Switch(
+                                            checked = isEnabled,
+                                            onCheckedChange = { checked ->
+                                                val nextHidden = hiddenSet.toMutableSet()
+                                                if (checked) nextHidden.remove(card) else nextHidden.add(card)
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onSaveHidden(nextHidden)
+                                            }
                                         )
                                     }
-                                    IconButton(
-                                        onClick = { moveCard(index, index + 1) },
-                                        enabled = index < visibleCards.lastIndex,
-                                        modifier = Modifier.size(28.dp)
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Default.KeyboardArrowDown,
-                                            contentDescription = "下移 ${card.title}",
-                                            modifier = Modifier.size(18.dp)
+                                        Text(
+                                            text = card.subtitle,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
                                         )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            IconButton(
+                                                onClick = { moveCard(index, index - 1) },
+                                                enabled = index > 0,
+                                                modifier = Modifier.size(28.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.KeyboardArrowUp,
+                                                    contentDescription = "上移 ${card.title}",
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = { moveCard(index, index + 1) },
+                                                enabled = index < visibleCards.lastIndex,
+                                                modifier = Modifier.size(28.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.KeyboardArrowDown,
+                                                    contentDescription = "下移 ${card.title}",
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
                                     }
                                 }
-
-                                Switch(
-                                    checked = isEnabled,
-                                    onCheckedChange = { checked ->
-                                        val nextHidden = hiddenSet.toMutableSet()
-                                        if (checked) nextHidden.remove(card) else nextHidden.add(card)
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onSaveHidden(nextHidden)
-                                    }
-                                )
                             }
                         }
                     }

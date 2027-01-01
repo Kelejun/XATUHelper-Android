@@ -474,6 +474,11 @@ fun CalendarScreen(controller: CampusController, onBack: () -> Unit, showDiagnos
     val editScope = rememberCoroutineScope()
     LaunchedEffect(Unit) { controller.calendar() }
     val calendar = state.calendar
+    val dark = isSystemInDarkTheme()
+    val context = LocalContext.current
+    val hasLocalImage = remember(calendar?.imagePath) {
+        calendar?.imagePath?.let { it.isNotBlank() && java.io.File(it).isFile } == true
+    }
 
     CampusFrame(
         title = "校历",
@@ -521,27 +526,68 @@ fun CalendarScreen(controller: CampusController, onBack: () -> Unit, showDiagnos
                     )
                 }
             } else {
+                val isDemoCalendar = calendar.imageUrl.startsWith("demo://")
+                val hasWebUrl = calendar.pageUrl.startsWith("http://") || calendar.pageUrl.startsWith("https://")
                 item {
-                    Card(
-                        Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(24.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+                    ContentCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        tint = CampusSemanticColors.holiday(dark)
                     ) {
-                        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Icon(Icons.Default.EventAvailable, null, Modifier.size(26.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(calendar.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                                    Text("识别于 ${moneyTime(calendar.fetchedAt)}", style = MaterialTheme.typography.labelSmall)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            CardHeader(
+                                title = "官方校历",
+                                icon = Icons.Default.EventAvailable,
+                                tint = CampusSemanticColors.holiday(dark),
+                                trailingText = "识别于 ${moneyTime(calendar.fetchedAt)}"
+                            )
+                            Text(
+                                text = calendar.title,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+
+                item {
+                    val imageSubtitle = when {
+                        hasLocalImage -> "点击查看可缩放高清原图"
+                        isDemoCalendar -> "示例模式暂无原图，点击查看说明"
+                        else -> "本地未缓存，点击查看或重新获取"
+                    }
+                    GroupedSection(title = "原图与校正") {
+                        item { shape ->
+                            GroupedNavigationRow(
+                                shape = shape,
+                                title = "查看校历原图",
+                                subtitle = imageSubtitle,
+                                icon = Icons.Default.Image,
+                                iconContainerColor = CampusSemanticColors.course(dark).copy(alpha = if (dark) 0.20f else 0.13f),
+                                iconTint = CampusSemanticColors.course(dark),
+                                onClick = { image = true }
+                            )
+                        }
+                        item { shape ->
+                            GroupedNavigationRow(
+                                shape = shape,
+                                title = "手动校正",
+                                subtitle = "修正识别偏差的学期起止日期或备注",
+                                icon = Icons.Default.EditCalendar,
+                                iconContainerColor = CampusSemanticColors.exam(dark).copy(alpha = if (dark) 0.20f else 0.13f),
+                                iconTint = CampusSemanticColors.exam(dark),
+                                enabled = !state.busy,
+                                onClick = {
+                                    editScope.launch {
+                                        original = controller.originalCalendar()
+                                        editing = original != null
+                                    }
                                 }
-                            }
-                            if (calendar.imagePath.isNotBlank()) {
-                                FilledTonalButton(onClick = { image = true }) {
-                                    Icon(Icons.Default.Image, null, Modifier.size(18.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("查看校历原图")
-                                }
-                            }
+                            )
                         }
                     }
                 }
@@ -628,33 +674,128 @@ fun CalendarScreen(controller: CampusController, onBack: () -> Unit, showDiagnos
     }
 
     if (image) Dialog(onDismissRequest = { image = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        val pageUrl = state.calendar?.pageUrl.orEmpty()
+        val canOpenBrowser = pageUrl.startsWith("http://") || pageUrl.startsWith("https://")
+        val isDemoCalendar = state.calendar?.imageUrl?.startsWith("demo://") == true
         Surface(Modifier.fillMaxSize()) {
-            Column(Modifier.safeDrawingPadding()) {
-                TextButton(onClick = { image = false }) { Text("关闭原图") }
-                val bitmap by produceState<android.graphics.Bitmap?>(null, state.calendar?.imagePath) {
-                    value = withContext(Dispatchers.IO) {
-                        state.calendar?.imagePath?.let {
-                            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                            android.graphics.BitmapFactory.decodeFile(it, bounds)
-                            var sample = 1
-                            while (bounds.outWidth / sample > 4096 || bounds.outHeight / sample > 4096 || bounds.outWidth.toLong() * bounds.outHeight / sample / sample > 12_000_000) sample *= 2
-                            android.graphics.BitmapFactory.decodeFile(it, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = { image = false }) { Text("关闭") }
+                    Text(
+                        text = "官方校历原图",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (canOpenBrowser) {
+                        TextButton(onClick = {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(pageUrl)))
+                            }
+                        }) {
+                            Text("浏览器打开")
                         }
                     }
                 }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                var loadingImage by remember(state.calendar?.imagePath) { mutableStateOf(hasLocalImage) }
+                val bitmap by produceState<android.graphics.Bitmap?>(null, state.calendar?.imagePath) {
+                    val path = state.calendar?.imagePath
+                    if (path.isNullOrBlank() || !java.io.File(path).isFile) {
+                        loadingImage = false
+                        value = null
+                        return@produceState
+                    }
+                    loadingImage = true
+                    value = withContext(Dispatchers.IO) {
+                        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        android.graphics.BitmapFactory.decodeFile(path, bounds)
+                        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                            null
+                        } else {
+                            var sample = 1
+                            while (bounds.outWidth / sample > 4096 || bounds.outHeight / sample > 4096 || bounds.outWidth.toLong() * bounds.outHeight / sample / sample > 12_000_000) sample *= 2
+                            android.graphics.BitmapFactory.decodeFile(path, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+                        }
+                    }
+                    loadingImage = false
+                }
                 var scale by remember { mutableFloatStateOf(1f) }
                 var offset by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
-                bitmap?.let {
-                    Image(
-                        it.asImageBitmap(),
-                        "官方校历原图",
-                        Modifier.fillMaxSize().pointerInput(Unit) {
-                            detectTransformGestures { _, pan, zoom, _ ->
-                                scale = (scale * zoom).coerceIn(1f, 6f)
-                                offset = if (scale == 1f) androidx.compose.ui.geometry.Offset.Zero else offset + pan
+                val loaded = bitmap
+                when {
+                    loaded != null -> {
+                        Image(
+                            loaded.asImageBitmap(),
+                            "官方校历原图",
+                            Modifier.fillMaxSize().pointerInput(Unit) {
+                                detectTransformGestures { _, pan, zoom, _ ->
+                                    scale = (scale * zoom).coerceIn(1f, 6f)
+                                    offset = if (scale == 1f) androidx.compose.ui.geometry.Offset.Zero else offset + pan
+                                }
+                            }.graphicsLayer { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y }
+                        )
+                    }
+                    loadingImage -> {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator()
+                        }
+                    }
+                    else -> {
+                        Box(
+                            modifier = Modifier.fillMaxSize().padding(24.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            ContentCard(modifier = Modifier.fillMaxWidth()) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(24.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    SemanticIconBadge(
+                                        icon = Icons.Default.Image,
+                                        tint = CampusSemanticColors.course(dark),
+                                        size = 48.dp,
+                                        iconSize = 24.dp,
+                                        cornerRadius = 16.dp
+                                    )
+                                    Text(
+                                        text = if (isDemoCalendar) "示例模式暂无原图" else "本地暂未缓存校历原图",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = if (isDemoCalendar) {
+                                            "登录学校账号并连接校园网后，可自动下载并查看可缩放的官方校历原图。"
+                                        } else {
+                                            "请在连接校园网后重新获取校历，或在浏览器中打开教务处原页面。"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    if (!isDemoCalendar) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            Button(onClick = { image = false; controller.calendar(true) }) {
+                                                Text("重新获取校历")
+                                            }
+                                            if (canOpenBrowser) {
+                                                OutlinedButton(onClick = {
+                                                    runCatching {
+                                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(pageUrl)))
+                                                    }
+                                                }) {
+                                                    Text("浏览器打开")
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
-                        }.graphicsLayer { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y }
-                    )
+                        }
+                    }
                 }
             }
         }

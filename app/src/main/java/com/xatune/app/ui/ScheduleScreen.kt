@@ -35,6 +35,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.EventNote
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -668,7 +669,7 @@ private fun ScheduleDayModeContent(
         ) {
             if (dataIndex.activeDays.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                    EmptyState("暂无日程安排", "点击右上角 + 添加日程、作业或考试。", Icons.Default.EventNote)
+                    EmptyState("暂无日程安排", "点击右上角 + 添加日程、作业或考试。", Icons.AutoMirrored.Filled.EventNote)
                 }
             } else {
                 ResponsiveWidthBox(modifier = Modifier.fillMaxSize()) {
@@ -732,7 +733,7 @@ private fun ScheduleDayCard(
     val fullDateHeader = "$dateHeader $weekdayText"
 
     ContentCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -777,8 +778,20 @@ private fun ScheduleDayCard(
                     weekNumber?.let {
                         Text("第 $it 周", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    IconButton(onClick = onAddForDay, modifier = Modifier.size(30.dp)) {
-                        Icon(Icons.Default.Add, "在该日添加日程", Modifier.size(18.dp))
+                    Surface(
+                        onClick = onAddForDay,
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Default.Add,
+                                "在该日添加日程",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -892,25 +905,12 @@ private fun ScheduleDayCard(
 private fun TimelineMarker(accent: Color, highlighted: Boolean) {
     Box(
         modifier = Modifier
-            .padding(top = 5.dp)
-            .size(16.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        if (highlighted) {
-            Box(
-                Modifier
-                    .size(16.dp)
-                    .clip(CircleShape)
-                    .background(accent.copy(alpha = 0.22f))
-            )
-        }
-        Box(
-            Modifier
-                .size(8.dp)
-                .clip(CircleShape)
-                .background(accent)
-        )
-    }
+            .padding(top = 4.dp)
+            .width(3.dp)
+            .height(28.dp)
+            .clip(RoundedCornerShape(2.dp))
+            .background(if (highlighted) accent else accent.copy(alpha = 0.78f))
+    )
 }
 
 @Composable
@@ -1244,18 +1244,16 @@ private fun ScheduleDeadlineBoardContent(
                         if (completed.isNotEmpty()) {
                             item(key = "completed_header") {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.animateItem()) {
-                                    Surface(
+                                    ContentCard(
                                         onClick = { showCompleted = !showCompleted },
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Row(
-                                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                                            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 13.dp),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text("已完成（${completed.size}）", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+                                            Text("已完成（${completed.size}）", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                                             Icon(if (showCompleted) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
                                         }
                                     }
@@ -1340,18 +1338,7 @@ private fun DdlBoardRow(
                         )
                         if (!showChecked && item.resolvedDeadlineMillis != null) {
                             val badgeColor = countdown.second ?: MaterialTheme.colorScheme.onSurfaceVariant
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = badgeColor.copy(alpha = 0.12f)
-                            ) {
-                                Text(
-                                    countdown.first,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = badgeColor
-                                )
-                            }
+                            StatusPill(text = countdown.first, color = badgeColor)
                         }
                     }
                     val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
