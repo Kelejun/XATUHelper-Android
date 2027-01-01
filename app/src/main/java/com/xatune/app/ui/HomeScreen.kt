@@ -511,7 +511,7 @@ private fun HomeStandaloneEmptyCard(
         ) {
             SemanticIconBadge(
                 icon = Icons.Default.CalendarMonth,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = CampusSemanticColors.course(isSystemInDarkTheme()),
                 size = 48.dp,
                 iconSize = 24.dp,
                 cornerRadius = 16.dp
@@ -599,13 +599,6 @@ private fun HomeFocusCourseCard(
         block.room.takeIf { it.isNotBlank() },
         block.teacher.takeIf { it.isNotBlank() }
     ).joinToString(" · ")
-
-    val interactionSource = remember { MutableInteractionSource() }
-    val containerColor = tonalCardContainerColor(
-        tint = courseColors.accent,
-        lightAlpha = 0.12f,
-        darkAlpha = 0.20f
-    )
 
     ContentCard(
         modifier = modifier,
@@ -702,7 +695,7 @@ private fun HomeTodayScheduleCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(18.dp),
+                .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             CardHeader(
@@ -880,7 +873,7 @@ private fun HomeUpcomingDeadlinesCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(18.dp),
+                .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             CardHeader(
@@ -957,7 +950,7 @@ private fun HomeUpcomingDeadlinesCard(
                 }
             )
 
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 deadlines.forEachIndexed { idx, item ->
                     val ddl = item.resolvedDeadlineMillis ?: return@forEachIndexed
                     val isOverdue = ddl < nowMillis
@@ -973,9 +966,9 @@ private fun HomeUpcomingDeadlinesCard(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 11.dp),
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Column(
                                 modifier = Modifier.weight(1f),
@@ -1012,6 +1005,7 @@ private fun HomeUpcomingDeadlinesCard(
                             DeadlineCheckCircle(
                                 checked = checked,
                                 accent = accent,
+                                uncheckedTint = accent.copy(alpha = 0.8f),
                                 onToggle = { onToggleCheck(item) }
                             )
                         }
@@ -1105,7 +1099,12 @@ private fun HomeScheduleItemRow(
             }
             badge?.let { StatusPill(text = it, color = accent) }
             if (supportsCheck) {
-                DeadlineCheckCircle(checked = checked, accent = accent, onToggle = onToggleCheck)
+                DeadlineCheckCircle(
+                    checked = checked,
+                    accent = accent,
+                    uncheckedTint = accent.copy(alpha = 0.8f),
+                    onToggle = onToggleCheck
+                )
             }
         }
     }
@@ -1211,7 +1210,7 @@ private fun HomeExamOverviewCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(18.dp),
+                .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             CardHeader(
@@ -1219,7 +1218,7 @@ private fun HomeExamOverviewCard(
                 icon = Icons.Default.Description,
                 tint = tint,
                 badgeText = if (nextExam?.isOnline == true) "线上" else null,
-                badgeColor = CampusSemanticColors.freeClassroom(dark),
+                badgeColor = rememberHarmonizedSemantic(CampusSemanticColors.onlineStudy(dark)),
                 showChevron = true
             )
             if (nextExam != null) {
@@ -1322,7 +1321,7 @@ private fun HomeElectricityCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight()
-                .padding(18.dp),
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             CardHeader(
@@ -1406,7 +1405,7 @@ private fun HomeHolidayCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight()
-                .padding(18.dp),
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             CardHeader(

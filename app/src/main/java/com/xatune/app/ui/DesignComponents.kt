@@ -130,9 +130,9 @@ internal fun GroupedNavigationRow(
                     SemanticIconBadge(
                         icon = it,
                         tint = iconTintColor,
-                        size = 34.dp,
-                        iconSize = 18.dp,
-                        cornerRadius = 10.dp
+                        size = 36.dp,
+                        iconSize = 20.dp,
+                        cornerRadius = 12.dp
                     )
                 } else {
                     Surface(shape = RoundedCornerShape(12.dp), color = iconContainerColor, contentColor = iconTint) {
@@ -202,9 +202,9 @@ internal fun GroupedValueRow(
                     SemanticIconBadge(
                         icon = it,
                         tint = iconTintColor,
-                        size = 34.dp,
-                        iconSize = 18.dp,
-                        cornerRadius = 10.dp
+                        size = 36.dp,
+                        iconSize = 20.dp,
+                        cornerRadius = 12.dp
                     )
                 } else {
                     Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
@@ -263,9 +263,9 @@ internal fun GroupedToggleRow(
                     SemanticIconBadge(
                         icon = it,
                         tint = iconTintColor,
-                        size = 34.dp,
-                        iconSize = 18.dp,
-                        cornerRadius = 10.dp
+                        size = 36.dp,
+                        iconSize = 20.dp,
+                        cornerRadius = 12.dp
                     )
                 } else {
                     Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
@@ -486,17 +486,19 @@ internal fun SemanticFilterPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     tint: Color = MaterialTheme.colorScheme.primary,
+    harmonize: Boolean = true,
     count: Int? = null,
     leadingIcon: ImageVector? = null
 ) {
-    val resolvedTint = rememberHarmonizedSemantic(tint)
+    val resolvedTint = if (harmonize) rememberHarmonizedSemantic(tint) else tint
+    val selectedFg = resolvedTint.contrastOnColor()
     val bgColor by animateColorAsState(
         targetValue = if (selected) resolvedTint else MaterialTheme.colorScheme.surfaceContainerLow,
         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "filterPillBg"
     )
     val fgColor by animateColorAsState(
-        targetValue = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+        targetValue = if (selected) selectedFg else MaterialTheme.colorScheme.onSurface,
         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "filterPillFg"
     )
@@ -750,10 +752,11 @@ internal fun StatusPill(
     color: Color,
     modifier: Modifier = Modifier
 ) {
+    val bgAlpha = if (isSystemInDarkTheme()) 0.20f else 0.13f
     Surface(
         modifier = modifier,
         shape = CircleShape,
-        color = color.copy(alpha = 0.14f)
+        color = color.copy(alpha = bgAlpha)
     ) {
         Text(
             text = text,

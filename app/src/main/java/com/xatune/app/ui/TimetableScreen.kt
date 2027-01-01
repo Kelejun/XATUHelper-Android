@@ -62,11 +62,11 @@ import java.time.format.DateTimeFormatter
         else -> "${currentParticipants.size}人"
     }
     val peerButtonColorIndices = currentParticipants.take(3).map { it.colorIndex }
-    val freeGreen = Color(0xFF1F8F57)
+    val freeGreen = rememberHarmonizedSemantic(CampusSemanticColors.success(isSystemInDarkTheme()))
 
     Column(Modifier.fillMaxSize()) {
         Row(
-            Modifier.fillMaxWidth().height(46.dp).padding(horizontal = 12.dp),
+            Modifier.fillMaxWidth().height(46.dp).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
@@ -134,16 +134,16 @@ import java.time.format.DateTimeFormatter
 
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(end = 6.dp)
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 if (state.selectedParticipantIds.size >= 3) {
                     Box(
                         modifier = Modifier
+                            .height(34.dp)
                             .clip(CircleShape)
                             .background(freeGreen.copy(alpha = 0.14f))
                             .clickable(onClick = onOpenCommonFree)
-                            .padding(horizontal = 8.dp, vertical = 5.dp)
+                            .padding(horizontal = 10.dp)
                             .semantics { contentDescription = "查看本周共同空课" },
                         contentAlignment = Alignment.Center
                     ) {
@@ -154,7 +154,7 @@ import java.time.format.DateTimeFormatter
                 if (state.peerTimetables.isEmpty()) {
                     Box(
                         modifier = Modifier
-                            .size(width = 34.dp, height = 30.dp)
+                            .size(width = 36.dp, height = 34.dp)
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                             .clickable(onClick = onOpenPeerSelector)
@@ -172,10 +172,11 @@ import java.time.format.DateTimeFormatter
                 } else {
                     Row(
                         modifier = Modifier
+                            .height(34.dp)
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                             .clickable(onClick = onOpenPeerSelector)
-                            .padding(horizontal = 9.dp, vertical = 5.dp)
+                            .padding(horizontal = 10.dp)
                             .testTag("peerSelector")
                             .semantics { contentDescription = "多人课表" },
                         verticalAlignment = Alignment.CenterVertically,
@@ -228,9 +229,9 @@ import java.time.format.DateTimeFormatter
                         SemanticIconBadge(
                             icon = Icons.Default.CalendarMonth,
                             tint = CampusSemanticColors.course(isSystemInDarkTheme()),
-                            size = 46.dp,
+                            size = 48.dp,
                             iconSize = 24.dp,
-                            cornerRadius = 14.dp
+                            cornerRadius = 16.dp
                         )
                         Text("当前学期还没有课程", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text(
@@ -473,9 +474,10 @@ import java.time.format.DateTimeFormatter
                     }
                     blockGroups.forEach { group ->
                         if (group.isConflict) {
-                            val conflictBg = if (dark) Color(0xFFFF9800).copy(alpha = 0.26f) else Color(0xFFF57C00).copy(alpha = 0.20f)
-                            val conflictAccent = if (dark) Color(0xFFFFB74D) else Color(0xFFE65100)
-                            val conflictContent = if (dark) Color(0xFFFFE0B2) else Color(0xFF4E2600)
+                            val warnTint = CampusSemanticColors.warning(dark)
+                            val conflictBg = warnTint.copy(alpha = if (dark) 0.24f else 0.16f)
+                            val conflictAccent = warnTint
+                            val conflictContent = MaterialTheme.colorScheme.onSurface
                             Surface(
                                 onClick = { onCourses(group.blocks) },
                                 shape = RoundedCornerShape(12.dp),

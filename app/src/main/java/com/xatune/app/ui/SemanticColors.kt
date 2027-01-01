@@ -7,6 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 
 /**
  * Cross-platform semantic colors aligned with DESIGN.md.
@@ -21,6 +22,14 @@ object CampusSemanticColors {
     fun deadline(dark: Boolean): Color = if (dark) Color(0xFFFB923C) else Color(0xFFEA580C)
     fun overdue(dark: Boolean): Color = if (dark) Color(0xFFF87171) else Color(0xFFDC2626)
 
+    // Schedule & status semantics
+    fun onlineStudy(dark: Boolean): Color = if (dark) Color(0xFF2DD4BF) else Color(0xFF0D9488)
+    fun success(dark: Boolean): Color = if (dark) Color(0xFF4ADE80) else Color(0xFF16A34A)
+    fun warning(dark: Boolean): Color = if (dark) Color(0xFFFFA028) else Color(0xFFD97706)
+    fun awaitingReview(dark: Boolean): Color = if (dark) Color(0xFF818CF8) else Color(0xFF4F46E5)
+    fun remoteCourse(dark: Boolean): Color = if (dark) Color(0xFFCBBBF0) else Color(0xFF8470B8)
+    fun supportHeart(dark: Boolean): Color = if (dark) Color(0xFFF472B6) else Color(0xFFE91E63)
+
     // Campus service entry semantics
     fun plan(dark: Boolean): Color = if (dark) Color(0xFF4ADE80) else Color(0xFF16A34A)
     fun library(dark: Boolean): Color = if (dark) Color(0xFF60A5FA) else Color(0xFF2563EB)
@@ -31,6 +40,12 @@ object CampusSemanticColors {
     fun checkin(dark: Boolean): Color = if (dark) Color(0xFFF472B6) else Color(0xFFDB2777)
     fun leave(dark: Boolean): Color = if (dark) Color(0xFFD69E6C) else Color(0xFF9A5B25)
 }
+
+/**
+ * Returns a high-contrast foreground color (dark ink on light/pastel fills, white on dark fills).
+ */
+internal fun Color.contrastOnColor(): Color =
+    if (luminance() > 0.42f) Color(0xFF101318) else Color.White
 
 /**
  * Slightly shifts a semantic color toward [primary] so static semantic hues

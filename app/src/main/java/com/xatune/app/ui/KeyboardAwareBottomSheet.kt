@@ -99,7 +99,7 @@ fun KeyboardAwareBottomSheet(
     skipPartiallyExpanded: Boolean = true,
     expandTrigger: Any? = null,
     sheetTestTag: String? = null,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    containerColor: Color = MaterialTheme.colorScheme.surface,
     headerActions: @Composable RowScope.(KeyboardAwareBottomSheetScope) -> Unit = {},
     footer: (@Composable ColumnScope.(KeyboardAwareBottomSheetScope) -> Unit)? = null,
     content: @Composable ColumnScope.(KeyboardAwareBottomSheetScope) -> Unit
@@ -198,7 +198,7 @@ fun KeyboardAwareBottomSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 24.dp, end = 12.dp, bottom = 8.dp),
+                    .padding(start = 20.dp, end = 12.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
@@ -254,7 +254,7 @@ fun AppModalBottomSheet(
     onDismissRequest: () -> Unit,
     skipPartiallyExpanded: Boolean = false,
     dismissEnabled: Boolean = true,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    containerColor: Color = MaterialTheme.colorScheme.surface,
     content: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit
 ) {
     val scope = rememberCoroutineScope()

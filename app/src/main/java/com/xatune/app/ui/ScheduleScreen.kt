@@ -13,7 +13,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.background
@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.SpanStyle
@@ -77,6 +76,10 @@ fun ScheduleScreen(
     onOpenChaoxingSync: () -> Unit,
     onEditItem: (ScheduleItem?, ScheduleItemKind, LocalDate) -> Unit
 ) {
+    val dark = isSystemInDarkTheme()
+    val overdueColor = rememberHarmonizedSemantic(CampusSemanticColors.overdue(dark))
+    val deadlineColor = rememberHarmonizedSemantic(CampusSemanticColors.deadline(dark))
+
     val chaoxing by model.chaoxingState.collectAsStateWithLifecycle()
     val displayMode by model.scheduleDisplayModeFlow.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -270,7 +273,7 @@ fun ScheduleScreen(
                             subtitle,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Medium,
-                            color = if (overdue > 0) Color(0xFFDC2626) else MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (overdue > 0) overdueColor else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -278,8 +281,8 @@ fun ScheduleScreen(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val dotColor = when {
                         displayMode != ScheduleDisplayMode.DAY -> null
-                        urgentSummary.first > 0 -> Color(0xFFDC2626)
-                        urgentSummary.second > 0 -> Color(0xFFEA580C)
+                        urgentSummary.first > 0 -> overdueColor
+                        urgentSummary.second > 0 -> deadlineColor
                         else -> null
                     }
                     SlidingSegmentedToggle(
@@ -337,6 +340,7 @@ fun ScheduleScreen(
             if (mode == ScheduleDisplayMode.DAY) {
                 ScheduleDayModeContent(
                     dataIndex = dataIndex,
+                    courseColorIndices = remember(table?.courses) { CoursePalette.regularIndices(table?.courses.orEmpty()) },
                     tableMonday = tableMonday,
                     nowMillis = nowMillis,
                     today = today,
@@ -418,7 +422,6 @@ fun SlidingSegmentedToggle(
                 .offset(x = thumbOffset)
                 .width(itemWidth)
                 .fillMaxHeight()
-                .shadow(elevation = 2.dp, shape = CircleShape, ambientColor = Color.Black.copy(alpha = 0.08f), spotColor = Color.Black.copy(alpha = 0.08f))
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.surface)
         )
@@ -479,6 +482,9 @@ fun ChaoxingToolbarButton(
     chaoxing: ChaoxingUiState,
     onClick: () -> Unit
 ) {
+    val dark = isSystemInDarkTheme()
+    val warningColor = rememberHarmonizedSemantic(CampusSemanticColors.warning(dark))
+    val connectedColor = rememberHarmonizedSemantic(CampusSemanticColors.onlineStudy(dark))
     IconButton(onClick = onClick, modifier = Modifier.testTag("chaoxingToolbarButton")) {
         when {
             chaoxing.isSyncing -> CircularProgressIndicator(
@@ -488,12 +494,12 @@ fun ChaoxingToolbarButton(
             chaoxing.authExpired -> Icon(
                 Icons.Default.CloudOff,
                 contentDescription = "学习通登录已失效",
-                tint = Color(0xFFEA580C)
+                tint = warningColor
             )
             chaoxing.isConnected -> Icon(
                 Icons.Default.CloudDone,
                 contentDescription = "学习通已连接",
-                tint = Color(0xFF0D9488)
+                tint = connectedColor
             )
             else -> Icon(
                 Icons.Default.CloudQueue,
@@ -514,11 +520,15 @@ private fun ChaoxingStatusBanner(
         else -> null
     } ?: return
 
+    val dark = isSystemInDarkTheme()
     val isExpired = chaoxing.authExpired
-    Surface(
+    val bannerTint = rememberHarmonizedSemantic(
+        if (isExpired) CampusSemanticColors.warning(dark) else CampusSemanticColors.onlineStudy(dark)
+    )
+    ContentCard(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        color = if (isExpired) Color(0xFFEA580C).copy(alpha = 0.14f) else MaterialTheme.colorScheme.secondaryContainer,
+        tint = bannerTint,
+        cornerRadius = 16.dp,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 4.dp)
@@ -531,7 +541,7 @@ private fun ChaoxingStatusBanner(
             Icon(
                 if (isExpired) Icons.Default.Warning else Icons.Default.Info,
                 contentDescription = null,
-                tint = if (isExpired) Color(0xFFEA580C) else MaterialTheme.colorScheme.primary,
+                tint = bannerTint,
                 modifier = Modifier.size(18.dp)
             )
             Text(
@@ -541,7 +551,7 @@ private fun ChaoxingStatusBanner(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
-            Text("查看", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Text("查看", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = bannerTint)
         }
     }
 }
@@ -550,6 +560,7 @@ private fun ChaoxingStatusBanner(
 @Composable
 private fun ScheduleDayModeContent(
     dataIndex: ScheduleDataIndex,
+    courseColorIndices: Map<String, Int>,
     tableMonday: LocalDate?,
     nowMillis: Long,
     today: LocalDate,
@@ -687,6 +698,7 @@ private fun ScheduleDayModeContent(
                             }
                             ScheduleDayCard(
                                 summary = summary,
+                                courseColorIndices = courseColorIndices,
                                 today = today,
                                 weekNumber = dayWeek,
                                 nowMillis = nowMillis,
@@ -710,6 +722,7 @@ private fun ScheduleDayModeContent(
 @Composable
 private fun ScheduleDayCard(
     summary: ScheduleDaySummary,
+    courseColorIndices: Map<String, Int>,
     today: LocalDate,
     weekNumber: Int?,
     nowMillis: Long,
@@ -722,6 +735,8 @@ private fun ScheduleDayCard(
     onPostpone: (String) -> Unit,
     onDelete: (String) -> Unit
 ) {
+    val dark = isSystemInDarkTheme()
+    val examAccent = rememberHarmonizedSemantic(CampusSemanticColors.exam(dark))
     val relLabel = when (ChronoUnit.DAYS.between(today, summary.date)) {
         0L -> "今天"
         1L -> "明天"
@@ -733,7 +748,7 @@ private fun ScheduleDayCard(
     val fullDateHeader = "$dateHeader $weekdayText"
 
     ContentCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -829,10 +844,11 @@ private fun ScheduleDayCard(
                             val endStr = range.substringAfter('–', "")
                             val isActive = nowMillis in entry.startMillis until entry.endMillis
                             val isMuted = nowMillis >= entry.endMillis
+                            val courseColors = CoursePalette.colorFor(entry.block, courseColorIndices, dark)
                             TimelineBasicRow(
                                 timeTop = startStr,
                                 timeBottom = endStr.ifEmpty { null },
-                                accent = MaterialTheme.colorScheme.primary,
+                                accent = courseColors.accent,
                                 title = entry.block.name,
                                 subtitle = buildAnnotatedString {
                                     append(listOf(entry.block.room, entry.block.teacher).filter { it.isNotBlank() }.joinToString(" · "))
@@ -849,7 +865,6 @@ private fun ScheduleDayCard(
                             val endStr = Instant.ofEpochMilli(entry.endMillis).atZone(SchoolZone).format(fmt)
                             val isActive = nowMillis in entry.startMillis until entry.endMillis
                             val isMuted = nowMillis >= entry.endMillis
-                            val examAccent = Color(0xFF5B65DC)
                             val loc = listOf(entry.exam.room, entry.exam.seat.takeIf { it.isNotBlank() }?.let { "座位 $it" }.orEmpty())
                                 .filter { it.isNotBlank() }.joinToString(" · ")
                             TimelineBasicRow(
@@ -902,18 +917,6 @@ private fun ScheduleDayCard(
 }
 
 @Composable
-private fun TimelineMarker(accent: Color, highlighted: Boolean) {
-    Box(
-        modifier = Modifier
-            .padding(top = 4.dp)
-            .width(3.dp)
-            .height(28.dp)
-            .clip(RoundedCornerShape(2.dp))
-            .background(if (highlighted) accent else accent.copy(alpha = 0.78f))
-    )
-}
-
-@Composable
 private fun TimelineBasicRow(
     timeTop: String,
     timeBottom: String?,
@@ -953,7 +956,10 @@ private fun TimelineBasicRow(
                     )
                 }
             }
-            TimelineMarker(accent = accent, highlighted = isActive)
+            TimelineMarker(
+                color = if (isActive) accent else accent.copy(alpha = 0.78f),
+                modifier = Modifier.padding(top = 4.dp)
+            )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
@@ -965,9 +971,7 @@ private fun TimelineBasicRow(
                         modifier = Modifier.weight(1f)
                     )
                     pillText?.let {
-                        Surface(shape = RoundedCornerShape(999.dp), color = accent.copy(alpha = 0.14f)) {
-                            Text(it, modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium, color = accent)
-                        }
+                        StatusPill(text = it, color = accent)
                     }
                 }
                 if (subtitle.text.isNotBlank()) {
@@ -1001,6 +1005,9 @@ private fun ScheduleItemTimelineRow(
     onPostpone: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val dark = isSystemInDarkTheme()
+    val awaitingColor = rememberHarmonizedSemantic(CampusSemanticColors.awaitingReview(dark))
+    val onlineStudyColor = rememberHarmonizedSemantic(CampusSemanticColors.onlineStudy(dark))
     var menuOpen by remember { mutableStateOf(false) }
     val showChecked = item.isCompleted || isOptimisticChecked
     val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1017,7 +1024,7 @@ private fun ScheduleItemTimelineRow(
         }
         if (isAwaitingReview) {
             append(" · ")
-            withStyle(SpanStyle(color = if (isMuted) mutedColor else Color(0xFF4F46E5), fontWeight = FontWeight.Medium)) {
+            withStyle(SpanStyle(color = if (isMuted) mutedColor else awaitingColor, fontWeight = FontWeight.Medium)) {
                 append("待批阅")
             }
         } else if (item.source == ScheduleItemSource.CHAOXING) {
@@ -1028,7 +1035,7 @@ private fun ScheduleItemTimelineRow(
         }
         item.remainingTaskLabel?.let { task ->
             append(" · ")
-            withStyle(SpanStyle(color = if (isMuted) mutedColor else Color(0xFF0D9488))) {
+            withStyle(SpanStyle(color = if (isMuted) mutedColor else onlineStudyColor)) {
                 append(task)
             }
         }
@@ -1065,7 +1072,10 @@ private fun ScheduleItemTimelineRow(
                         )
                     }
                 }
-                TimelineMarker(accent = accent, highlighted = isActive)
+                TimelineMarker(
+                    color = if (isActive) accent else accent.copy(alpha = 0.78f),
+                    modifier = Modifier.padding(top = 4.dp)
+                )
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
@@ -1078,17 +1088,18 @@ private fun ScheduleItemTimelineRow(
                             modifier = Modifier.weight(1f)
                         )
                         badgeText?.let {
-                            Surface(shape = RoundedCornerShape(999.dp), color = accent.copy(alpha = 0.14f)) {
-                                Text(it, modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium, color = accent)
-                            }
+                            StatusPill(text = it, color = accent)
                         }
                     }
                     Text(metaLine, style = MaterialTheme.typography.bodySmall, color = mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (item.kind.supportsCompletion) {
-                    Box(Modifier.padding(top = 2.dp)) {
-                        DeadlineCheckCircle(checked = showChecked, accent = accent, uncheckedTint = accent.copy(alpha = 0.8f), onToggle = onToggleCheck)
-                    }
+                    DeadlineCheckCircle(
+                        checked = showChecked,
+                        accent = accent,
+                        uncheckedTint = accent.copy(alpha = 0.8f),
+                        onToggle = onToggleCheck
+                    )
                 }
             }
         }
@@ -1169,9 +1180,10 @@ private fun ScheduleDeadlineBoardContent(
         ScheduleItemKind.ONLINE_STUDY
     )
 
+    val dark = isSystemInDarkTheme()
     Column(Modifier.fillMaxSize()) {
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -1182,11 +1194,15 @@ private fun ScheduleDeadlineBoardContent(
                         n.kind.isDeadlineBased && !n.isCompleted && (option == null || n.kind == option)
                     }
                 }
-                val label = (option?.label ?: "全部") + if (count > 0) " $count" else ""
-                FilterChip(
+                val pillTint = if (option == null) MaterialTheme.colorScheme.primary else scheduleKindAccent(option)
+                SemanticFilterPill(
+                    label = option?.label ?: "全部",
                     selected = filter == option,
-                    onClick = { filter = option },
-                    label = { Text(label) }
+                    tint = pillTint,
+                    harmonize = option == null,
+                    count = count.takeIf { it > 0 },
+                    leadingIcon = option?.let { scheduleKindIcon(it) },
+                    onClick = { filter = option }
                 )
             }
         }
@@ -1197,19 +1213,17 @@ private fun ScheduleDeadlineBoardContent(
             modifier = Modifier.weight(1f).fillMaxWidth()
         ) {
             if (buckets.isEmpty() && completed.isEmpty()) {
-                Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        EmptyState("暂无待办", "记录作业、线上考试与线上学习任务，不再错过截止时间。", Icons.Default.Checklist)
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Button(onClick = onAddDdl) { Text("添加待办") }
-                            if (!demo && !chaoxing.isConnected) {
-                                OutlinedButton(onClick = onOpenChaoxingSync) { Text("连接学习通同步") }
-                            }
-                        }
-                    }
+                Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
+                    EmptyState(
+                        title = "暂无待办",
+                        detail = "记录作业、线上考试与线上学习任务，不再错过截止时间。",
+                        icon = Icons.Default.Checklist,
+                        tint = CampusSemanticColors.deadline(dark),
+                        primaryActionLabel = "添加待办",
+                        onPrimaryAction = onAddDdl,
+                        secondaryActionLabel = if (!demo && !chaoxing.isConnected) "连接学习通同步" else null,
+                        onSecondaryAction = onOpenChaoxingSync
+                    )
                 }
             } else {
                 ResponsiveWidthBox(modifier = Modifier.fillMaxSize()) {
@@ -1249,15 +1263,15 @@ private fun ScheduleDeadlineBoardContent(
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Row(
-                                            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 13.dp),
+                                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Text("已完成（${completed.size}）", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                            Icon(if (showCompleted) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
+                                            ExpressiveChevron(expanded = showCompleted)
                                         }
                                     }
-                                    AnimatedVisibility(visible = showCompleted) {
+                                    ExpressiveExpandVisibility(visible = showCompleted) {
                                         GroupedSection {
                                             completed.forEach { doneItem ->
                                                 item { shape ->
@@ -1297,10 +1311,13 @@ private fun DdlBoardRow(
     onPostpone: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val dark = isSystemInDarkTheme()
+    val awaitingColor = rememberHarmonizedSemantic(CampusSemanticColors.awaitingReview(dark))
+    val onlineStudyColor = rememberHarmonizedSemantic(CampusSemanticColors.onlineStudy(dark))
     var menuOpen by remember { mutableStateOf(false) }
     val showChecked = item.isCompleted || isOptimisticChecked
     val accent = scheduleKindAccent(item.kind)
-    val countdown = formatDdlCountdownBadge(item.resolvedDeadlineMillis, nowMillis)
+    val countdown = formatDdlCountdownBadge(item.resolvedDeadlineMillis, nowMillis, dark)
 
     Box {
         Surface(
@@ -1313,19 +1330,17 @@ private fun DdlBoardRow(
                 .combinedClickable(onClick = onClick, onLongClick = { menuOpen = true })
         ) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                Modifier.fillMaxWidth().padding(start = 10.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Box(Modifier.padding(top = 1.dp)) {
-                    DeadlineCheckCircle(
-                        checked = showChecked,
-                        accent = accent,
-                        uncheckedTint = accent.copy(alpha = 0.8f),
-                        onToggle = onToggleCheck
-                    )
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                DeadlineCheckCircle(
+                    checked = showChecked,
+                    accent = accent,
+                    uncheckedTint = accent.copy(alpha = 0.8f),
+                    onToggle = onToggleCheck
+                )
+                Column(Modifier.weight(1f).padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             item.title,
@@ -1349,7 +1364,7 @@ private fun DdlBoardRow(
                         }
                         if (isAwaitingReview) {
                             append(" · ")
-                            withStyle(SpanStyle(color = if (showChecked) mutedColor else Color(0xFF4F46E5), fontWeight = FontWeight.Medium)) {
+                            withStyle(SpanStyle(color = if (showChecked) mutedColor else awaitingColor, fontWeight = FontWeight.Medium)) {
                                 append("待批阅")
                             }
                         } else if (item.source == ScheduleItemSource.CHAOXING) {
@@ -1358,7 +1373,7 @@ private fun DdlBoardRow(
                         item.courseName.takeIf { it.isNotBlank() && it != item.title }?.let { append(" · $it") }
                         item.remainingTaskLabel?.let { task ->
                             append(" · ")
-                            withStyle(SpanStyle(color = if (showChecked) mutedColor else Color(0xFF0D9488))) {
+                            withStyle(SpanStyle(color = if (showChecked) mutedColor else onlineStudyColor)) {
                                 append(task)
                             }
                         }
@@ -1385,22 +1400,24 @@ private fun DdlBoardRow(
     }
 }
 
-private fun formatDdlCountdownBadge(ddlMillis: Long?, nowMillis: Long): Pair<String, Color?> {
+private fun formatDdlCountdownBadge(ddlMillis: Long?, nowMillis: Long, dark: Boolean): Pair<String, Color?> {
     if (ddlMillis == null) return "未设截止时间" to null
+    val overdue = CampusSemanticColors.overdue(dark)
+    val deadline = CampusSemanticColors.deadline(dark)
     val diffSec = (ddlMillis - nowMillis) / 1000L
     if (diffSec < 0L) {
         val overSec = -diffSec
         val text = if (overSec >= 86_400L) "已逾期 ${overSec / 86_400L} 天"
         else "已逾期 ${maxOf(1L, overSec / 3_600L)} 小时"
-        return text to Color(0xFFDC2626)
+        return text to overdue
     }
     if (diffSec < 3_600L) {
-        return "还剩 ${maxOf(1L, diffSec / 60L)} 分钟" to Color(0xFFEA580C)
+        return "还剩 ${maxOf(1L, diffSec / 60L)} 分钟" to deadline
     }
     if (diffSec < 86_400L) {
-        return "还剩 ${maxOf(1L, diffSec / 3_600L)} 小时" to Color(0xFFEA580C)
+        return "还剩 ${maxOf(1L, diffSec / 3_600L)} 小时" to deadline
     }
     val days = diffSec / 86_400L
-    return if (days == 1L) "明天截止" to Color(0xFFEA580C)
-    else "还剩 $days 天" to if (days <= 3L) Color(0xFFEA580C) else null
+    return if (days == 1L) "明天截止" to deadline
+    else "还剩 $days 天" to if (days <= 3L) deadline else null
 }

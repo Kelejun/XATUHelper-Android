@@ -15,6 +15,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.ui.draw.scale
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -50,20 +51,25 @@ import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 
 @Composable
-fun scheduleKindAccent(kind: ScheduleItemKind): Color = when (kind) {
-    ScheduleItemKind.EVENT -> MaterialTheme.colorScheme.primary
-    ScheduleItemKind.HOMEWORK -> Color(0xFFEA580C)
-    ScheduleItemKind.CUSTOM_EXAM, ScheduleItemKind.ONLINE_EXAM -> Color(0xFF5B65DC)
-    ScheduleItemKind.ONLINE_STUDY -> Color(0xFF0D9488)
+fun scheduleKindAccent(kind: ScheduleItemKind): Color {
+    val dark = isSystemInDarkTheme()
+    val base = when (kind) {
+        ScheduleItemKind.EVENT -> CampusSemanticColors.course(dark)
+        ScheduleItemKind.HOMEWORK -> CampusSemanticColors.deadline(dark)
+        ScheduleItemKind.CUSTOM_EXAM, ScheduleItemKind.ONLINE_EXAM -> CampusSemanticColors.exam(dark)
+        ScheduleItemKind.ONLINE_STUDY -> CampusSemanticColors.onlineStudy(dark)
+    }
+    return rememberHarmonizedSemantic(base)
 }
 
 @Composable
 fun DeadlineCheckCircle(
     checked: Boolean,
     accent: Color = MaterialTheme.colorScheme.primary,
-    uncheckedTint: Color = MaterialTheme.colorScheme.outline,
+    uncheckedTint: Color = accent.copy(alpha = 0.72f),
     onToggle: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    contentDescription: String = if (checked) "标记为未完成" else "标记为已完成"
 ) {
     val bgColor by animateColorAsState(
         targetValue = if (checked) accent else Color.Transparent,
@@ -80,34 +86,44 @@ fun DeadlineCheckCircle(
         animationSpec = spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium),
         label = "checkCircleScale"
     )
-    Surface(
-        shape = CircleShape,
-        color = bgColor,
-        border = BorderStroke(1.8.dp, borderColor),
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    Box(
         modifier = modifier
-            .size(26.dp)
-            .scale(scale)
+            .size(36.dp)
             .clip(CircleShape)
-            .clickable(role = Role.Checkbox, onClick = onToggle)
+            .clickable(role = Role.Checkbox) {
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                onToggle()
+            },
+        contentAlignment = Alignment.Center
     ) {
-        androidx.compose.animation.AnimatedVisibility(
-            visible = checked,
-            enter = androidx.compose.animation.scaleIn(spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium)) + fadeIn(tween(120)),
-            exit = androidx.compose.animation.scaleOut(tween(100)) + fadeOut(tween(100))
+        Surface(
+            shape = CircleShape,
+            color = bgColor,
+            border = BorderStroke(1.8.dp, borderColor),
+            modifier = Modifier
+                .size(24.dp)
+                .scale(scale)
         ) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                Icon(
-                    Icons.Default.Check,
-                    contentDescription = "已完成",
-                    tint = Color.White,
-                    modifier = Modifier.size(16.dp)
-                )
+            androidx.compose.animation.AnimatedVisibility(
+                visible = checked,
+                enter = androidx.compose.animation.scaleIn(spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium)) + fadeIn(tween(120)),
+                exit = androidx.compose.animation.scaleOut(tween(100)) + fadeOut(tween(100))
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Icon(
+                        Icons.Default.Check,
+                        contentDescription = contentDescription,
+                        tint = accent.contrastOnColor(),
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
             }
         }
     }
 }
 
-private fun scheduleKindIcon(kind: ScheduleItemKind): ImageVector = when (kind) {
+internal fun scheduleKindIcon(kind: ScheduleItemKind): ImageVector = when (kind) {
     ScheduleItemKind.EVENT -> Icons.Default.Event
     ScheduleItemKind.HOMEWORK -> Icons.AutoMirrored.Filled.Assignment
     ScheduleItemKind.CUSTOM_EXAM, ScheduleItemKind.ONLINE_EXAM -> Icons.Default.Quiz
@@ -422,21 +438,21 @@ fun ScheduleItemEditorSheet(
                 }
 
         if (normalizedEditing?.source == ScheduleItemSource.CHAOXING) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+            val dark = isSystemInDarkTheme()
+            val onlineAccent = rememberHarmonizedSemantic(CampusSemanticColors.onlineStudy(dark))
+            ContentCard(
+                tint = onlineAccent,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
-                    Modifier.fillMaxWidth().padding(14.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("数据来源：学习通自动同步", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
                     normalizedEditing.remoteStatusText?.takeIf { it.isNotBlank() }?.let { st ->
-                        Surface(shape = RoundedCornerShape(999.dp), color = MaterialTheme.colorScheme.surface) {
-                            Text(st, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall)
-                        }
+                        val stColor = if (st == "待批阅") rememberHarmonizedSemantic(CampusSemanticColors.awaitingReview(dark)) else onlineAccent
+                        StatusPill(text = st, color = stColor)
                     }
                 }
             }
@@ -448,8 +464,12 @@ fun ScheduleItemEditorSheet(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 items(orderedKindOptions, key = { it.name }) { option ->
-                    FilterChip(
+                    SemanticFilterPill(
+                        label = option.label,
                         selected = kind == option,
+                        tint = scheduleKindAccent(option),
+                        harmonize = false,
+                        leadingIcon = scheduleKindIcon(option),
                         onClick = {
                             if (kind != option) {
                                 val oldWasExam = kind == ScheduleItemKind.CUSTOM_EXAM
@@ -464,8 +484,7 @@ fun ScheduleItemEditorSheet(
                                     hasTaskCount = true
                                 }
                             }
-                        },
-                        label = { Text(option.label) }
+                        }
                     )
                 }
             }
@@ -521,12 +540,8 @@ fun ScheduleItemEditorSheet(
             }
         }
 
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ContentCard(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 when (kind) {
                     ScheduleItemKind.EVENT -> {
                         Row(
@@ -619,7 +634,7 @@ fun ScheduleItemEditorSheet(
                                             preset.label,
                                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = if (isSelected) kindAccent.contrastOnColor() else MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                 }
@@ -725,17 +740,14 @@ fun ScheduleItemEditorSheet(
         }
 
         if (matchingChaoxingCourse != null && matchingChaoxingCourse.pendingLeaves.isNotEmpty()) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            val onlineAccent = rememberHarmonizedSemantic(CampusSemanticColors.onlineStudy(isSystemInDarkTheme()))
+            ContentCard(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { showChapters = !showChapters }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -744,11 +756,11 @@ fun ScheduleItemEditorSheet(
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium
                         )
-                        Icon(if (showChapters) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
+                        ExpressiveChevron(expanded = showChapters)
                     }
-                    AnimatedVisibility(visible = showChapters) {
+                    ExpressiveExpandVisibility(visible = showChapters) {
                         Column(
-                            Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
+                            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             HorizontalDivider()
@@ -756,7 +768,7 @@ fun ScheduleItemEditorSheet(
                                 val label = listOf(leaf.chapterNumber, leaf.name).filter { it.isNotBlank() }.joinToString(" ").ifEmpty { "未命名章节" }
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Text(label, modifier = Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.bodySmall)
-                                    Text("${leaf.pendingCount} 个", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    Text("${leaf.pendingCount} 个", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = onlineAccent)
                                 }
                             }
                         }
@@ -892,6 +904,7 @@ fun ScheduleItemEditorSheet(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ScheduleItemDetailContent(
     item: ScheduleItem,
@@ -903,15 +916,21 @@ private fun ScheduleItemDetailContent(
     onPostpone: (() -> Unit)?,
     onDelete: (() -> Unit)?
 ) {
+    val dark = isSystemInDarkTheme()
     val accent = scheduleKindAccent(item.kind)
+    val onlineStudyTint = rememberHarmonizedSemantic(CampusSemanticColors.onlineStudy(dark))
+    val awaitingTint = rememberHarmonizedSemantic(CampusSemanticColors.awaitingReview(dark))
+    val successTint = rememberHarmonizedSemantic(CampusSemanticColors.success(dark))
+    val overdueTint = rememberHarmonizedSemantic(CampusSemanticColors.overdue(dark))
+    val deadlineTint = rememberHarmonizedSemantic(CampusSemanticColors.deadline(dark))
 
     val statusBadge: Pair<String, Color>? = when {
-        item.kind.supportsCompletion && item.isCompleted -> "已完成" to Color(0xFF16A34A)
+        item.kind.supportsCompletion && item.isCompleted -> "已完成" to successTint
         item.resolvedDeadlineMillis != null -> {
             val diffSec = (item.resolvedDeadlineMillis!! - nowMillis) / 1000L
             when {
-                diffSec < 0L -> "已逾期" to Color(0xFFDC2626)
-                diffSec < 86_400L -> "即将截止" to Color(0xFFEA580C)
+                diffSec < 0L -> "已逾期" to overdueTint
+                diffSec < 86_400L -> "即将截止" to deadlineTint
                 else -> null
             }
         }
@@ -920,75 +939,82 @@ private fun ScheduleItemDetailContent(
         else -> null
     }
 
-    // 头部摘要
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
+    // 头部摘要 Hero 卡片
+    ContentCard(
+        tint = accent,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Surface(shape = RoundedCornerShape(999.dp), color = accent.copy(alpha = 0.12f)) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(scheduleKindIcon(item.kind), null, tint = accent, modifier = Modifier.size(13.dp))
-                    Text(item.displayShortTypeLabel, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = accent)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Surface(shape = CircleShape, color = accent.copy(alpha = if (dark) 0.20f else 0.13f)) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(scheduleKindIcon(item.kind), null, tint = accent, modifier = Modifier.size(13.dp))
+                        Text(item.displayShortTypeLabel, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = accent)
+                    }
+                }
+                if (item.source == ScheduleItemSource.CHAOXING) {
+                    val remoteStatus = item.remoteStatusText?.takeIf { it.isNotBlank() }
+                    val label = remoteStatus ?: "学习通"
+                    val tint = if (remoteStatus == "待批阅") awaitingTint else MaterialTheme.colorScheme.onSurfaceVariant
+                    val bg = if (remoteStatus == "待批阅") tint.copy(alpha = if (dark) 0.20f else 0.13f) else MaterialTheme.colorScheme.surfaceContainerHighest
+                    Surface(shape = CircleShape, color = bg) {
+                        Text(label, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium, color = tint)
+                    }
+                }
+                statusBadge?.let { (text, tint) ->
+                    StatusPill(text = text, color = tint)
                 }
             }
-            if (item.source == ScheduleItemSource.CHAOXING) {
-                val remoteStatus = item.remoteStatusText?.takeIf { it.isNotBlank() }
-                val label = remoteStatus ?: "学习通"
-                val tint = if (remoteStatus == "待批阅") Color(0xFF4F46E5) else MaterialTheme.colorScheme.onSurfaceVariant
-                val bg = if (remoteStatus == "待批阅") tint.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceContainerHighest
-                Surface(shape = RoundedCornerShape(999.dp), color = bg) {
-                    Text(label, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium, color = tint)
-                }
-            }
-            statusBadge?.let { (text, tint) ->
-                Surface(shape = RoundedCornerShape(999.dp), color = tint.copy(alpha = 0.12f)) {
-                    Text(text, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = tint)
-                }
-            }
-        }
-        SelectionContainer {
-            Text(
-                item.title,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                textDecoration = if (item.isCompleted && item.kind.supportsCompletion) TextDecoration.LineThrough else TextDecoration.None,
-                color = if (item.isCompleted && item.kind.supportsCompletion) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
-            )
-        }
-        if (item.courseName.isNotBlank()) {
             SelectionContainer {
-                Text(item.courseName, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    item.title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    textDecoration = if (item.isCompleted && item.kind.supportsCompletion) TextDecoration.LineThrough else TextDecoration.None,
+                    color = if (item.isCompleted && item.kind.supportsCompletion) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+                )
             }
-        }
-    }
+            if (item.courseName.isNotBlank()) {
+                SelectionContainer {
+                    Text(item.courseName, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
 
-    // 主操作区
-    if (item.kind.supportsCompletion && onToggleComplete != null) {
-        if (item.isCompleted) {
-            OutlinedButton(
-                onClick = onToggleComplete,
-                border = BorderStroke(1.dp, accent),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = accent),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Default.CheckCircle, null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("已完成", fontWeight = FontWeight.SemiBold)
-            }
-        } else {
-            Button(
-                onClick = onToggleComplete,
-                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Default.CheckCircleOutline, null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("标记已完成", fontWeight = FontWeight.SemiBold)
+            if (item.kind.supportsCompletion && onToggleComplete != null) {
+                if (item.isCompleted) {
+                    OutlinedButton(
+                        onClick = onToggleComplete,
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, accent),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = accent),
+                        modifier = Modifier.fillMaxWidth().height(44.dp)
+                    ) {
+                        Icon(Icons.Default.CheckCircle, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("已完成", fontWeight = FontWeight.SemiBold)
+                    }
+                } else {
+                    Button(
+                        onClick = onToggleComplete,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = accent.contrastOnColor()),
+                        modifier = Modifier.fillMaxWidth().height(44.dp)
+                    ) {
+                        Icon(Icons.Default.CheckCircleOutline, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("标记已完成", fontWeight = FontWeight.SemiBold)
+                    }
+                }
             }
         }
     }
@@ -1006,25 +1032,23 @@ private fun ScheduleItemDetailContent(
         item.note.isNotBlank()
 
     if (hasCoreInfo) {
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ContentCard(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (item.kind == ScheduleItemKind.EVENT || item.kind == ScheduleItemKind.CUSTOM_EXAM) {
                     item.startMillis?.let {
                         DetailInfoRow(
                             icon = Icons.Default.Schedule,
                             label = if (item.kind == ScheduleItemKind.CUSTOM_EXAM) "开考时间" else "开始时间",
-                            value = formatScheduleDateTime(it, item.isAllDay)
+                            value = formatScheduleDateTime(it, item.isAllDay),
+                            selectable = true
                         )
                     }
                     item.endMillis?.let {
                         DetailInfoRow(
                             icon = Icons.Default.Schedule,
                             label = "结束时间",
-                            value = formatScheduleDateTime(it, item.isAllDay)
+                            value = formatScheduleDateTime(it, item.isAllDay),
+                            selectable = true
                         )
                     }
                 } else {
@@ -1033,7 +1057,8 @@ private fun ScheduleItemDetailContent(
                             DetailInfoRow(
                                 icon = Icons.Default.PlayArrow,
                                 label = "开放时间",
-                                value = formatScheduleDateTime(it, false)
+                                value = formatScheduleDateTime(it, false),
+                                selectable = true
                             )
                         }
                     }
@@ -1041,7 +1066,8 @@ private fun ScheduleItemDetailContent(
                         DetailInfoRow(
                             icon = Icons.Default.Alarm,
                             label = "截止时间",
-                            value = formatScheduleDateTime(it, false)
+                            value = formatScheduleDateTime(it, false),
+                            selectable = true
                         )
                     }
                 }
@@ -1053,22 +1079,23 @@ private fun ScheduleItemDetailContent(
                         icon = Icons.Default.Checklist,
                         label = "任务进度",
                         value = taskLabel,
-                        valueColor = Color(0xFF0D9488)
+                        valueColor = onlineStudyTint
                     )
                 }
                 trimmedLocation?.let { loc ->
                     DetailInfoRow(
                         icon = Icons.Default.Place,
                         label = if (item.kind == ScheduleItemKind.CUSTOM_EXAM) "考场" else "地点",
-                        value = loc
+                        value = loc,
+                        selectable = true
                     )
                 }
                 if (item.kind == ScheduleItemKind.CUSTOM_EXAM && item.seat.isNotBlank()) {
-                    DetailInfoRow(icon = Icons.Default.EventSeat, label = "座位号", value = item.seat)
+                    DetailInfoRow(icon = Icons.Default.EventSeat, label = "座位号", value = item.seat, selectable = true)
                 }
                 if (item.note.isNotBlank()) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.AutoMirrored.Filled.Notes, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text("备注", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -1083,11 +1110,7 @@ private fun ScheduleItemDetailContent(
 
     // 学习通课程章节明细
     if (matchingChaoxingCourse != null && matchingChaoxingCourse.pendingLeaves.isNotEmpty()) {
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        ContentCard(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
@@ -1102,9 +1125,9 @@ private fun ScheduleItemDetailContent(
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium
                     )
-                    Icon(if (showChapters) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
+                    ExpressiveChevron(expanded = showChapters)
                 }
-                AnimatedVisibility(visible = showChapters) {
+                ExpressiveExpandVisibility(visible = showChapters) {
                     Column(
                         Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -1114,7 +1137,7 @@ private fun ScheduleItemDetailContent(
                             val label = listOf(leaf.chapterNumber, leaf.name).filter { it.isNotBlank() }.joinToString(" ").ifEmpty { "未命名章节" }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(label, modifier = Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.bodySmall)
-                                Text("${leaf.pendingCount} 个", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = Color(0xFF0D9488))
+                                Text("${leaf.pendingCount} 个", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = onlineStudyTint)
                             }
                         }
                     }
@@ -1126,11 +1149,7 @@ private fun ScheduleItemDetailContent(
     // 次要操作
     val showPostpone = item.kind.isDeadlineBased && !item.isCompleted && item.resolvedDeadlineMillis != null && onPostpone != null
     if (showPostpone || onDelete != null) {
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        ContentCard(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth()) {
                 if (showPostpone) {
                     Row(
@@ -1163,31 +1182,6 @@ private fun ScheduleItemDetailContent(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun DetailInfoRow(
-    icon: ImageVector,
-    label: String,
-    value: String,
-    valueColor: Color = MaterialTheme.colorScheme.onSurface
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(icon, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        SelectionContainer {
-            Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = valueColor)
         }
     }
 }

@@ -241,7 +241,7 @@ object AppMotion {
             Icon(
                 imageVector = Icons.Default.Check,
                 contentDescription = null,
-                tint = Color.White,
+                tint = resolvedTint.contrastOnColor(),
                 modifier = Modifier
                     .size(15.dp)
                     .graphicsLayer { alpha = checkAlpha }
