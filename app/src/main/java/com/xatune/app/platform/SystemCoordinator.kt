@@ -63,7 +63,7 @@ object SystemCoordinator {
         }
         val semester = when {
             isStandalone && workspace != null -> workspace.currentSemester().id
-            account.isNotBlank() -> store.currentSemester(account)
+            account.isNotBlank() -> store.currentSemester(account).ifBlank { store.selection().first }
             else -> ""
         }
         val table = when {

@@ -239,4 +239,38 @@ class WidgetFormattingTest {
         val nextRefresh = nextWidgetRefresh(courseSnap, now, deadlineSnapshot = snap)
         assertEquals(now.plusHours(3).toInstant().toEpochMilli(), nextRefresh)
     }
+
+    @Test fun courseSnapshotCacheExpiresWhenRollingWindowDropsTodayOrTomorrow() {
+        val startMonday = LocalDate.of(2026, 9, 7)
+        val genDay = LocalDate.of(2026, 11, 1)
+        val courses = listOf(
+            Course("c1", "操作系统", "", "教3-201", genDay.plusDays(14).dayOfWeek.value, 1, listOf(10)),
+            Course("c1", "操作系统", "", "教3-201", genDay.plusDays(14).dayOfWeek.value, 2, listOf(10))
+        )
+        val table = Timetable("u1", Semester("s1", "2026-2027-1"), TableKind.STUDENT, courses, 12, startMonday.toString(), 100L)
+        val schedule = PeriodScheduleConfig.xatuDefault.normalized()
+        val expectedSource = widgetSource(table, hideRemoteCourses = true, periodSchedule = schedule)
+        val cached = widgetSnapshot("u1", table, genDay, hideRemoteCourses = true, periodSchedule = schedule)
+
+        for (offset in 0L..12L) {
+            assertTrue(
+                "day +$offset should reuse snapshot",
+                shouldReuseWidgetCourseSnapshot(cached, "u1", expectedSource, schedule, genDay.plusDays(offset))
+            )
+        }
+        assertFalse(
+            "day +13 drops tomorrow and must rebuild",
+            shouldReuseWidgetCourseSnapshot(cached, "u1", expectedSource, schedule, genDay.plusDays(13))
+        )
+        val day14 = genDay.plusDays(14)
+        assertFalse(
+            "day +14 drops today and must rebuild",
+            shouldReuseWidgetCourseSnapshot(cached, "u1", expectedSource, schedule, day14)
+        )
+
+        val rebuilt = widgetSnapshot("u1", table, day14, hideRemoteCourses = true, periodSchedule = schedule)
+        val card = formatCourseWidget(rebuilt, day14.atTime(7, 30).atZone(SchoolZone), autoTomorrow = false)
+        assertNotEquals("请先同步当前学期的学生课表", card.emptyTitle)
+        assertEquals("操作系统", card.featured?.name)
+    }
 }

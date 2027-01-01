@@ -56,10 +56,11 @@ object CampusWidgets {
         val normalizedSchedule = periodSchedule.normalized()
         val previous = app.store.extra("widget.courseSnapshot", WidgetCourseSnapshot::class.java)
         val expectedSource = widgetSource(table, hideRemoteCourses, normalizedSchedule)
-        val snapshot = if (previous?.account == account && previous.source == expectedSource && previous.hasCompleteCache() && previous.periodSchedule == normalizedSchedule) {
-            previous
+        val today = now.toLocalDate()
+        val snapshot = if (shouldReuseWidgetCourseSnapshot(previous, account, expectedSource, normalizedSchedule, today)) {
+            previous!!
         } else {
-            widgetSnapshot(account, table, now.toLocalDate(), hideRemoteCourses, normalizedSchedule).also { app.store.extra("widget.courseSnapshot", it) }
+            widgetSnapshot(account, table, today, hideRemoteCourses, normalizedSchedule).also { app.store.extra("widget.courseSnapshot", it) }
         }
         val anchor = table?.monday?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: now.toLocalDate()
         val previousExams = app.store.extra("widget.examSnapshot", WidgetExamSnapshot::class.java)

@@ -22,6 +22,8 @@ data class WidgetCourseSnapshot(
     fun hasCompleteCache(): Boolean = (days as List<WidgetDay>?) != null && colorIndices != null
     @Suppress("USELESS_ELVIS")
     fun day(date: LocalDate): WidgetDay? = (days ?: emptyList()).firstOrNull { it.date == date.toString() }
+    fun coversTodayAndTomorrow(today: LocalDate): Boolean =
+        day(today) != null && day(today.plusDays(1)) != null
     fun colorIndexFor(course: CourseBlock, paletteSize: Int = 12): Int {
         colorIndices?.get(course.key)?.let { return Math.floorMod(it, paletteSize) }
         var hash = 5381
@@ -29,6 +31,19 @@ data class WidgetCourseSnapshot(
         return Math.floorMod(hash, paletteSize)
     }
 }
+
+fun shouldReuseWidgetCourseSnapshot(
+    previous: WidgetCourseSnapshot?,
+    account: String,
+    expectedSource: String,
+    normalizedSchedule: PeriodScheduleConfig,
+    today: LocalDate
+): Boolean = previous != null &&
+    previous.account == account &&
+    previous.source == expectedSource &&
+    previous.hasCompleteCache() &&
+    previous.periodSchedule == normalizedSchedule &&
+    previous.coversTodayAndTomorrow(today)
 
 fun widgetSource(
     table: Timetable?,
