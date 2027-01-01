@@ -1,8 +1,13 @@
 package com.xatune.app.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -10,12 +15,17 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -23,9 +33,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -96,6 +109,7 @@ internal fun GroupedNavigationRow(
     icon: ImageVector? = null,
     iconContainerColor: Color = MaterialTheme.colorScheme.secondaryContainer,
     iconTint: Color = MaterialTheme.colorScheme.onSecondaryContainer,
+    iconTintColor: Color? = null,
     modifier: Modifier = Modifier,
     selectableDetail: Boolean = false,
     enabled: Boolean = true,
@@ -112,9 +126,19 @@ internal fun GroupedNavigationRow(
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             icon?.let {
-                Surface(shape = RoundedCornerShape(12.dp), color = iconContainerColor, contentColor = iconTint) {
-                    Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                        Icon(it, null, Modifier.size(20.dp))
+                if (iconTintColor != null) {
+                    SemanticIconBadge(
+                        icon = it,
+                        tint = iconTintColor,
+                        size = 34.dp,
+                        iconSize = 18.dp,
+                        cornerRadius = 10.dp
+                    )
+                } else {
+                    Surface(shape = RoundedCornerShape(12.dp), color = iconContainerColor, contentColor = iconTint) {
+                        Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+                            Icon(it, null, Modifier.size(20.dp))
+                        }
                     }
                 }
             }
@@ -157,6 +181,7 @@ internal fun GroupedValueRow(
     value: String,
     subtitle: String? = null,
     icon: ImageVector? = null,
+    iconTintColor: Color? = null,
     modifier: Modifier = Modifier,
     selectableValue: Boolean = false,
     onClick: (() -> Unit)? = null
@@ -173,9 +198,19 @@ internal fun GroupedValueRow(
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             icon?.let {
-                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
-                    Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                        Icon(it, null, Modifier.size(20.dp))
+                if (iconTintColor != null) {
+                    SemanticIconBadge(
+                        icon = it,
+                        tint = iconTintColor,
+                        size = 34.dp,
+                        iconSize = 18.dp,
+                        cornerRadius = 10.dp
+                    )
+                } else {
+                    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
+                        Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+                            Icon(it, null, Modifier.size(20.dp))
+                        }
                     }
                 }
             }
@@ -204,6 +239,7 @@ internal fun GroupedToggleRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     icon: ImageVector? = null,
+    iconTintColor: Color? = null,
     modifier: Modifier = Modifier,
     switchModifier: Modifier = Modifier,
     enabled: Boolean = true
@@ -223,9 +259,19 @@ internal fun GroupedToggleRow(
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             icon?.let {
-                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
-                    Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                        Icon(it, null, Modifier.size(20.dp))
+                if (iconTintColor != null) {
+                    SemanticIconBadge(
+                        icon = it,
+                        tint = iconTintColor,
+                        size = 34.dp,
+                        iconSize = 18.dp,
+                        cornerRadius = 10.dp
+                    )
+                } else {
+                    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
+                        Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+                            Icon(it, null, Modifier.size(20.dp))
+                        }
                     }
                 }
             }
@@ -338,14 +384,287 @@ internal fun InfoPanel(text: String, icon: ImageVector = Icons.Default.Info) {
 }
 
 @Composable
-internal fun EmptyState(title: String, detail: String, icon: ImageVector = Icons.Default.Info) {
-    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            IconTile(icon)
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+internal fun EmptyState(
+    title: String,
+    detail: String,
+    icon: ImageVector = Icons.Default.Info,
+    tint: Color = MaterialTheme.colorScheme.primary,
+    centered: Boolean = true,
+    primaryActionLabel: String? = null,
+    onPrimaryAction: (() -> Unit)? = null,
+    secondaryActionLabel: String? = null,
+    onSecondaryAction: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(
+            Modifier.padding(24.dp).fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start
+        ) {
+            SemanticIconBadge(
+                icon = icon,
+                tint = tint,
+                size = 52.dp,
+                iconSize = 26.dp,
+                cornerRadius = 16.dp
+            )
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = if (centered) TextAlign.Center else TextAlign.Start
+            )
+            Text(
+                detail,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = if (centered) TextAlign.Center else TextAlign.Start
+            )
+            if (!primaryActionLabel.isNullOrBlank() && onPrimaryAction != null) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(top = 4.dp)
+                ) {
+                    Button(onClick = onPrimaryAction, shape = CircleShape) {
+                        Text(primaryActionLabel)
+                    }
+                    if (!secondaryActionLabel.isNullOrBlank() && onSecondaryAction != null) {
+                        FilledTonalButton(onClick = onSecondaryAction, shape = CircleShape) {
+                            Text(secondaryActionLabel)
+                        }
+                    }
+                }
+            }
         }
     }
+}
+
+/**
+ * Capsule search bar matching the iOS XGlassSearchBar role in native Material 3 tonal style.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun SearchCapsuleBar(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    onSearch: (() -> Unit)? = null
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = CircleShape,
+        color = containerColor
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 44.dp)
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Search,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                if (value.isEmpty()) {
+                    Text(
+                        text = placeholder,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                        color = MaterialTheme.colorScheme.onSurface
+                    ),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    keyboardOptions = KeyboardOptions(
+                        imeAction = if (onSearch != null) ImeAction.Search else ImeAction.Done
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onSearch = { onSearch?.invoke() }
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            AnimatedVisibility(
+                visible = value.isNotEmpty(),
+                enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
+                exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .clickable { onValueChange("") },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "清除",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Capsule filter pill with harmonized semantic selected fill and expressive press feedback.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun SemanticFilterPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tint: Color = MaterialTheme.colorScheme.primary,
+    count: Int? = null,
+    leadingIcon: ImageVector? = null
+) {
+    val resolvedTint = rememberHarmonizedSemantic(tint)
+    val bgColor by animateColorAsState(
+        targetValue = if (selected) resolvedTint else MaterialTheme.colorScheme.surfaceContainerLow,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "filterPillBg"
+    )
+    val fgColor by animateColorAsState(
+        targetValue = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "filterPillFg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) Color.Transparent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "filterPillBorder"
+    )
+    val interactionSource = remember { MutableInteractionSource() }
+    Surface(
+        onClick = onClick,
+        modifier = modifier.expressivePressScale(interactionSource, pressedScale = 0.96f),
+        shape = CircleShape,
+        color = bgColor,
+        border = BorderStroke(0.5.dp, borderColor),
+        interactionSource = interactionSource
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            if (leadingIcon != null) {
+                Icon(leadingIcon, contentDescription = null, tint = fgColor, modifier = Modifier.size(14.dp))
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = fgColor,
+                maxLines = 1
+            )
+            if (count != null) {
+                Text(
+                    text = "$count",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (selected) fgColor.copy(alpha = 0.86f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Shared key-value row for detail sheets and cards.
+ */
+@Composable
+internal fun DetailInfoRow(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    valueColor: Color = MaterialTheme.colorScheme.onSurface,
+    selectable: Boolean = false
+) {
+    Row(
+        modifier = modifier.fillMaxWidth().padding(vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.widthIn(min = 52.dp)
+        )
+        Spacer(Modifier.weight(1f))
+        if (selectable) {
+            SelectionContainer {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = valueColor,
+                    textAlign = TextAlign.End
+                )
+            }
+        } else {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = valueColor,
+                textAlign = TextAlign.End
+            )
+        }
+    }
+}
+
+/**
+ * Vertical rounded accent bar for timeline and schedule rows.
+ */
+@Composable
+internal fun TimelineMarker(
+    color: Color,
+    modifier: Modifier = Modifier,
+    height: Dp = 28.dp,
+    width: Dp = 3.dp
+) {
+    Box(
+        modifier = modifier
+            .width(width)
+            .height(height)
+            .clip(RoundedCornerShape(2.dp))
+            .background(color)
+    )
 }
 
 @Composable

@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<set xmlns:android="http://schemas.android.com/apk/res/android"
-    android:interpolator="@android:interpolator/fast_out_linear_in">
+<set xmlns:android="http://schemas.android.com/apk/res/android">
     <translate
         android:fromYDelta="0%p"
-        android:toYDelta="4%p"
-        android:duration="150" />
+        android:toYDelta="3%p"
+        android:duration="160"
+        android:interpolator="@anim/md3e_emphasized_accelerate" />
     <alpha
         android:fromAlpha="1.0"
         android:toAlpha="0.0"
-        android:duration="130" />
+        android:duration="130"
+        android:interpolator="@anim/md3e_emphasized_accelerate" />
 </set>
