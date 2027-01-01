@@ -1,6 +1,7 @@
 package com.xatune.app.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -68,6 +69,7 @@ fun GraduateCASBindSheet(
                     submit()
                 },
                 enabled = !submitting && password.isNotEmpty(),
+                shape = CircleShape,
                 modifier = Modifier.fillMaxWidth().height(48.dp).testTag("graduateCasSubmit")
             ) {
                 if (submitting) {
@@ -99,24 +101,16 @@ fun GraduateCASBindSheet(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("学号", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(studentId.ifBlank { "—" }, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+        ContentCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                DetailInfoRow(label = "学号", value = studentId.ifBlank { "—" })
             }
         }
         OutlinedTextField(
             value = password,
             onValueChange = { password = it },
             label = { Text(if (isBound) "输入新的统一身份认证密码" else "统一身份认证密码") },
+            shape = RoundedCornerShape(14.dp),
             leadingIcon = { Icon(Icons.Default.Lock, null) },
             trailingIcon = {
                 IconButton(onClick = { passwordVisible = !passwordVisible }) {

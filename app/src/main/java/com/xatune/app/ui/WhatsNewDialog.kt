@@ -209,26 +209,15 @@ fun WhatsNewDialog(
 ) {
     var showFullChangelog by remember { mutableStateOf(false) }
 
-    Dialog(
-        onDismissRequest = {
-            if (showFullChangelog) {
-                showFullChangelog = false
-            } else {
-                onContinue()
-            }
-        },
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        ApplyDialogTransition()
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
+    AppModalBottomSheet(
+        onDismissRequest = onContinue,
+        skipPartiallyExpanded = true,
+        containerColor = MaterialTheme.colorScheme.surface
+    ) { dismiss ->
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 520.dp)
-                .fillMaxHeight(0.90f)
-                .padding(horizontal = 12.dp, vertical = 16.dp)
+                .fillMaxHeight(0.88f)
                 .testTag("whatsNewDialog")
         ) {
             ExpressiveTabContent(
@@ -245,8 +234,11 @@ fun WhatsNewDialog(
                     WhatsNewOverviewContent(
                         release = release,
                         onShowChangelog = { showFullChangelog = true },
-                        onOpenSupport = onOpenSupport,
-                        onContinue = onContinue
+                        onOpenSupport = {
+                            dismiss()
+                            onOpenSupport()
+                        },
+                        onContinue = dismiss
                     )
                 }
             }
@@ -280,40 +272,42 @@ private fun WhatsNewOverviewContent(
             )
             Spacer(Modifier.height(28.dp))
 
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(22.dp)
-            ) {
-                release.highlights.forEach { item ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        SemanticIconBadge(
-                            icon = item.icon,
-                            tint = item.color,
-                            size = 40.dp,
-                            iconSize = 22.dp,
-                            cornerRadius = 12.dp,
-                            modifier = Modifier.padding(top = 2.dp)
-                        )
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
+            ContentCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(20.dp)
+                ) {
+                    release.highlights.forEach { item ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalAlignment = Alignment.Top
                         ) {
-                            Text(
-                                text = item.title,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
+                            SemanticIconBadge(
+                                icon = item.icon,
+                                tint = item.color,
+                                size = 40.dp,
+                                iconSize = 22.dp,
+                                cornerRadius = 12.dp,
+                                modifier = Modifier.padding(top = 2.dp)
                             )
-                            Text(
-                                text = item.detail,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                lineHeight = 20.sp
-                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    text = item.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = item.detail,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    lineHeight = 20.sp
+                                )
+                            }
                         }
                     }
                 }
@@ -331,7 +325,7 @@ private fun WhatsNewOverviewContent(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = onShowChangelog,
                     shape = CircleShape,
                     modifier = Modifier.weight(1f).height(46.dp).testTag("whatsNewFullChangelog")
@@ -341,10 +335,13 @@ private fun WhatsNewOverviewContent(
                     Text("完整日志", maxLines = 1)
                 }
 
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = onOpenSupport,
                     shape = CircleShape,
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = SupportHeartColor),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = SupportHeartColor.copy(alpha = 0.14f),
+                        contentColor = SupportHeartColor
+                    ),
                     modifier = Modifier.weight(1f).height(46.dp).testTag("whatsNewSupport")
                 ) {
                     Icon(Icons.Default.Favorite, null, Modifier.size(18.dp))

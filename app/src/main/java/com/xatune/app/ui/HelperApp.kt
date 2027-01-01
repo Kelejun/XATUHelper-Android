@@ -281,20 +281,46 @@ import kotlinx.coroutines.withContext
         }
     }
     val backModifier = Modifier.predictiveBack(enabled = onBack != null) { onBack?.invoke() }
+    val dark = isSystemInDarkTheme()
     Surface(Modifier.fillMaxSize().then(backModifier)) {
-        ResponsiveWidthBox(maxWidth = 520.dp, modifier = Modifier.fillMaxSize()) {
-            Column(Modifier.safeDrawingPadding().imePadding().fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Spacer(Modifier.height(8.dp))
-                Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(80.dp)) {
-                    Box(contentAlignment = Alignment.Center) { Icon(androidx.compose.ui.res.painterResource(com.xatune.app.R.drawable.ic_xatune_mark), null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer) }
+        ResponsiveWidthBox(maxWidth = 480.dp, modifier = Modifier.fillMaxSize()) {
+            Column(
+                Modifier
+                    .safeDrawingPadding()
+                    .imePadding()
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Spacer(Modifier.height(10.dp))
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.size(64.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                androidx.compose.ui.res.painterResource(com.xatune.app.R.drawable.ic_xatune_mark),
+                                null,
+                                Modifier.size(34.dp),
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
+                    Text("XATune", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (selectedIdentity == CampusIdentity.GRADUATE) "使用研究生管理信息系统登录" else "使用校园统一身份认证登录",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
-                Text("XATune", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                Text(
-                    if (selectedIdentity == CampusIdentity.GRADUATE) "使用研究生管理信息系统登录" else "使用校园统一身份认证登录",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(2.dp))
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     CampusIdentity.entries.forEachIndexed { index, identity ->
                         SegmentedButton(
@@ -307,123 +333,130 @@ import kotlinx.coroutines.withContext
                         )
                     }
                 }
-                OutlinedTextField(
-                    value = account,
-                    onValueChange = { account = it.trim() },
-                    label = { Text("学号") },
-                    leadingIcon = { Icon(Icons.Default.Person, null) },
-                    singleLine = true,
-                    enabled = !state.busy,
-                    modifier = Modifier.fillMaxWidth().testTag("account"),
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Ascii,
-                        capitalization = if (selectedIdentity == CampusIdentity.GRADUATE) KeyboardCapitalization.Characters else KeyboardCapitalization.None,
-                        autoCorrectEnabled = false,
-                        imeAction = ImeAction.Next
-                    ),
-                    keyboardActions = KeyboardActions(onNext = { runCatching { passwordFocus.requestFocus() } })
-                )
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text(if (selectedIdentity == CampusIdentity.GRADUATE) "研究生系统密码" else "统一认证密码") },
-                    leadingIcon = { Icon(Icons.Default.Lock, null) },
-                    singleLine = true,
-                    enabled = !state.busy,
-                    visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
-                    trailingIcon = { IconButton(onClick = { visible = !visible }) { Icon(if (visible) Icons.Default.VisibilityOff else Icons.Default.Visibility, if (visible) "隐藏密码" else "显示密码") } },
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Password,
-                        imeAction = if (selectedIdentity == CampusIdentity.GRADUATE) ImeAction.Next else ImeAction.Go
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onNext = { runCatching { captchaFocus.requestFocus() } },
-                        onGo = { submitLogin() }
-                    ),
-                    modifier = Modifier.fillMaxWidth().focusRequester(passwordFocus).testTag("password")
-                )
-                if (selectedIdentity == CampusIdentity.GRADUATE) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ContentCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         OutlinedTextField(
-                            value = captcha,
-                            onValueChange = { captcha = it },
-                            label = { Text("验证码") },
-                            leadingIcon = { Icon(Icons.Default.Security, null) },
+                            value = account,
+                            onValueChange = { account = it.trim() },
+                            label = { Text("学号") },
+                            leadingIcon = { Icon(Icons.Default.Person, null) },
                             singleLine = true,
                             enabled = !state.busy,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth().testTag("account"),
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Ascii,
+                                capitalization = if (selectedIdentity == CampusIdentity.GRADUATE) KeyboardCapitalization.Characters else KeyboardCapitalization.None,
                                 autoCorrectEnabled = false,
-                                imeAction = ImeAction.Go
+                                imeAction = ImeAction.Next
                             ),
-                            keyboardActions = KeyboardActions(onGo = { submitLogin() }),
-                            modifier = Modifier.weight(1f).focusRequester(captchaFocus).testTag("graduateCaptcha")
+                            keyboardActions = KeyboardActions(onNext = { runCatching { passwordFocus.requestFocus() } })
                         )
-                        Box(
-                            modifier = Modifier
-                                .size(width = 96.dp, height = 44.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                                .clickable(enabled = !captchaLoading && !state.busy) {
-                                    scope.launch { reloadCaptcha() }
+                        OutlinedTextField(
+                            value = password,
+                            onValueChange = { password = it },
+                            label = { Text(if (selectedIdentity == CampusIdentity.GRADUATE) "研究生系统密码" else "统一认证密码") },
+                            leadingIcon = { Icon(Icons.Default.Lock, null) },
+                            singleLine = true,
+                            enabled = !state.busy,
+                            shape = RoundedCornerShape(14.dp),
+                            visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+                            trailingIcon = { IconButton(onClick = { visible = !visible }) { Icon(if (visible) Icons.Default.VisibilityOff else Icons.Default.Visibility, if (visible) "隐藏密码" else "显示密码") } },
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Password,
+                                imeAction = if (selectedIdentity == CampusIdentity.GRADUATE) ImeAction.Next else ImeAction.Go
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onNext = { runCatching { captchaFocus.requestFocus() } },
+                                onGo = { submitLogin() }
+                            ),
+                            modifier = Modifier.fillMaxWidth().focusRequester(passwordFocus).testTag("password")
+                        )
+                        if (selectedIdentity == CampusIdentity.GRADUATE) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = captcha,
+                                    onValueChange = { captcha = it },
+                                    label = { Text("验证码") },
+                                    leadingIcon = { Icon(Icons.Default.Security, null) },
+                                    singleLine = true,
+                                    enabled = !state.busy,
+                                    shape = RoundedCornerShape(14.dp),
+                                    keyboardOptions = KeyboardOptions(
+                                        keyboardType = KeyboardType.Ascii,
+                                        autoCorrectEnabled = false,
+                                        imeAction = ImeAction.Go
+                                    ),
+                                    keyboardActions = KeyboardActions(onGo = { submitLogin() }),
+                                    modifier = Modifier.weight(1f).focusRequester(captchaFocus).testTag("graduateCaptcha")
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = 96.dp, height = 46.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                                        .clickable(enabled = !captchaLoading && !state.busy) {
+                                            scope.launch { reloadCaptcha() }
+                                        }
+                                        .testTag("graduateCaptchaImage"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    when {
+                                        captchaBitmap != null -> Image(
+                                            bitmap = captchaBitmap,
+                                            contentDescription = "刷新验证码",
+                                            contentScale = ContentScale.Fit,
+                                            filterQuality = FilterQuality.None,
+                                            modifier = Modifier.fillMaxSize().padding(4.dp)
+                                        )
+                                        captchaLoading -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                        else -> Text(
+                                            if (captchaFailed) "点击重试" else "加载中",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
-                                .testTag("graduateCaptchaImage"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            when {
-                                captchaBitmap != null -> Image(
-                                    bitmap = captchaBitmap,
-                                    contentDescription = "刷新验证码",
-                                    contentScale = ContentScale.Fit,
-                                    filterQuality = FilterQuality.None,
-                                    modifier = Modifier.fillMaxSize().padding(4.dp)
-                                )
-                                captchaLoading -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                                else -> Text(
-                                    if (captchaFailed) "点击重试" else "加载中",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
                             }
+                        }
+                        Reveal(state.error != null) { state.error?.let { ErrorCard(it) } }
+                        val canSubmit = !state.busy && account.trim().isNotEmpty() && password.isNotEmpty() &&
+                            (selectedIdentity != CampusIdentity.GRADUATE || (graduateSession != null && captcha.trim().isNotEmpty()))
+                        Button(
+                            onClick = ::submitLogin,
+                            enabled = canSubmit,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth().height(52.dp).testTag("login")
+                        ) {
+                            if (state.busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary) else Text("登录")
                         }
                     }
                 }
-                Reveal(state.error != null) { state.error?.let { ErrorCard(it) } }
-                val canSubmit = !state.busy && account.trim().isNotEmpty() && password.isNotEmpty() &&
-                    (selectedIdentity != CampusIdentity.GRADUATE || (graduateSession != null && captcha.trim().isNotEmpty()))
-                Button(
-                    onClick = ::submitLogin,
-                    enabled = canSubmit,
-                    modifier = Modifier.fillMaxWidth().height(52.dp).testTag("login")
-                ) {
-                    if (state.busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary) else Text("登录")
-                }
                 InfoPanel("凭据仅加密保存在此设备，直接连接学校服务器。", Icons.Default.Lock)
-                Surface(
-                    onClick = { if (!state.busy) onStandalone() },
-                    enabled = !state.busy,
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
-                    modifier = Modifier.fillMaxWidth().testTag("enterStandalone")
+                ContentCard(
+                    modifier = Modifier.fillMaxWidth().testTag("enterStandalone"),
+                    tint = CampusSemanticColors.course(dark),
+                    onClick = if (!state.busy) ({ onStandalone() }) else null
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                            contentColor = MaterialTheme.colorScheme.primary
-                        ) {
-                            Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.CalendarMonth, null, Modifier.size(20.dp))
-                            }
-                        }
+                        SemanticIconBadge(
+                            icon = Icons.Default.CalendarMonth,
+                            tint = CampusSemanticColors.course(dark),
+                            size = 38.dp,
+                            iconSize = 20.dp,
+                            cornerRadius = 11.dp
+                        )
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text("其他高校 · 仅用课表", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                             Text("免登录，支持自定义作息与本地排课", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -431,7 +464,32 @@ import kotlinx.coroutines.withContext
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                if (BuildConfig.DEMO_ENABLED) onDemo?.let { demo -> TextButton(onClick = demo, enabled = !state.busy, modifier = Modifier.fillMaxWidth().testTag("demo")) { Text("体验校园助手 · 调试版") } }
+                if (BuildConfig.DEMO_ENABLED) onDemo?.let { demo ->
+                    ContentCard(
+                        modifier = Modifier.fillMaxWidth().testTag("demo"),
+                        tint = CampusSemanticColors.holiday(dark),
+                        onClick = if (!state.busy) demo else null
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            SemanticIconBadge(
+                                icon = Icons.Default.School,
+                                tint = CampusSemanticColors.holiday(dark),
+                                size = 38.dp,
+                                iconSize = 20.dp,
+                                cornerRadius = 11.dp
+                            )
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("体验校园助手 · 调试版", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Text("使用模拟数据预览全部界面与功能", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
                 var openSourceLicenses by remember { mutableStateOf(false) }
                 if (openSourceLicenses) {
                     androidx.compose.ui.window.Dialog(
@@ -1278,9 +1336,17 @@ private data class ScheduleEditorRequest(
                         }
                     } else {
                         Text("根据当前学期的考试安排发送考前通知，可在提醒设置中随时调整。")
-                        ToggleRow("前一天提醒", "${"%02d:%02d".format(draft.eveMinutes / 60, draft.eveMinutes % 60)}", draft.eve, { draft = draft.copy(eve = it) })
-                        ToggleRow("当天早晨提醒", "${"%02d:%02d".format(draft.morningMinutes / 60, draft.morningMinutes % 60)}", draft.morning, { draft = draft.copy(morning = it) })
-                        ToggleRow("考前提醒", "开考前 ${draft.examLead} 分钟", draft.before, { draft = draft.copy(before = it) })
+                        GroupedSection {
+                            item { shape ->
+                                GroupedToggleRow(shape, "前一天提醒", "${"%02d:%02d".format(draft.eveMinutes / 60, draft.eveMinutes % 60)}", draft.eve, { draft = draft.copy(eve = it) })
+                            }
+                            item { shape ->
+                                GroupedToggleRow(shape, "当天早晨提醒", "${"%02d:%02d".format(draft.morningMinutes / 60, draft.morningMinutes % 60)}", draft.morning, { draft = draft.copy(morning = it) })
+                            }
+                            item { shape ->
+                                GroupedToggleRow(shape, "考前提醒", "开考前 ${draft.examLead} 分钟", draft.before, { draft = draft.copy(before = it) })
+                            }
+                        }
                         if (draft.before) Box {
                             OutlinedButton(onClick = { leadMenu = true }) { Text("开考前 ${draft.examLead} 分钟") }
                             DropdownMenu(expanded = leadMenu, onDismissRequest = { leadMenu = false }) {
@@ -1372,89 +1438,182 @@ private data class ScheduleEditorRequest(
                 }
             }
         }
-        ModalBottomSheet(onDismissRequest = { courseDetail = null }) {
+        AppModalBottomSheet(onDismissRequest = { courseDetail = null }, skipPartiallyExpanded = false) { dismiss ->
+            val dark = isSystemInDarkTheme()
+            val deadlineTint = rememberHarmonizedSemantic(CampusSemanticColors.deadline(dark))
+
             @Composable
             fun CourseBlockDetailContent(selected: CourseBlock, isConflictItem: Boolean) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        selected.name,
-                        style = if (isConflictItem) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f)
-                    )
-                    detail.ownerName?.let { owner ->
-                        StatusPill(text = owner, color = MaterialTheme.colorScheme.primary)
-                    }
-                    if (selected.isRemote) {
-                        StatusPill(text = "网课", color = CampusSemanticColors.xgyj(isSystemInDarkTheme()))
-                    }
-                }
+                val courseTint = if (selected.isRemote) CampusSemanticColors.xgyj(dark) else CampusSemanticColors.course(dark)
                 ContentCard(
                     modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 16.dp
+                    tint = courseTint
                 ) {
                     Column(
-                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        modifier = Modifier.fillMaxWidth().padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        DetailRow(Icons.Default.Schedule, "周${weekdayLabelFor(selected.day)} · ${selected.periodText} · ${Periods.range(selected, state.periodSchedule)}")
-                        DetailRow(Icons.Default.LocationOn, selected.room.ifEmpty { "未提供教室" })
-                        DetailRow(Icons.Default.Person, selected.teacher.ifEmpty { "未提供教师" })
-                        DetailRow(Icons.Default.DateRange, "上课周次：${selected.weeksText.ifEmpty { selected.weeks.joinToString("、") }}")
-                        if (!detail.readOnly && !selected.key.startsWith("local-") && !selected.key.startsWith("ext-") && selected.key.isNotEmpty()) {
-                            Text("课程号 ${selected.key}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
-                if (!detail.readOnly) {
-                    HorizontalDivider(modifier = Modifier.padding(top = 4.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilledTonalButton(
-                            onClick = {
-                                courseDetail = null
-                                scheduleEditor = ScheduleEditorRequest(
-                                    initialKind = ScheduleItemKind.HOMEWORK,
-                                    initialCourseName = selected.name
-                                )
-                            },
-                            modifier = Modifier.fillMaxWidth().testTag("courseAddHomeworkButton")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Icon(Icons.Default.Checklist, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("为此课程添加作业 / 待办")
+                            StatusPill(
+                                text = when {
+                                    selected.isRemote -> "网课"
+                                    selected.key.startsWith("local-") -> "自定义课程"
+                                    else -> "课程"
+                                },
+                                color = courseTint
+                            )
+                            detail.ownerName?.let { owner ->
+                                StatusPill(text = owner, color = MaterialTheme.colorScheme.primary)
+                            }
+                            if (selected.weeksText.isNotBlank()) {
+                                StatusPill(text = selected.weeksText, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
-                        if (canEdit) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                FilledTonalButton(onClick = { editRequest = CourseEditRequest(EditKind.MOVE, selected); courseDetail = null }) { Text("修改课程") }
-                                OutlinedButton(
-                                    onClick = { editRequest = CourseEditRequest(EditKind.REMOVE, selected); courseDetail = null },
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                                ) { Text("移除课程") }
+                        Text(
+                            selected.name,
+                            style = if (isConflictItem) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            "周${weekdayLabelFor(selected.day)} · ${Periods.range(selected, state.periodSchedule)} · ${selected.room.ifEmpty { "未提供教室" }}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (!detail.readOnly) {
+                            FilledTonalButton(
+                                onClick = {
+                                    dismiss()
+                                    scheduleEditor = ScheduleEditorRequest(
+                                        initialKind = ScheduleItemKind.HOMEWORK,
+                                        initialCourseName = selected.name
+                                    )
+                                },
+                                shape = CircleShape,
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = deadlineTint.copy(alpha = if (dark) 0.22f else 0.14f),
+                                    contentColor = deadlineTint
+                                ),
+                                modifier = Modifier.fillMaxWidth().height(44.dp).testTag("courseAddHomeworkButton")
+                            ) {
+                                Icon(Icons.Default.Checklist, null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("为此课程添加作业 / 待办", fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
-                } else if (manualPeer != null) {
-                    HorizontalDivider(modifier = Modifier.padding(top = 4.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        FilledTonalButton(onClick = { editingManualCourse = manualPeer.id to selected; courseDetail = null }) { Text("编辑课程") }
-                        OutlinedButton(
+                }
+                ContentCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CardHeader(title = "详细信息", icon = Icons.Default.Info, tint = courseTint)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        detail.ownerName?.let { owner ->
+                            DetailInfoRow(label = "成员", value = owner, icon = Icons.Default.People)
+                        }
+                        DetailInfoRow(
+                            label = "时间",
+                            value = "周${weekdayLabelFor(selected.day)} · ${selected.periodText} · ${Periods.range(selected, state.periodSchedule)}",
+                            icon = Icons.Default.Schedule
+                        )
+                        DetailInfoRow(
+                            label = "周次",
+                            value = selected.weeksText.ifEmpty { selected.weeks.joinToString("、") },
+                            icon = Icons.Default.DateRange
+                        )
+                        DetailInfoRow(
+                            label = "教室",
+                            value = selected.room.ifEmpty { "未提供教室" },
+                            icon = Icons.Default.LocationOn
+                        )
+                        DetailInfoRow(
+                            label = "教师",
+                            value = selected.teacher.ifEmpty { "未提供教师" },
+                            icon = Icons.Default.Person
+                        )
+                        if (!detail.readOnly && !selected.key.startsWith("local-") && !selected.key.startsWith("ext-") && selected.key.isNotEmpty()) {
+                            DetailInfoRow(label = "课程号", value = selected.key, selectable = true)
+                        }
+                    }
+                }
+                if (!detail.readOnly && canEdit) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        FilledTonalButton(
+                            onClick = {
+                                editRequest = CourseEditRequest(EditKind.MOVE, selected)
+                                dismiss()
+                            },
+                            shape = CircleShape,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("修改课程")
+                        }
+                        FilledTonalButton(
+                            onClick = {
+                                editRequest = CourseEditRequest(EditKind.REMOVE, selected)
+                                dismiss()
+                            },
+                            shape = CircleShape,
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
+                                contentColor = MaterialTheme.colorScheme.error
+                            ),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("移除课程")
+                        }
+                    }
+                } else if (detail.readOnly && manualPeer != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        FilledTonalButton(
+                            onClick = {
+                                editingManualCourse = manualPeer.id to selected
+                                dismiss()
+                            },
+                            shape = CircleShape,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("编辑课程")
+                        }
+                        FilledTonalButton(
                             onClick = {
                                 model.removeManualPeerCourse(manualPeer.id, selected.occurrenceIds)
-                                courseDetail = null
+                                dismiss()
                             },
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                        ) { Text("删除课程") }
+                            shape = CircleShape,
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
+                                contentColor = MaterialTheme.colorScheme.error
+                            ),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("删除课程")
+                        }
                     }
                 }
             }
 
             if (resolvedBlocks.size <= 1) {
                 resolvedBlocks.firstOrNull()?.let { selected ->
-                    Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 20.dp)
+                            .padding(bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
                         CourseBlockDetailContent(selected, isConflictItem = false)
                     }
                 }
@@ -1463,22 +1622,20 @@ private data class ScheduleEditorRequest(
                     Modifier
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 24.dp)
-                        .padding(bottom = 32.dp),
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text("课程冲突", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "共 ${resolvedBlocks.size} 门课程在此时段重叠",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("课程冲突", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                        StatusPill(text = "共 ${resolvedBlocks.size} 门重叠", color = deadlineTint)
+                    }
                     resolvedBlocks.forEach { selected ->
-                        OutlinedCard(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                CourseBlockDetailContent(selected, isConflictItem = true)
-                            }
-                        }
+                        CourseBlockDetailContent(selected, isConflictItem = true)
                     }
                 }
             }
@@ -1775,43 +1932,62 @@ private data class ScheduleEditorRequest(
         var date by remember { mutableStateOf(state.table?.parsedMonday()?.toString().orEmpty()) }
         var actualWeek by remember { mutableIntStateOf(state.table?.parsedMonday()?.let { weekOf(it, schoolToday()) } ?: state.week.coerceIn(1, 30)) }
         var weekMenu by remember { mutableStateOf(false) }
-        ModalBottomSheet(onDismissRequest = { showCalibration = false }) {
-            Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("校准周次", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                Box {
-                    OutlinedButton(onClick = { weekMenu = true }, modifier = Modifier.fillMaxWidth().testTag("actualWeek")) {
-                        Text("现在实际是第 $actualWeek 周")
-                        Spacer(Modifier.width(4.dp))
-                        Icon(Icons.Default.ArrowDropDown, null)
-                    }
-                    DropdownMenu(weekMenu, { weekMenu = false }) {
-                        (1..30).forEach { value ->
-                            DropdownMenuItem(text = { Text("第 $value 周") }, onClick = {
-                                actualWeek = value
-                                date = mondayForWeek(value).toString()
-                                weekMenu = false
-                            })
-                        }
-                    }
-                }
-                FilledTonalButton(
-                    onClick = { showCalibration = false; model.calibrateWeek(actualWeek) },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("按这个周次校正") }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                OutlinedTextField(
-                    value = date,
-                    onValueChange = { date = it },
-                    label = { Text("第一周周一") },
-                    supportingText = { Text("日期格式 yyyy-MM-dd；仅修改本地周次。") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+        KeyboardAwareBottomSheet(
+            title = "校准周次",
+            onDismissRequest = { showCalibration = false },
+            skipPartiallyExpanded = true,
+            footer = { sheet ->
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(onClick = { showCalibration = false }, modifier = Modifier.weight(1f)) { Text("取消") }
-                    Button(onClick = { showCalibration = false; model.calibrate(date) }, modifier = Modifier.weight(1f)) { Text("保存日期") }
+                    OutlinedButton(onClick = sheet.dismiss, shape = CircleShape, modifier = Modifier.weight(1f)) { Text("取消") }
+                    Button(
+                        onClick = {
+                            sheet.hideKeyboard()
+                            model.calibrate(date)
+                            sheet.dismiss()
+                        },
+                        shape = CircleShape,
+                        modifier = Modifier.weight(1f)
+                    ) { Text("保存日期") }
                 }
             }
+        ) { sheet ->
+            ContentCard(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box {
+                        OutlinedButton(onClick = { weekMenu = true }, shape = CircleShape, modifier = Modifier.fillMaxWidth().testTag("actualWeek")) {
+                            Text("现在实际是第 $actualWeek 周")
+                            Spacer(Modifier.width(4.dp))
+                            Icon(Icons.Default.ArrowDropDown, null)
+                        }
+                        DropdownMenu(weekMenu, { weekMenu = false }) {
+                            (1..30).forEach { value ->
+                                DropdownMenuItem(text = { Text("第 $value 周") }, onClick = {
+                                    actualWeek = value
+                                    date = mondayForWeek(value).toString()
+                                    weekMenu = false
+                                })
+                            }
+                        }
+                    }
+                    FilledTonalButton(
+                        onClick = {
+                            model.calibrateWeek(actualWeek)
+                            sheet.dismiss()
+                        },
+                        shape = CircleShape,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("按这个周次校正") }
+                }
+            }
+            OutlinedTextField(
+                value = date,
+                onValueChange = { date = it },
+                label = { Text("第一周周一") },
+                supportingText = { Text("日期格式 yyyy-MM-dd；仅修改本地周次。") },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }
