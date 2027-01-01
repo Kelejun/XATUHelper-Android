@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -273,6 +274,7 @@ fun TimetableEditDialog(
     }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        ExpressiveDialogContainer(Modifier.fillMaxSize()) {
         Scaffold(
             topBar = {
                 TopAppBar(
@@ -602,6 +604,7 @@ fun TimetableEditDialog(
                 }
             }
         }
+        }
     }
 
     proposedEdits?.let { pendingEdits ->
@@ -636,6 +639,7 @@ fun TimetableHistoryDialog(
     var undo by remember { mutableStateOf<TimetableEdit?>(null) }
     var repair by remember { mutableStateOf<Pair<TimetableEdit, List<TimetableConflict>>?>(null) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        ExpressiveDialogContainer(Modifier.fillMaxSize()) {
         Scaffold(
             topBar = {
                 TopAppBar(
@@ -670,7 +674,7 @@ fun TimetableHistoryDialog(
                     }
                     state.edits.lastOrNull()?.let { last ->
                         OutlinedButton(onClick = { undo = last }, enabled = !state.busy) {
-                            Icon(Icons.Default.Undo, null, Modifier.size(18.dp))
+                            Icon(Icons.AutoMirrored.Filled.Undo, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("撤销上一次修改")
                         }
@@ -797,6 +801,7 @@ fun TimetableHistoryDialog(
                     }
                 }
             }
+        }
         }
     }
     undo?.let { edit ->

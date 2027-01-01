@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -358,7 +359,7 @@ fun LibraryScreen(
                                 }
 
                                 item {
-                                    ElevatedCard(shape = MaterialTheme.shapes.large) {
+                                    ContentCard(modifier = Modifier.fillMaxWidth()) {
                                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
@@ -405,7 +406,7 @@ fun LibraryScreen(
                                 }
 
                                 item {
-                                    ElevatedCard(shape = MaterialTheme.shapes.large) {
+                                    ContentCard(modifier = Modifier.fillMaxWidth()) {
                                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                             Text("借阅概览", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -427,7 +428,7 @@ fun LibraryScreen(
                                 }
 
                                 item {
-                                    ElevatedCard(shape = MaterialTheme.shapes.large) {
+                                    ContentCard(modifier = Modifier.fillMaxWidth()) {
                                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                             Text("常用功能", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                                             quickModules.chunked(4).forEach { row ->
@@ -464,7 +465,7 @@ fun LibraryScreen(
                                 }
 
                                 item {
-                                    ElevatedCard(shape = MaterialTheme.shapes.large) {
+                                    ContentCard(modifier = Modifier.fillMaxWidth()) {
                                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                             Text("在借图书", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                                             if (loans.isEmpty()) {
@@ -537,6 +538,7 @@ fun LibraryScreen(
                                 onValueChange = { searchText = it },
                                 modifier = Modifier.weight(1f),
                                 placeholder = { Text("书名、作者或关键词") },
+                                shape = CircleShape,
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                                 keyboardActions = KeyboardActions(onSearch = { performSearch(true) })
@@ -631,7 +633,7 @@ fun LibraryScreen(
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 item {
-                                    Card(shape = RoundedCornerShape(12.dp)) {
+                                    ContentCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
                                             horizontalArrangement = Arrangement.SpaceBetween,

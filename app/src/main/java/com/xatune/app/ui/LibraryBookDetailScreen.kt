@@ -116,7 +116,7 @@ fun LibraryBookDetailScreen(
                 ) {
                     if (d != null) {
                         item {
-                            Card(shape = RoundedCornerShape(16.dp)) {
+                            ContentCard(modifier = Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(d.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                                     if (d.author.isNotEmpty()) {
@@ -153,7 +153,7 @@ fun LibraryBookDetailScreen(
 
                     if (holdings.isEmpty()) {
                         item {
-                            Card(shape = RoundedCornerShape(12.dp)) {
+                            ContentCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 14.dp) {
                                 Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
                                     Text("暂无馆藏复本信息", color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
@@ -161,7 +161,7 @@ fun LibraryBookDetailScreen(
                         }
                     } else {
                         items(holdings, key = { it.itemId.ifBlank { it.barCode } }) { item ->
-                            Card(shape = RoundedCornerShape(12.dp)) {
+                            ContentCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 14.dp) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(14.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -208,7 +208,7 @@ fun LibraryBookDetailScreen(
                             Text("编目详情", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         }
                         item {
-                            Card(shape = RoundedCornerShape(14.dp)) {
+                            ContentCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 14.dp) {
                                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     d.detailEntries.forEachIndexed { idx, (k, v) ->
                                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

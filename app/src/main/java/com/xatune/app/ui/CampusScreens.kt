@@ -18,6 +18,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Assignment
+import androidx.compose.material.icons.automirrored.filled.EventNote
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -181,37 +183,29 @@ fun ElectricityScreen(
                 }
             } else {
                 item {
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (low) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer
-                        ),
-                        shape = RoundedCornerShape(24.dp),
-                        modifier = Modifier.fillMaxWidth()
+                    val dark = isSystemInDarkTheme()
+                    val electricTint = if (low) CampusSemanticColors.overdue(dark) else CampusSemanticColors.electricity(dark)
+                    ContentCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        tint = electricTint
                     ) {
                         Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(balanceLabel, style = MaterialTheme.typography.labelLarge)
-                                    Text(state.dorm?.label.orEmpty(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                }
-                                Surface(
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.35f)
-                                ) {
-                                    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Default.Bolt, null, Modifier.size(22.dp))
-                                    }
-                                }
-                            }
+                            CardHeader(
+                                title = balanceLabel,
+                                icon = Icons.Default.Bolt,
+                                tint = electricTint
+                            )
+                            Text(
+                                state.dorm?.label.orEmpty(),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
                             AnimatedContent(state.electric?.let { "${it.balance} $unit" } ?: "—", label = "electricBalance") { balance ->
                                 Text(
                                     balance,
                                     style = MaterialTheme.typography.displaySmall,
                                     fontWeight = FontWeight.Bold,
+                                    color = if (low) rememberHarmonizedSemantic(electricTint) else MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.testTag("electricBalance")
                                 )
                             }
@@ -222,7 +216,8 @@ fun ElectricityScreen(
                             ) {
                                 Text(
                                     state.electric?.let { "更新于 ${moneyTime(it.checkedAt)}" } ?: "暂未查询",
-                                    style = MaterialTheme.typography.bodySmall
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                     FilledTonalButton(onClick = onWeb) { Text("电费充值") }
@@ -674,6 +669,7 @@ fun CalendarScreen(controller: CampusController, onBack: () -> Unit, showDiagnos
     }
 
     if (image) Dialog(onDismissRequest = { image = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        ExpressiveDialogContainer(Modifier.fillMaxSize()) {
         val pageUrl = state.calendar?.pageUrl.orEmpty()
         val canOpenBrowser = pageUrl.startsWith("http://") || pageUrl.startsWith("https://")
         val isDemoCalendar = state.calendar?.imageUrl?.startsWith("demo://") == true
@@ -798,6 +794,7 @@ fun CalendarScreen(controller: CampusController, onBack: () -> Unit, showDiagnos
                     }
                 }
             }
+        }
         }
     }
 }
@@ -1207,7 +1204,7 @@ fun ReminderScreen(
                             subtitle = if (coursesOnly) "根据手动添加的考试安排发送通知" else "根据当前学期考试与手动考试安排发送通知",
                             checked = options.exams,
                             onCheckedChange = { update(options.copy(exams = it)) },
-                            icon = Icons.Default.Assignment,
+                            icon = Icons.AutoMirrored.Filled.Assignment,
                             enabled = !state.busy
                         )
                     }
@@ -1354,7 +1351,7 @@ fun ReminderScreen(
                             subtitle = "未来 14 天自建日程开始前提醒",
                             checked = options.eventEnabled,
                             onCheckedChange = { update(options.copy(eventEnabled = it)) },
-                            icon = Icons.Default.EventNote,
+                            icon = Icons.AutoMirrored.Filled.EventNote,
                             enabled = !state.busy
                         )
                     }

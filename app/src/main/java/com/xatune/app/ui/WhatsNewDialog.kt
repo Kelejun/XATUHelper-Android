@@ -5,17 +5,22 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.EventNote
 import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.DashboardCustomize
 import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.EventNote
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.ViewWeek
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -66,43 +71,43 @@ data class WhatsNewRelease(
         private val Green = Color(0xFF2E7D32)
 
         val Current = WhatsNewRelease(
-            version = "1.2.1",
-            title = "XATune 1.2.1 新功能",
+            version = "1.2.3",
+            title = "XATune 1.2.3 新功能",
             highlights = listOf(
                 WhatsNewHighlight(
-                    id = "schedule-todo",
-                    icon = Icons.Default.EventNote,
+                    id = "m3-expressive",
+                    icon = Icons.Default.AutoAwesome,
                     color = Blue,
-                    title = "每日日程与待办看板",
-                    detail = "新增每日日程时间轴与待办看板，并支持日程写入系统日历。"
+                    title = "Material 3 Expressive 全新视觉",
+                    detail = "统一扁平 tonal 卡片、语义色徽章、波浪进度条与弹簧按压和 Tab 切换动效。"
                 ),
                 WhatsNewHighlight(
-                    id = "reminders-widgets",
-                    icon = Icons.Default.NotificationsActive,
-                    color = Orange,
-                    title = "通知提醒与桌面小组件",
-                    detail = "新增日程/待办通知提醒与待办桌面小组件，重要安排不再遗漏。"
-                ),
-                WhatsNewHighlight(
-                    id = "chaoxing-sync",
-                    icon = Icons.Default.Sync,
-                    color = Teal,
-                    title = "超星学习通同步",
-                    detail = "支持同步学习通作业、考试、任务点、分组任务及讨论，并自动整合至日程/待办。"
-                ),
-                WhatsNewHighlight(
-                    id = "external-schools",
-                    icon = Icons.Default.AccountBalance,
+                    id = "home-cards",
+                    icon = Icons.Default.DashboardCustomize,
                     color = Indigo,
-                    title = "外校课表导入",
-                    detail = "无需 XATU 账号即可使用课表，支持 280+ 高校教务导入及 AI 识别导入。"
+                    title = "首页焦点卡与自定义排序",
+                    detail = "新增正在上/下一节课焦点卡，支持直达详情并在设置中开关和拖拽排序 6 类首页卡片。"
                 ),
                 WhatsNewHighlight(
-                    id = "graduate-support",
+                    id = "campus-redesign",
                     icon = Icons.Default.School,
+                    color = Teal,
+                    title = "校园页常用置顶与搜索",
+                    detail = "支持最多 4 项常用卡片拖拽排序、独立语义色图标、关键词搜索与常用网站胶囊。"
+                ),
+                WhatsNewHighlight(
+                    id = "batch-edit",
+                    icon = Icons.Default.ViewWeek,
                     color = Purple,
-                    title = "研究生支持",
-                    detail = "现已支持研究生登录并适配相关功能，同时上线通知公告、图书馆、西工印迹与空教室。"
+                    title = "同周多时段批量调课",
+                    detail = "修改或移除课程时可勾选同一门课的多个时段，一次批量调课、改教室或移除。"
+                ),
+                WhatsNewHighlight(
+                    id = "exam-guards",
+                    icon = Icons.Default.Shield,
+                    color = Orange,
+                    title = "教务考试稳定性修复",
+                    detail = "补设学期 Cookie、3 秒同路径节流与限频退避，学校模板 HTTP 500 时保留已有缓存。"
                 )
             ),
             changelogSections = listOf(
@@ -111,9 +116,10 @@ data class WhatsNewRelease(
                     category = "新增",
                     color = Blue,
                     items = listOf(
-                        "每日日程时间轴与待办看板，并支持日程写入系统日历。",
-                        "日程/待办通知提醒与待办桌面小组件。",
-                        "超星学习通同步，支持同步学习通作业、考试、任务点、分组任务及讨论，并自动整合至日程/待办。"
+                        "升级 Material 3 Expressive 主题与全局动效（ExpressiveTabContent、波浪进度条、按压微缩）。",
+                        "首页新增焦点课程卡，并在「设置 → 通用 → 首页卡片」支持 6 类卡片开关与拖拽排序。",
+                        "校园页新增可拖拽排序的「常用」快捷卡片、关键词搜索与常用网站胶囊。",
+                        "课表编辑支持同周多时段批量调课、改教室与移除。"
                     )
                 ),
                 WhatsNewChangelogSection(
@@ -121,10 +127,9 @@ data class WhatsNewRelease(
                     category = "优化",
                     color = Green,
                     items = listOf(
-                        "线上/手动考试管理：支持添加自定义考试与线上考试，并在考试页切换显示线上考试。",
-                        "向独立课表（非本校）用户开放日程、待办及线上/手动考试功能。",
-                        "在校园网页浏览页工具栏关闭按钮旁新增返回按钮。",
-                        "重设计多个页面布局。"
+                        "翻新首页、校园页、日程待办看板、考试/成绩/学业计划、校历、电费、设置、图书馆与西工印迹等页面。",
+                        "校历页「查看校历原图」入口始终可见，本地未缓存时提供刷新与浏览器打开兜底。",
+                        "首页卡片设置采用紧凑两行布局，完整显示说明文字不截断。"
                     )
                 ),
                 WhatsNewChangelogSection(
@@ -132,34 +137,29 @@ data class WhatsNewRelease(
                     category = "修复",
                     color = Orange,
                     items = listOf(
-                        "学期隔离与课表显示：首页课表隔离到当前登录学生学期并优化匹配逻辑；“回到现在”自动切回当前学期学生课表。",
-                        "隐藏无日期学期的日期显示。",
-                        "支持将重叠课程合并显示为冲突卡片。"
+                        "教务课表、考试与学期成绩请求补设 semester.id Cookie，并增加同路径 3 秒节流与限频退避重试。",
+                        "修复 9 列考试表解析并识别学校 examTable.ftl HTTP 500 模板异常，避免清空已有缓存。"
                     )
                 )
             ),
-            recentUpdatesTitle = "近期更新（1.2.0）",
+            recentUpdatesTitle = "近期更新（1.2.1 – 1.2.0）",
             recentUpdateSections = listOf(
                 WhatsNewChangelogSection(
-                    id = "1.2.0-added",
-                    category = "新增",
+                    id = "1.2.1-added",
+                    category = "1.2.1 新增",
                     color = Blue,
                     items = listOf(
-                        "现已支持研究生登录，并已适配相关功能，部分功能受限于本科生系统已隐藏。",
-                        "外校学生无需 XATU 账号也能使用课表功能，支持通过各校教务系统登录页导入课表，已适配280+高校，未适配的高校亦支持 AI 识别导入。（教务适配基于 shiguang_warehouse 项目改进）",
-                        "「通知公告」，聚合校内各学院与部门官网通知。",
-                        "「图书馆」，可管理图书借阅情况，查图书信息等功能。",
-                        "「西工印迹」，可快速查看二课项目、成绩。",
-                        "「空教室」，可快速查询空闲教室。"
+                        "每日日程时间轴与待办看板，支持日程写入系统日历与通知提醒/小组件。",
+                        "超星学习通同步（作业、考试、任务点、分组任务与讨论）。"
                     )
                 ),
                 WhatsNewChangelogSection(
-                    id = "1.2.0-improved",
-                    category = "优化",
-                    color = Green,
+                    id = "1.2.0-added",
+                    category = "1.2.0 新增",
+                    color = Teal,
                     items = listOf(
-                        "课表现在能显示月份。",
-                        "课表二维码的分享逻辑。"
+                        "支持研究生登录及外校课表导入（280+ 高校与 AI 识别）。",
+                        "上线通知公告、图书馆、西工印迹与空教室。"
                     )
                 )
             )
@@ -219,29 +219,37 @@ fun WhatsNewDialog(
         },
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 520.dp)
-                .fillMaxHeight(0.90f)
-                .padding(horizontal = 12.dp, vertical = 16.dp)
-                .testTag("whatsNewDialog")
-        ) {
-            if (showFullChangelog) {
-                WhatsNewFullChangelogContent(
-                    release = release,
-                    onBack = { showFullChangelog = false }
-                )
-            } else {
-                WhatsNewOverviewContent(
-                    release = release,
-                    onShowChangelog = { showFullChangelog = true },
-                    onOpenSupport = onOpenSupport,
-                    onContinue = onContinue
-                )
+        ExpressiveDialogContainer {
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 0.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 520.dp)
+                    .fillMaxHeight(0.90f)
+                    .padding(horizontal = 12.dp, vertical = 16.dp)
+                    .testTag("whatsNewDialog")
+            ) {
+                ExpressiveTabContent(
+                    targetState = showFullChangelog,
+                    modifier = Modifier.fillMaxSize(),
+                    label = "whatsNewPage"
+                ) { fullChangelog ->
+                    if (fullChangelog) {
+                        WhatsNewFullChangelogContent(
+                            release = release,
+                            onBack = { showFullChangelog = false }
+                        )
+                    } else {
+                        WhatsNewOverviewContent(
+                            release = release,
+                            onShowChangelog = { showFullChangelog = true },
+                            onOpenSupport = onOpenSupport,
+                            onContinue = onContinue
+                        )
+                    }
+                }
             }
         }
     }
@@ -283,17 +291,14 @@ private fun WhatsNewOverviewContent(
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                         verticalAlignment = Alignment.Top
                     ) {
-                        Box(
-                            modifier = Modifier.size(40.dp).padding(top = 2.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = item.icon,
-                                contentDescription = null,
-                                tint = item.color,
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
+                        SemanticIconBadge(
+                            icon = item.icon,
+                            tint = item.color,
+                            size = 40.dp,
+                            iconSize = 22.dp,
+                            cornerRadius = 12.dp,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
                         Column(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(3.dp)
@@ -329,7 +334,7 @@ private fun WhatsNewOverviewContent(
             ) {
                 OutlinedButton(
                     onClick = onShowChangelog,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = CircleShape,
                     modifier = Modifier.weight(1f).height(46.dp).testTag("whatsNewFullChangelog")
                 ) {
                     Icon(Icons.Default.Description, null, Modifier.size(18.dp))
@@ -339,7 +344,7 @@ private fun WhatsNewOverviewContent(
 
                 OutlinedButton(
                     onClick = onOpenSupport,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = CircleShape,
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = SupportHeartColor),
                     modifier = Modifier.weight(1f).height(46.dp).testTag("whatsNewSupport")
                 ) {
@@ -351,7 +356,7 @@ private fun WhatsNewOverviewContent(
 
             Button(
                 onClick = onContinue,
-                shape = RoundedCornerShape(14.dp),
+                shape = CircleShape,
                 modifier = Modifier.fillMaxWidth().height(50.dp).testTag("whatsNewContinue")
             ) {
                 Text(

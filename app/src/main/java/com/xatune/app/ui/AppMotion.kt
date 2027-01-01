@@ -27,15 +27,63 @@ object AppMotion {
  * Animate only the entering page. The previous page is disposed immediately, so WebViews,
  * location/file callbacks and back handlers are never duplicated during navigation.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable internal fun <T> ScreenTransition(target: T, modifier: Modifier = Modifier, direction: Int = 1, content: @Composable (T) -> Unit) {
     key(target) {
         val progress = remember { Animatable(0f) }
-        LaunchedEffect(Unit) { progress.animateTo(1f, tween(AppMotion.EnterMillis, easing = AppMotion.Easing)) }
+        val spatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+        LaunchedEffect(Unit) { progress.animateTo(1f, spatialSpec) }
         Box(modifier.fillMaxSize().graphicsLayer {
-            alpha = progress.value
-            translationX = direction * 24.dp.toPx() * (1f - progress.value)
+            alpha = progress.value.coerceIn(0f, 1f)
+            translationX = direction * 20.dp.toPx() * (1f - progress.value)
         }) { content(target) }
     }
+}
+
+/**
+ * Material 3 Expressive fade-through transition for primary tabs and in-screen segmented tabs.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable internal fun <T> ExpressiveTabContent(
+    targetState: T,
+    modifier: Modifier = Modifier,
+    label: String = "expressiveTabContent",
+    content: @Composable (T) -> Unit
+) {
+    val enterFade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    val enterScale = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+    val exitFade = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    AnimatedContent(
+        targetState = targetState,
+        modifier = modifier,
+        transitionSpec = {
+            (fadeIn(enterFade) + scaleIn(initialScale = 0.985f, animationSpec = enterScale)) togetherWith
+                fadeOut(exitFade)
+        },
+        label = label
+    ) { state ->
+        content(state)
+    }
+}
+
+/**
+ * Smooth vertical lift + fade entrance wrapper for full-screen or custom Compose Dialogs.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable internal fun ExpressiveDialogContainer(
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val progress = remember { Animatable(0f) }
+    val spatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    LaunchedEffect(Unit) { progress.animateTo(1f, spatialSpec) }
+    Box(
+        modifier = modifier.graphicsLayer {
+            alpha = progress.value.coerceIn(0f, 1f)
+            translationY = 20.dp.toPx() * (1f - progress.value)
+        },
+        content = content
+    )
 }
 
 /** Used inside finite-height columns; outgoing progress/content collapses smoothly. */

@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.NavigateNext
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -625,7 +626,7 @@ private fun HomeFocusCourseCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Icon(
-                    imageVector = if (focus.isActive) Icons.Default.MenuBook else Icons.Default.Schedule,
+                    imageVector = if (focus.isActive) Icons.AutoMirrored.Filled.MenuBook else Icons.Default.Schedule,
                     contentDescription = null,
                     tint = courseColors.accent,
                     modifier = Modifier.size(16.dp)

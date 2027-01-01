@@ -302,7 +302,8 @@ fun XgYjScreen(
                     }
 
                     val hourUnit = auth.userInfo?.effectiveHourUnit ?: "学时"
-                    when (selectedTab) {
+                    ExpressiveTabContent(targetState = selectedTab, modifier = Modifier.weight(1f).fillMaxWidth(), label = "xgyjTab") { activeTab ->
+                    when (activeTab) {
                         XgYjTab.HOME -> XgYjHomeTab(
                             auth = auth,
                             waitSigns = waitSigns,
@@ -364,6 +365,7 @@ fun XgYjScreen(
                             onOpenActivity = { id, title -> activityDest = XgYjActivityDest(id, title) }
                         )
                     }
+                    }
                 }
             }
         }
@@ -402,7 +404,7 @@ private fun XgYjLoginView(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            ElevatedCard(shape = MaterialTheme.shapes.large) {
+            ContentCard(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("登录西工印迹（第二课堂）", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text(
@@ -415,7 +417,7 @@ private fun XgYjLoginView(
         }
 
         item {
-            ElevatedCard(shape = MaterialTheme.shapes.large) {
+            ContentCard(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedTextField(
                         value = account,
@@ -535,7 +537,7 @@ private fun XgYjHomeTab(
 
             if (waitSigns.isNotEmpty()) {
                 item {
-                    ElevatedCard(shape = MaterialTheme.shapes.large) {
+                    ContentCard(modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("待签到提醒", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                             waitSigns.take(3).forEachIndexed { idx, item ->
@@ -565,7 +567,7 @@ private fun XgYjHomeTab(
             }
 
             item {
-                ElevatedCard(shape = MaterialTheme.shapes.large) {
+                ContentCard(modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("常用功能", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                         modules.chunked(4).forEach { row ->
@@ -608,7 +610,7 @@ private fun XgYjHomeTab(
             }
 
             item {
-                ElevatedCard(shape = MaterialTheme.shapes.large) {
+                ContentCard(modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("近期活动", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                         if (activities.isEmpty()) {
@@ -692,7 +694,7 @@ private fun XgYjScoreTab(
 
             if (summary != null) {
                 item {
-                    ElevatedCard(shape = MaterialTheme.shapes.large) {
+                    ContentCard(modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text("学分概览", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
@@ -745,9 +747,9 @@ private fun XgYjScoreTab(
             }
 
             item {
-                ElevatedCard(
-                    onClick = onOpenWebReport,
-                    shape = MaterialTheme.shapes.large
+                ContentCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onOpenWebReport
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -851,7 +853,7 @@ private fun XgYjActivitiesTab(
                     }
                 } else {
                     items(activities, key = { it.id }) { item ->
-                        ElevatedCard(shape = MaterialTheme.shapes.large) {
+                        ContentCard(modifier = Modifier.fillMaxWidth()) {
                             Box(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                                 XgYjActivityRow(item = item, hourUnit = hourUnit) {
                                     onOpenActivity(item.id, item.name)
@@ -893,7 +895,7 @@ private fun XgYjMyActivitiesTab(
                 }
             } else {
                 items(myActivities, key = { it.id }) { item ->
-                    ElevatedCard(shape = MaterialTheme.shapes.large) {
+                    ContentCard(modifier = Modifier.fillMaxWidth()) {
                         Box(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                             XgYjActivityRow(item = item, hourUnit = hourUnit) {
                                 onOpenActivity(item.id, item.name)
@@ -933,12 +935,12 @@ private fun XgYjWaitSignTab(
                 }
             } else {
                 items(waitSigns, key = { it.id }) { item ->
-                    ElevatedCard(
+                    ContentCard(
+                        modifier = Modifier.fillMaxWidth(),
                         onClick = {
                             val aid = item.activityId.ifEmpty { item.id }
                             onOpenActivity(aid, item.name)
-                        },
-                        shape = MaterialTheme.shapes.large
+                        }
                     ) {
                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -962,7 +964,7 @@ private fun XgYjWaitSignTab(
 
 @Composable
 private fun XgYjUserCard(info: XgYjUserInfo, fallbackAccount: String?) {
-    ElevatedCard(shape = MaterialTheme.shapes.large) {
+    ContentCard(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,

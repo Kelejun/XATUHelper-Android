@@ -7,6 +7,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.EventNote
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -120,25 +122,22 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 item {
-                    Card(
+                    ContentCard(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(24.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                        tint = MaterialTheme.colorScheme.primary
                     ) {
                         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
-                                Surface(
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                ) {
-                                    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Default.AccountCircle, null, Modifier.size(30.dp))
-                                    }
-                                }
+                                SemanticIconBadge(
+                                    icon = Icons.Default.AccountCircle,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    size = 48.dp,
+                                    iconSize = 30.dp,
+                                    cornerRadius = 16.dp
+                                )
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(
                                         when {
@@ -154,20 +153,20 @@ fun SettingsScreen(
                                         Text(
                                             "免登录单课表模式 · 本地数据独立保存",
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     } else {
                                         SelectionContainer {
                                             Text(
                                                 "学号：${if (state.demo) "—" else state.account.ifEmpty { "—" }}",
                                                 style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
                                     }
                                 }
                             }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f))
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                             if (state.isStandalone) {
                                 OutlinedButton(
                                     onClick = onSwitchToCampusLogin,
@@ -273,7 +272,7 @@ fun SettingsScreen(
                                     shape = shape,
                                     title = "日程与待办",
                                     subtitle = "线上考试展示、日历写入与提醒",
-                                    icon = Icons.Default.EventNote,
+                                    icon = Icons.AutoMirrored.Filled.EventNote,
                                     onClick = onScheduleSettings
                                 )
                             }
@@ -564,7 +563,7 @@ fun SettingsScreen(
     if (confirmLogout) {
         AlertDialog(
             onDismissRequest = { confirmLogout = false },
-            icon = { Icon(Icons.Default.Logout, null) },
+            icon = { Icon(Icons.AutoMirrored.Filled.Logout, null) },
             title = { Text("退出登录？") },
             text = { Text("将清除此设备上的账号、登录状态、课表和教务缓存。") },
             confirmButton = {

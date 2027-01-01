@@ -880,9 +880,8 @@ private data class ScheduleEditorRequest(
                     }
                 }
             ) { padding ->
-                Crossfade(
+                ExpressiveTabContent(
                     targetState = tab,
-                    animationSpec = tween(160),
                     modifier = Modifier.padding(padding).fillMaxSize(),
                     label = "mainTabs"
                 ) { activeTab ->
@@ -891,8 +890,11 @@ private data class ScheduleEditorRequest(
                             LoadingProgress(state.busy)
                             if (state.demo) Text("示例数据 · 未连接学校账号", Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium)
                             Reveal(state.error != null) { state.error?.let { error ->
-                                ElevatedCard(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                                    Column(Modifier.padding(12.dp)) {
+                                ContentCard(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                                    tint = MaterialTheme.colorScheme.error
+                                ) {
+                                    Column(Modifier.padding(14.dp)) {
                                         Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                                         Row {
                                             if (state.needsLogin) TextButton(onClick = onRelogin) { Text("重新登录") }
@@ -1140,8 +1142,11 @@ private data class ScheduleEditorRequest(
                             LoadingProgress(state.busy)
                             if (state.demo) Text("示例数据 · 未连接学校账号", Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium)
                             Reveal(state.error != null) { state.error?.let { error ->
-                                ElevatedCard(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                                    Column(Modifier.padding(12.dp)) {
+                                ContentCard(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                                    tint = MaterialTheme.colorScheme.error
+                                ) {
+                                    Column(Modifier.padding(14.dp)) {
                                         Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                                         Row {
                                             if (state.needsLogin) TextButton(onClick = onRelogin) { Text("重新登录") }
@@ -1369,20 +1374,40 @@ private data class ScheduleEditorRequest(
         ModalBottomSheet(onDismissRequest = { courseDetail = null }) {
             @Composable
             fun CourseBlockDetailContent(selected: CourseBlock, isConflictItem: Boolean) {
-                Text(
-                    selected.name,
-                    style = if (isConflictItem) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-                detail.ownerName?.let { owner ->
-                    DetailRow(Icons.Default.Groups, "成员：$owner")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        selected.name,
+                        style = if (isConflictItem) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    detail.ownerName?.let { owner ->
+                        StatusPill(text = owner, color = MaterialTheme.colorScheme.primary)
+                    }
+                    if (selected.isRemote) {
+                        StatusPill(text = "网课", color = CampusSemanticColors.xgyj(isSystemInDarkTheme()))
+                    }
                 }
-                DetailRow(Icons.Default.Schedule, "周${weekdayLabelFor(selected.day)} · ${selected.periodText} · ${Periods.range(selected, state.periodSchedule)}")
-                DetailRow(Icons.Default.LocationOn, selected.room.ifEmpty { "未提供教室" })
-                DetailRow(Icons.Default.Person, selected.teacher.ifEmpty { "未提供教师" })
-                DetailRow(Icons.Default.DateRange, "上课周次：${selected.weeksText.ifEmpty { selected.weeks.joinToString("、") }}")
-                if (!detail.readOnly && !selected.key.startsWith("local-") && !selected.key.startsWith("ext-") && selected.key.isNotEmpty()) {
-                    Text("课程号 ${selected.key}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                ContentCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 16.dp
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        DetailRow(Icons.Default.Schedule, "周${weekdayLabelFor(selected.day)} · ${selected.periodText} · ${Periods.range(selected, state.periodSchedule)}")
+                        DetailRow(Icons.Default.LocationOn, selected.room.ifEmpty { "未提供教室" })
+                        DetailRow(Icons.Default.Person, selected.teacher.ifEmpty { "未提供教师" })
+                        DetailRow(Icons.Default.DateRange, "上课周次：${selected.weeksText.ifEmpty { selected.weeks.joinToString("、") }}")
+                        if (!detail.readOnly && !selected.key.startsWith("local-") && !selected.key.startsWith("ext-") && selected.key.isNotEmpty()) {
+                            Text("课程号 ${selected.key}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                 }
                 if (!detail.readOnly) {
                     HorizontalDivider(modifier = Modifier.padding(top = 4.dp))

@@ -3,6 +3,7 @@ package com.xatune.app.ui
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -107,15 +108,14 @@ fun SupportScreen(onBack: () -> Unit) {
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(20.dp),
-                                color = SupportHeartColor.copy(alpha = 0.14f),
-                                contentColor = SupportHeartColor
-                            ) {
-                                Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.Favorite, null, Modifier.size(32.dp))
-                                }
-                            }
+                            SemanticIconBadge(
+                                icon = Icons.Default.Favorite,
+                                tint = SupportHeartColor,
+                                size = 60.dp,
+                                iconSize = 30.dp,
+                                cornerRadius = 18.dp,
+                                harmonize = false
+                            )
                             Text(
                                 "感谢喜欢 XATune",
                                 style = MaterialTheme.typography.titleLarge,
@@ -147,8 +147,9 @@ fun SupportScreen(onBack: () -> Unit) {
                             Surface(
                                 shape = RoundedCornerShape(20.dp),
                                 color = Color.White,
+                                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                                 tonalElevation = 0.dp,
-                                shadowElevation = 1.dp,
+                                shadowElevation = 0.dp,
                                 modifier = Modifier.fillMaxWidth().widthIn(max = 280.dp)
                             ) {
                                 Image(

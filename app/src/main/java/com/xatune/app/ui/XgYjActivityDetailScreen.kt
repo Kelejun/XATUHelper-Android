@@ -133,7 +133,7 @@ fun XgYjActivityDetailScreen(
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         item {
-                            ElevatedCard(shape = MaterialTheme.shapes.large) {
+                            ContentCard(modifier = Modifier.fillMaxWidth()) {
                                 Column(
                                     modifier = Modifier.fillMaxWidth().padding(16.dp),
                                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -158,7 +158,7 @@ fun XgYjActivityDetailScreen(
                         }
 
                         item {
-                            ElevatedCard(shape = MaterialTheme.shapes.large) {
+                            ContentCard(modifier = Modifier.fillMaxWidth()) {
                                 Column(
                                     modifier = Modifier.fillMaxWidth().padding(16.dp),
                                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -193,7 +193,7 @@ fun XgYjActivityDetailScreen(
 
                         if (d.plainIntroduce.isNotEmpty()) {
                             item {
-                                ElevatedCard(shape = MaterialTheme.shapes.large) {
+                                ContentCard(modifier = Modifier.fillMaxWidth()) {
                                     Column(
                                         modifier = Modifier.fillMaxWidth().padding(16.dp),
                                         verticalArrangement = Arrangement.spacedBy(8.dp)
