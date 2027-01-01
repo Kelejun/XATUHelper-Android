@@ -171,34 +171,18 @@ fun TimetableShareDialog(
         else Toast.makeText(context, "未获得存储权限，无法保存到相册", Toast.LENGTH_SHORT).show()
     }
 
-    Dialog(
+    KeyboardAwareBottomSheet(
+        title = "分享我的课表",
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        ApplyDialogTransition()
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = { Text("分享我的课表") },
-                    navigationIcon = {
-                        IconButton(onClick = onDismiss) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
-                        }
-                    },
-                    actions = {
-                        TextButton(onClick = onDismiss) { Text("完成") }
-                    }
-                )
-            }
-        ) { padding ->
-            Column(
-                modifier = Modifier
-                    .padding(padding)
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
+        skipPartiallyExpanded = true,
+        headerActions = { sheet ->
+            TextButton(onClick = sheet.dismiss) { Text("完成") }
+        }
+    ) { _ ->
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
                 // 二维码卡片区
                 Surface(
                     shape = RoundedCornerShape(20.dp),
@@ -419,7 +403,6 @@ fun TimetableShareDialog(
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-            }
         }
     }
 }

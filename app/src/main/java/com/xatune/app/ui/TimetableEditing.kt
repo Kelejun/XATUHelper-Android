@@ -273,43 +273,33 @@ fun TimetableEditDialog(
         }
     }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        ApplyDialogTransition()
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = { Text(title) },
-                    navigationIcon = {
-                        IconButton(onClick = onDismiss) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, "取消编辑")
-                        }
-                    },
-                    actions = {
-                        TextButton(
-                            onClick = ::save,
-                            enabled = !state.busy,
-                            modifier = Modifier.testTag("saveCourseEdit")
-                        ) {
-                            Text(if (kind == EditKind.REMOVE) "确认移除" else "保存")
-                        }
-                    }
-                )
-            }
-        ) { padding ->
-            ResponsiveWidthBox(
-                maxWidth = 720.dp,
-                modifier = Modifier
-                    .padding(padding)
-                    .fillMaxSize()
+    KeyboardAwareBottomSheet(
+        title = title,
+        onDismissRequest = onDismiss,
+        skipPartiallyExpanded = true,
+        dismissEnabled = !state.busy,
+        sheetTestTag = "courseEditor",
+        headerActions = { sheet ->
+            TextButton(
+                onClick = sheet.dismiss,
+                enabled = !state.busy
+            ) { Text("取消") }
+            TextButton(
+                onClick = {
+                    sheet.hideKeyboard()
+                    save()
+                },
+                enabled = !state.busy,
+                modifier = Modifier.testTag("saveCourseEdit")
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 14.dp)
-                        .testTag("courseEditor"),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
+                Text(if (kind == EditKind.REMOVE) "确认移除" else "保存")
+            }
+        }
+    ) { _ ->
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
                     if (kind == EditKind.ADD) {
                         ContentCard(modifier = Modifier.fillMaxWidth()) {
                             Column(
@@ -601,8 +591,6 @@ fun TimetableEditDialog(
                     }
 
                     error?.let { ErrorCard(it) }
-                }
-            }
         }
     }
 
@@ -637,33 +625,32 @@ fun TimetableHistoryDialog(
     val base = state.baseTable ?: return
     var undo by remember { mutableStateOf<TimetableEdit?>(null) }
     var repair by remember { mutableStateOf<Pair<TimetableEdit, List<TimetableConflict>>?>(null) }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        ApplyDialogTransition()
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = { Text("我的课表修改") },
-                    navigationIcon = {
-                        IconButton(onClick = onDismiss) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, "关闭修改记录")
-                        }
-                    }
-                )
-            }
-        ) { padding ->
-            ResponsiveWidthBox(
-                maxWidth = 720.dp,
-                modifier = Modifier
-                    .padding(padding)
-                    .fillMaxSize()
+    AppModalBottomSheet(onDismissRequest = onDismiss, skipPartiallyExpanded = true) { dismiss ->
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.86f)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
+                Text(
+                    "我的课表修改",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = dismiss) { Text("完成") }
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                     if (state.edits.isEmpty()) {
                         EmptyState(
                             title = "暂无课表修改",
@@ -798,7 +785,6 @@ fun TimetableHistoryDialog(
                             }
                         }
                     }
-                }
             }
         }
     }

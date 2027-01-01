@@ -23,6 +23,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Assignment
+import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
+import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -106,7 +109,7 @@ fun DeadlineCheckCircle(
 
 private fun scheduleKindIcon(kind: ScheduleItemKind): ImageVector = when (kind) {
     ScheduleItemKind.EVENT -> Icons.Default.Event
-    ScheduleItemKind.HOMEWORK -> Icons.Default.Assignment
+    ScheduleItemKind.HOMEWORK -> Icons.AutoMirrored.Filled.Assignment
     ScheduleItemKind.CUSTOM_EXAM, ScheduleItemKind.ONLINE_EXAM -> Icons.Default.Quiz
     ScheduleItemKind.ONLINE_STUDY -> Icons.Default.PlayCircleOutline
 }
@@ -258,6 +261,8 @@ fun ScheduleItemEditorSheet(
     KeyboardAwareBottomSheet(
         title = sheetTitle,
         onDismissRequest = onDismiss,
+        skipPartiallyExpanded = normalizedEditing == null || isEditing,
+        expandTrigger = isEditing,
         sheetTestTag = "scheduleEditorSheet",
         headerActions = { scope ->
             if (normalizedEditing != null && !isEditing) {
@@ -484,7 +489,7 @@ fun ScheduleItemEditorSheet(
                     trailingIcon = {
                         if (rankedCourses.isNotEmpty()) {
                             IconButton(onClick = { showCoursePicker = true }) {
-                                Icon(Icons.Default.List, "选择课程")
+                                Icon(Icons.AutoMirrored.Filled.FormatListBulleted, "选择课程")
                             }
                         }
                     },
@@ -1064,7 +1069,7 @@ private fun ScheduleItemDetailContent(
                 if (item.note.isNotBlank()) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Notes, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Icon(Icons.AutoMirrored.Filled.Notes, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text("备注", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         SelectionContainer {
@@ -1244,49 +1249,48 @@ private fun ScheduleCoursePickerDialog(
         val q = query.trim()
         if (q.isEmpty()) courses else courses.filter { it.contains(q, ignoreCase = true) }
     }
-    Dialog(onDismissRequest = onDismiss) {
-        ApplyDialogTransition()
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
-            modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp)
-        ) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("选择关联课程", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text("搜索课程名") },
-                    singleLine = true,
-                    leadingIcon = { Icon(Icons.Default.Search, null) },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                LazyColumn(
-                    modifier = Modifier.weight(1f, fill = false).fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    items(filtered, key = { it }) { name ->
-                        val isSelected = name.equals(selected, ignoreCase = true)
-                        Surface(
-                            onClick = { onSelect(name) },
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-                            modifier = Modifier.fillMaxWidth()
+    KeyboardAwareBottomSheet(
+        title = "选择关联课程",
+        onDismissRequest = onDismiss,
+        skipPartiallyExpanded = false,
+        headerActions = { sheet ->
+            TextButton(onClick = sheet.dismiss) { Text("取消") }
+        }
+    ) { sheet ->
+        SearchCapsuleBar(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = "搜索课程名"
+        )
+        if (filtered.isEmpty()) {
+            EmptyState(
+                title = "没有匹配的课程",
+                detail = "试试换一个关键词搜索。",
+                icon = Icons.Default.Search
+            )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                filtered.forEachIndexed { index, name ->
+                    val isSelected = name.equals(selected, ignoreCase = true)
+                    val shape = groupedItemShape(index, filtered.size)
+                    Surface(
+                        onClick = {
+                            onSelect(name)
+                            sheet.dismiss()
+                        },
+                        shape = shape,
+                        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(name, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                if (isSelected) Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary)
-                            }
+                            Text(name, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            if (isSelected) Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary)
                         }
                     }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text("取消") }
                 }
             }
         }

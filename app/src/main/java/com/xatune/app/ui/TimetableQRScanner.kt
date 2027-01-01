@@ -301,7 +301,7 @@ fun TimetableQRScannerDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
-        ApplyDialogTransition()
+        ApplyDialogTransition(darkSystemIcons = false)
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()

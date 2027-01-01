@@ -139,7 +139,7 @@ fun PeerSelectorSheet(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    AppModalBottomSheet(onDismissRequest = onDismiss, skipPartiallyExpanded = false) { dismiss ->
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -157,7 +157,7 @@ fun PeerSelectorSheet(
                     Text("多人课表", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                     Text(modeSummary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                TextButton(onClick = onDismiss) { Text("完成") }
+                TextButton(onClick = dismiss) { Text("完成") }
             }
 
             // 成员列表
@@ -736,7 +736,7 @@ fun DualSlotDetailSheet(
     selection: DualSlotSelection,
     onDismiss: () -> Unit
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    AppModalBottomSheet(onDismissRequest = onDismiss, skipPartiallyExpanded = false) { dismiss ->
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -755,7 +755,7 @@ fun DualSlotDetailSheet(
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold
                 )
-                TextButton(onClick = onDismiss) { Text("完成") }
+                TextButton(onClick = dismiss) { Text("完成") }
             }
 
             DualParticipantDetailSection(selection.first, selection.firstBlocks)
@@ -831,7 +831,7 @@ fun GroupSlotDetailSheet(
     run: GroupGridRun,
     onDismiss: () -> Unit
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    AppModalBottomSheet(onDismissRequest = onDismiss, skipPartiallyExpanded = false) { dismiss ->
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -850,7 +850,7 @@ fun GroupSlotDetailSheet(
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold
                 )
-                TextButton(onClick = onDismiss) { Text("完成") }
+                TextButton(onClick = dismiss) { Text("完成") }
             }
 
             if (run.freeParticipants.isNotEmpty()) {
@@ -939,7 +939,7 @@ fun CommonFreeSlotsSheet(
         slots.groupBy { it.day }.entries.sortedBy { it.key }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    AppModalBottomSheet(onDismissRequest = onDismiss, skipPartiallyExpanded = false) { _ ->
         Column(
             modifier = Modifier
                 .fillMaxWidth()

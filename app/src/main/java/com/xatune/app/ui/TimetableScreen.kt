@@ -66,44 +66,52 @@ import java.time.format.DateTimeFormatter
 
     Column(Modifier.fillMaxSize()) {
         Row(
-            Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 6.dp),
+            Modifier.fillMaxWidth().height(46.dp).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(
-                onClick = { model.changeWeek(state.week - 1) },
-                enabled = state.week > 1,
-                modifier = Modifier.size(36.dp).testTag("previousWeek")
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = androidx.compose.foundation.BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             ) {
-                Icon(Icons.AutoMirrored.Filled.NavigateBefore, "上一周", Modifier.size(20.dp))
-            }
-            Box {
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { weeksOpen = true }
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
-                        .testTag("week"),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("第 ${state.week} 周", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Icon(Icons.Default.ArrowDropDown, "选择周次", Modifier.size(18.dp))
-                }
-                DropdownMenu(weeksOpen, { weeksOpen = false }) {
-                    (1..30).forEach { week ->
-                        DropdownMenuItem(
-                            text = { Text(if (isCurrentSemester && week == currentWeekNumber) "第 $week 周 · 本周" else "第 $week 周") },
-                            trailingIcon = if (week == state.week) ({ Icon(Icons.Default.Check, null, Modifier.size(18.dp)) }) else null,
-                            onClick = { weeksOpen = false; model.changeWeek(week) }
-                        )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = { model.changeWeek(state.week - 1) },
+                        enabled = state.week > 1,
+                        modifier = Modifier.size(34.dp).testTag("previousWeek")
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.NavigateBefore, "上一周", Modifier.size(18.dp))
+                    }
+                    Box {
+                        Row(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { weeksOpen = true }
+                                .padding(horizontal = 6.dp, vertical = 6.dp)
+                                .testTag("week"),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("第 ${state.week} 周", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                            Icon(Icons.Default.ArrowDropDown, "选择周次", Modifier.size(16.dp))
+                        }
+                        DropdownMenu(weeksOpen, { weeksOpen = false }) {
+                            (1..30).forEach { week ->
+                                DropdownMenuItem(
+                                    text = { Text(if (isCurrentSemester && week == currentWeekNumber) "第 $week 周 · 本周" else "第 $week 周") },
+                                    trailingIcon = if (week == state.week) ({ Icon(Icons.Default.Check, null, Modifier.size(18.dp)) }) else null,
+                                    onClick = { weeksOpen = false; model.changeWeek(week) }
+                                )
+                            }
+                        }
+                    }
+                    IconButton(
+                        onClick = { model.changeWeek(state.week + 1) },
+                        enabled = state.week < 30,
+                        modifier = Modifier.size(34.dp).testTag("nextWeek")
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.NavigateNext, "下一周", Modifier.size(18.dp))
                     }
                 }
-            }
-            IconButton(
-                onClick = { model.changeWeek(state.week + 1) },
-                enabled = state.week < 30,
-                modifier = Modifier.size(36.dp).testTag("nextWeek")
-            ) {
-                Icon(Icons.AutoMirrored.Filled.NavigateNext, "下一周", Modifier.size(20.dp))
             }
             Spacer(Modifier.weight(1f))
             if (isCurrentStudent && currentWeekNumber != null && state.week != currentWeekNumber) {
