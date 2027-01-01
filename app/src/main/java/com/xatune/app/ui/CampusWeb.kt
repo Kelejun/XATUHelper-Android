@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.OpenInNew
@@ -144,7 +145,7 @@ object CampusLinks {
         locationBridge?.close(); locationBridge = null
         web?.apply { stopLoading(); webChromeClient = null; webViewClient = WebViewClient(); removeAllViews(); destroy() }; web = null
     } }
-    Scaffold(modifier = backModifier, topBar = { TopAppBar(title = { Text(title) }, navigationIcon = { IconButton(onClick = { if (canGoBack) web?.goBack() else onClose() }) { Icon(if (canGoBack) Icons.AutoMirrored.Filled.ArrowBack else Icons.Default.Close, if (canGoBack) "返回上一页" else "关闭网页") } }, actions = { if (canGoBack) { IconButton(onClick = onClose) { Icon(Icons.Default.Close, "关闭网页") } }; WebDiagnosticExport { diagnostics?.capture("export") }; IconButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(web?.url ?: url))) }.onFailure { error = "没有可打开网页的浏览器" } }) { Icon(Icons.Default.OpenInNew, "在浏览器中打开") }; IconButton(onClick = { if (authFailure) web?.let { restore(it, explicit = true) } else { error = null; web?.reload() } }) { Icon(Icons.Default.Refresh, "重新加载网页") } }) }) { padding ->
+    Scaffold(modifier = backModifier, topBar = { TopAppBar(title = { Text(title) }, navigationIcon = { IconButton(onClick = { if (canGoBack) web?.goBack() else onClose() }) { Icon(if (canGoBack) Icons.AutoMirrored.Filled.ArrowBack else Icons.Default.Close, if (canGoBack) "返回上一页" else "关闭网页") } }, actions = { if (canGoBack) { IconButton(onClick = onClose) { Icon(Icons.Default.Close, "关闭网页") } }; WebDiagnosticExport { diagnostics?.capture("export") }; IconButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(web?.url ?: url))) }.onFailure { error = "没有可打开网页的浏览器" } }) { Icon(Icons.AutoMirrored.Filled.OpenInNew, "在浏览器中打开") }; IconButton(onClick = { if (authFailure) web?.let { restore(it, explicit = true) } else { error = null; web?.reload() } }) { Icon(Icons.Default.Refresh, "重新加载网页") } }) }) { padding ->
         Column(Modifier.padding(padding).consumeWindowInsets(padding).imePadding().fillMaxSize()) {
             LoadingProgress(loading)
             if (page == "checkin") Box(Modifier.padding(12.dp)) {

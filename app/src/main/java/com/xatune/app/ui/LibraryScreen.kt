@@ -19,6 +19,7 @@ import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -219,10 +220,13 @@ fun LibraryScreen(
         )
     }
 
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            TopAppBar(
+            LargeTopAppBar(
                 title = { Text("图书馆", fontWeight = FontWeight.SemiBold) },
+                scrollBehavior = scrollBehavior,
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
@@ -318,7 +322,12 @@ fun LibraryScreen(
                     }
                 }
 
-                when (selectedTab) {
+                ExpressiveTabContent(
+                    targetState = selectedTab,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    label = "libraryTab"
+                ) { activeTab ->
+                    when (activeTab) {
                     LibraryTab.HOME -> {
                         val quickModules = listOf(
                             LibraryQuickModule("馆藏检索", Icons.Default.Search, Color(0xFF1E88E5)) { selectedTab = LibraryTab.SEARCH },
@@ -763,6 +772,7 @@ fun LibraryScreen(
                             }
                         }
                     }
+                }
                 }
             }
         }

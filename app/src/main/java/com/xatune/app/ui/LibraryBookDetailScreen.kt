@@ -109,9 +109,10 @@ fun LibraryBookDetailScreen(
             else -> {
                 val d = detail
                 val availableCount = holdings.count { it.isAvailable }
+                ResponsiveWidthBox(modifier = Modifier.fillMaxSize().padding(padding)) {
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize().padding(padding),
-                    contentPadding = PaddingValues(16.dp),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     if (d != null) {
@@ -221,6 +222,7 @@ fun LibraryBookDetailScreen(
                             }
                         }
                     }
+                }
                 }
             }
         }

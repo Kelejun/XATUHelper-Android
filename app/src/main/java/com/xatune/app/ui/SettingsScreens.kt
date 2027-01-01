@@ -1,6 +1,7 @@
 package com.xatune.app.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -90,6 +91,7 @@ fun SettingsScreen(
     val statistics = remember(context) { (context.applicationContext as HelperApplication).statistics }
     var statisticsEnabled by remember { mutableStateOf(statistics.enabled) }
     var versionTaps by remember { mutableIntStateOf(0) }
+    val dark = isSystemInDarkTheme()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val studentName = state.academic[academicKey(AcademicKind.PLAN, "all")]?.data?.plan?.studentName?.trim().orEmpty()
 
@@ -230,6 +232,7 @@ fun SettingsScreen(
                                     title = "首页卡片",
                                     subtitle = "自定义首页显示内容与顺序",
                                     icon = Icons.Default.DashboardCustomize,
+                                    iconTintColor = CampusSemanticColors.course(dark),
                                     onClick = onHomeCardSettings
                                 )
                             }
@@ -241,6 +244,7 @@ fun SettingsScreen(
                                     title = "课程表",
                                     subtitle = if (state.showWeekend) "显示周末 · 校准周次" else "隐藏周末 · 校准周次",
                                     icon = Icons.Default.CalendarMonth,
+                                    iconTintColor = CampusSemanticColors.course(dark),
                                     onClick = onTimetableSettings
                                 )
                             }
@@ -251,6 +255,7 @@ fun SettingsScreen(
                                     title = "校准第一周日期",
                                     subtitle = "按当前教学周修正本地课表",
                                     icon = Icons.Default.EditCalendar,
+                                    iconTintColor = CampusSemanticColors.course(dark),
                                     onClick = onCalibrate
                                 )
                             }
@@ -273,6 +278,7 @@ fun SettingsScreen(
                                     title = "日程与待办",
                                     subtitle = "线上考试展示、日历写入与提醒",
                                     icon = Icons.AutoMirrored.Filled.EventNote,
+                                    iconTintColor = CampusSemanticColors.deadline(dark),
                                     onClick = onScheduleSettings
                                 )
                             }
@@ -286,6 +292,7 @@ fun SettingsScreen(
                                     subtitle = "同步作业、分组任务、主题讨论、线上考试与课程任务点",
                                     value = chaoxingStatusText,
                                     icon = Icons.Default.CloudSync,
+                                    iconTintColor = CampusSemanticColors.freeClassroom(dark),
                                     onClick = onChaoxingSync
                                 )
                             }
@@ -300,6 +307,7 @@ fun SettingsScreen(
                                             title = "信息更新",
                                             subtitle = "电费自动刷新与教务更新频率",
                                             icon = Icons.Default.Sync,
+                                            iconTintColor = CampusSemanticColors.freeClassroom(dark),
                                             onClick = onInformationUpdates
                                         )
                                     }
@@ -362,6 +370,7 @@ fun SettingsScreen(
                                     subtitle = update.settings.channel.label,
                                     value = if (update.offer != null) "有新版本" else null,
                                     icon = Icons.Default.SystemUpdate,
+                                    iconTintColor = CampusSemanticColors.course(dark),
                                     onClick = onAppUpdates
                                 )
                             }
@@ -372,6 +381,7 @@ fun SettingsScreen(
                                 title = "版本",
                                 value = "${BuildConfig.VERSION_NAME} (${BuildConfig.GIT_COMMIT})",
                                 icon = Icons.Default.Info,
+                                iconTintColor = CampusSemanticColors.course(dark),
                                 modifier = Modifier.testTag("appVersion"),
                                 onClick = {
                                     versionTaps++
@@ -388,6 +398,7 @@ fun SettingsScreen(
                                     shape = shape,
                                     title = "更新日志",
                                     icon = Icons.Default.AutoAwesome,
+                                    iconTintColor = CampusSemanticColors.exam(dark),
                                     modifier = Modifier.testTag("whatsNewEntry"),
                                     onClick = onWhatsNew
                                 )
@@ -398,6 +409,7 @@ fun SettingsScreen(
                                 shape = shape,
                                 title = "隐私政策",
                                 icon = Icons.Default.PrivacyTip,
+                                iconTintColor = CampusSemanticColors.course(dark),
                                 onClick = { privacy = true }
                             )
                         }
@@ -407,6 +419,7 @@ fun SettingsScreen(
                                     shape = shape,
                                     title = "开源许可与致谢",
                                     icon = Icons.Default.Description,
+                                    iconTintColor = CampusSemanticColors.plan(dark),
                                     onClick = onOpenSourceLicenses
                                 )
                             }
@@ -434,6 +447,7 @@ fun SettingsScreen(
                                     statisticsEnabled = it
                                 },
                                 icon = Icons.Default.BarChart,
+                                iconTintColor = CampusSemanticColors.grade(dark),
                                 switchModifier = Modifier.testTag("dailyStatisticsSetting")
                             )
                         }
@@ -454,6 +468,7 @@ fun SettingsScreen(
                                 title = "GitHub 仓库",
                                 subtitle = "Kelejun/XATUHelper-Android",
                                 icon = Icons.Default.Code,
+                                iconTintColor = CampusSemanticColors.xgyj(dark),
                                 modifier = Modifier.testTag("githubRepository"),
                                 onClick = { uriHandler.openUri("https://github.com/Kelejun/XATUHelper-Android") }
                             )
@@ -500,6 +515,7 @@ fun SettingsScreen(
                                     checked = state.showDiagnostics,
                                     onCheckedChange = onDiagnostics,
                                     icon = Icons.Default.BugReport,
+                                    iconTintColor = CampusSemanticColors.xgyj(dark),
                                     switchModifier = Modifier.testTag("diagnosticsSetting")
                                 )
                             }
