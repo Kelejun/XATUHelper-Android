@@ -53,6 +53,9 @@ internal fun SyncSheetSystemBars(darkIcons: Boolean = !isSystemInDarkTheme()) {
     DisposableEffect(view, darkIcons) {
         val window = (view.parent as? DialogWindowProvider)?.window
         if (window != null) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                window.isNavigationBarContrastEnforced = false
+            }
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
                 @Suppress("DEPRECATION")
                 window.statusBarColor = AndroidColor.TRANSPARENT

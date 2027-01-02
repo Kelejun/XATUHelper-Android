@@ -121,6 +121,9 @@ internal fun ApplyDialogTransition(darkSystemIcons: Boolean? = null) {
         window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         @Suppress("DEPRECATION")
         window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             @Suppress("DEPRECATION")
             window.statusBarColor = AndroidColor.TRANSPARENT

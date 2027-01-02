@@ -1,5 +1,7 @@
 <resources>
     <style name="Platform.Theme.XatuHelper" parent="Base.Theme.XatuHelper">
         <item name="android:forceDarkAllowed">false</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
     </style>
 </resources>
