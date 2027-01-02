@@ -6,8 +6,10 @@ import com.xatune.app.data.AppPaletteStyle
 import com.xatune.app.data.AppThemeConfig
 import com.xatune.app.data.AppThemePresets
 import com.xatune.app.ui.harmonizeMonetSurfaceHierarchy
+import com.xatune.app.ui.resolveSemanticColor
 import com.xatune.app.ui.toMiuixPaletteStyle
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -21,10 +23,12 @@ class ThemeColorTest {
         val api31 = AppThemeConfig.defaultForSdk(31)
         assertEquals(AppColorSource.SYSTEM, api31.source)
         assertEquals(AppPaletteStyle.TONAL_SPOT, api31.paletteStyle)
+        assertFalse(api31.unifiedPrimaryStyle)
 
         val api28 = AppThemeConfig.defaultForSdk(28)
         assertEquals(AppColorSource.PRESET, api28.source)
         assertEquals(AppPaletteStyle.TONAL_SPOT, api28.paletteStyle)
+        assertFalse(api28.unifiedPrimaryStyle)
     }
 
     @Test
@@ -32,12 +36,24 @@ class ThemeColorTest {
         val raw = AppThemeConfig(
             source = AppColorSource.SYSTEM,
             seedArgb = 0x00315DA8,
-            paletteStyle = AppPaletteStyle.VIBRANT
+            paletteStyle = AppPaletteStyle.VIBRANT,
+            unifiedPrimaryStyle = true
         )
         val normalized = raw.normalized(supportsSystemDynamic = false)
         assertEquals(AppColorSource.PRESET, normalized.source)
         assertEquals(0xFF315DA8.toInt(), normalized.seedArgb)
         assertEquals(AppPaletteStyle.VIBRANT, normalized.paletteStyle)
+        assertTrue(normalized.unifiedPrimaryStyle)
+    }
+
+    @Test
+    fun unifiedPrimaryStyleResolvesSemanticColorToPrimary() {
+        val primary = Color(0xFF315DA8)
+        val semantic = Color(0xFFD97706)
+        assertEquals(primary, resolveSemanticColor(semantic, primary, unifiedPrimaryStyle = true))
+        val harmonized = resolveSemanticColor(semantic, primary, unifiedPrimaryStyle = false)
+        assertNotEquals(primary, harmonized)
+        assertNotEquals(semantic, harmonized)
     }
 
     @Test
@@ -123,8 +139,10 @@ class ThemeColorTest {
     fun presetSummaryLabelNeverContainsMonetKeyword() {
         for (source in AppColorSource.entries) {
             for (style in AppPaletteStyle.entries) {
-                val label = AppThemeConfig(source, AppThemePresets.defaultSeedArgb, style).summaryLabel()
-                assertTrue("Label should not mention Monet: $label", !label.contains("莫奈") && !label.contains("monet", ignoreCase = true))
+                for (unified in listOf(false, true)) {
+                    val label = AppThemeConfig(source, AppThemePresets.defaultSeedArgb, style, unified).summaryLabel()
+                    assertTrue("Label should not mention Monet: $label", !label.contains("莫奈") && !label.contains("monet", ignoreCase = true))
+                }
             }
         }
     }

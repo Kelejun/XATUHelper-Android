@@ -5,6 +5,8 @@ import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -20,6 +22,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeColorSpec
 import top.yukonga.miuix.kmp.theme.ThemeController
 import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
+
+val LocalUnifiedPrimaryStyle = compositionLocalOf { false }
 
 internal fun AppPaletteStyle.toMiuixPaletteStyle(): ThemePaletteStyle = when (this) {
     AppPaletteStyle.TONAL_SPOT -> ThemePaletteStyle.TonalSpot
@@ -72,7 +76,9 @@ fun HelperTheme(
             harmonizeMonetSurfaceHierarchy(template, dark)
         }
     }
-    MiuixTheme(colors = colors, content = content)
+    CompositionLocalProvider(LocalUnifiedPrimaryStyle provides effective.unifiedPrimaryStyle) {
+        MiuixTheme(colors = colors, content = content)
+    }
 }
 
 /**

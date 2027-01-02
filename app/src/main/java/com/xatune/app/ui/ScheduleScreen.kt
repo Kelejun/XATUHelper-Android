@@ -1369,7 +1369,7 @@ private fun DdlBoardRow(
                             modifier = Modifier.weight(1f)
                         )
                         if (!showChecked && item.resolvedDeadlineMillis != null) {
-                            val badgeColor = countdown.second ?: MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            val badgeColor = countdown.second?.let { rememberHarmonizedSemantic(it) } ?: MiuixTheme.colorScheme.onSurfaceVariantSummary
                             StatusPill(text = countdown.first, color = badgeColor)
                         }
                     }

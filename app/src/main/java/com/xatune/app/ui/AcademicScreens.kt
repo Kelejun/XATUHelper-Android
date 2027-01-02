@@ -322,7 +322,7 @@ private fun ExamList(
     onOpenChaoxingSync: () -> Unit
 ) {
     val dark = isSystemInDarkTheme()
-    val examTint = CampusSemanticColors.exam(dark)
+    val examTint = rememberHarmonizedSemantic(CampusSemanticColors.exam(dark))
     val anchor = runCatching { LocalDate.parse(semester?.startDate?.take(10)) }.getOrNull() ?: schoolToday()
     var now by remember { mutableStateOf(java.time.ZonedDateTime.now(SchoolZone)) }
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { now = java.time.ZonedDateTime.now(SchoolZone) }
@@ -366,7 +366,7 @@ private fun ExamList(
     ) {
         if (serverErrorBatches.isNotEmpty()) {
             item(key = "serverErrorBatches") {
-                val warnTint = CampusSemanticColors.electricity(dark)
+                val warnTint = rememberHarmonizedSemantic(CampusSemanticColors.electricity(dark))
                 ContentCard(modifier = Modifier.fillMaxWidth(), tint = warnTint) {
                     Column(
                         modifier = Modifier.padding(16.dp),
@@ -643,7 +643,7 @@ private fun GradeList(page: GradePage, scope: String, fetchedAt: Long, isGraduat
     val gpa = page.summary.gpa ?: weighted.takeIf { it.isNotEmpty() }?.let { entries -> entries.sumOf { it.first * it.second } / entries.sumOf { it.first } }
 
     val dark = isSystemInDarkTheme()
-    val gradeTint = CampusSemanticColors.grade(dark)
+    val gradeTint = rememberHarmonizedSemantic(CampusSemanticColors.grade(dark))
     LazyColumn(
         state = rememberPersistedLazyListState("academic:grades"),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),

@@ -143,10 +143,10 @@ internal fun GroupedNavigationRow(
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             icon?.let {
-                if (iconTintColor != null) {
+                if (iconTintColor != null || LocalUnifiedPrimaryStyle.current) {
                     SemanticIconBadge(
                         icon = it,
-                        tint = iconTintColor,
+                        tint = iconTintColor ?: MiuixTheme.colorScheme.primary,
                         size = 34.dp,
                         iconSize = 19.dp,
                         cornerRadius = 10.dp
@@ -227,10 +227,10 @@ internal fun GroupedValueRow(
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             icon?.let {
-                if (iconTintColor != null) {
+                if (iconTintColor != null || LocalUnifiedPrimaryStyle.current) {
                     SemanticIconBadge(
                         icon = it,
-                        tint = iconTintColor,
+                        tint = iconTintColor ?: MiuixTheme.colorScheme.primary,
                         size = 34.dp,
                         iconSize = 19.dp,
                         cornerRadius = 10.dp
@@ -292,10 +292,10 @@ internal fun GroupedToggleRow(
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             icon?.let {
-                if (iconTintColor != null) {
+                if (iconTintColor != null || LocalUnifiedPrimaryStyle.current) {
                     SemanticIconBadge(
                         icon = it,
-                        tint = iconTintColor,
+                        tint = iconTintColor ?: MiuixTheme.colorScheme.primary,
                         size = 34.dp,
                         iconSize = 19.dp,
                         cornerRadius = 10.dp
@@ -535,7 +535,12 @@ internal fun SemanticFilterPill(
     count: Int? = null,
     leadingIcon: ImageVector? = null
 ) {
-    val resolvedTint = if (harmonize) rememberHarmonizedSemantic(tint) else tint
+    val unified = LocalUnifiedPrimaryStyle.current
+    val resolvedTint = when {
+        unified -> MiuixTheme.colorScheme.primary
+        harmonize -> rememberHarmonizedSemantic(tint)
+        else -> tint
+    }
     val selectedFg = resolvedTint.contrastOnColor()
     val bgColor by animateColorAsState(
         targetValue = if (selected) resolvedTint else MiuixTheme.colorScheme.surfaceContainer,
@@ -702,6 +707,7 @@ internal fun CardHeader(
     onClick: (() -> Unit)? = null
 ) {
     val harmonizedTint = rememberHarmonizedSemantic(tint)
+    val harmonizedBadgeColor = rememberHarmonizedSemantic(badgeColor)
     val rowModifier = if (onClick != null) {
         modifier
             .fillMaxWidth()
@@ -737,7 +743,7 @@ internal fun CardHeader(
                 modifier = Modifier.weight(1f, fill = false)
             )
             if (!badgeText.isNullOrBlank()) {
-                StatusPill(text = badgeText, color = badgeColor)
+                StatusPill(text = badgeText, color = harmonizedBadgeColor)
             }
         }
         if (!trailingText.isNullOrBlank()) {
@@ -774,7 +780,27 @@ internal fun SemanticIconBadge(
     cornerRadius: Dp = 10.dp,
     harmonize: Boolean = true
 ) {
-    val resolvedTint = if (harmonize) rememberHarmonizedSemantic(tint) else tint
+    val unified = LocalUnifiedPrimaryStyle.current
+    val resolvedTint = when {
+        unified -> MiuixTheme.colorScheme.primary
+        harmonize -> rememberHarmonizedSemantic(tint)
+        else -> tint
+    }
+    if (unified) {
+        val plainIconSize = (iconSize + 4.dp).coerceAtMost(size)
+        Box(
+            modifier = modifier.size(plainIconSize),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(plainIconSize),
+                tint = resolvedTint
+            )
+        }
+        return
+    }
     val bgAlpha = if (isSystemInDarkTheme()) 0.22f else 0.13f
     Surface(
         modifier = modifier.size(size),

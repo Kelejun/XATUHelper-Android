@@ -51,8 +51,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.gson.Gson
 import com.google.gson.JsonParser
+import com.xatune.app.HelperApplication
 import com.xatune.app.data.UniversalImportCatalog
 import com.xatune.app.model.ImportedTermOption
 import com.xatune.app.model.TimetableEngineID
@@ -183,8 +185,10 @@ class UniversalImportWebActivity : ComponentActivity() {
 
         val bundle = runCatching { UniversalImportCatalog.loadBundledEngines(this) }.getOrNull()
 
+        val themePreferences = (application as HelperApplication).themePreferences
         setContent {
-            HelperTheme {
+            val themeConfig by themePreferences.configFlow.collectAsStateWithLifecycle()
+            HelperTheme(themeConfig = themeConfig) {
                 UniversalImportWebScreen(
                     initialUrl = initialUrl,
                     displayTitle = displayTitle,

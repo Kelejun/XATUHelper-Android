@@ -522,7 +522,7 @@ private val CourseCardShape = RoundedCornerShape(12.dp)
                     }
                     blockGroups.forEach { group ->
                         if (group.isConflict) {
-                            val warnTint = CampusSemanticColors.warning(dark)
+                            val warnTint = rememberHarmonizedSemantic(CampusSemanticColors.warning(dark))
                             val conflictBg = warnTint.copy(alpha = if (dark) 0.24f else 0.16f)
                             val conflictAccent = warnTint
                             val conflictContent = MiuixTheme.colorScheme.onSurface

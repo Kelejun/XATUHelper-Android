@@ -54,10 +54,20 @@ internal fun Color.contrastOnColor(): Color =
 internal fun Color.harmonizeWith(primary: Color, ratio: Float = 0.14f): Color =
     lerp(this, primary, ratio.coerceIn(0f, 1f))
 
+internal fun resolveSemanticColor(
+    semantic: Color,
+    primary: Color,
+    unifiedPrimaryStyle: Boolean,
+    ratio: Float = 0.12f
+): Color = if (unifiedPrimaryStyle) primary else semantic.harmonizeWith(primary, ratio)
+
 @Composable
 internal fun rememberHarmonizedSemantic(semantic: Color, ratio: Float = 0.12f): Color {
     val primary = MiuixTheme.colorScheme.primary
-    return remember(semantic, primary, ratio) { semantic.harmonizeWith(primary, ratio) }
+    val unified = LocalUnifiedPrimaryStyle.current
+    return remember(semantic, primary, unified, ratio) {
+        resolveSemanticColor(semantic, primary, unified, ratio)
+    }
 }
 
 /**
@@ -71,6 +81,7 @@ internal fun tonalCardContainerColor(
 ): Color {
     val base = MiuixTheme.colorScheme.surfaceContainer
     if (tint == null) return base
+    val effectiveTint = if (LocalUnifiedPrimaryStyle.current) MiuixTheme.colorScheme.primary else tint
     val alpha = if (isSystemInDarkTheme()) darkAlpha else lightAlpha
-    return tint.copy(alpha = alpha).compositeOver(base)
+    return effectiveTint.copy(alpha = alpha).compositeOver(base)
 }

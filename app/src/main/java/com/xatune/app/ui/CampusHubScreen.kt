@@ -60,7 +60,6 @@ private data class CampusServiceEntry(
     val title: String,
     val shortTitle: String,
     val subtitle: String,
-    val compactSubtitle: String,
     val searchKeywords: String,
     val icon: ImageVector,
     val tint: Color,
@@ -94,11 +93,6 @@ internal fun CampusScreen(
         campus.electric != null -> "剩 ${campus.electric.balance} ${campus.dorm?.balanceUnit ?: "度"}"
         else -> "宿舍还剩多少电费"
     }
-    val electricCompactSubtitle = when {
-        isGraduate && !graduateCasBound -> "待绑定认证"
-        campus.electric != null -> "剩 ${campus.electric.balance} ${campus.dorm?.balanceUnit ?: "度"}"
-        else -> "查余额"
-    }
 
     val academicEntries = remember(isGraduate, dark) {
         if (isGraduate) {
@@ -108,7 +102,6 @@ internal fun CampusScreen(
                     title = "考试安排",
                     shortTitle = "考试安排",
                     subtitle = "自定义考试与线上考试",
-                    compactSubtitle = "考试倒计时",
                     searchKeywords = "考场 座位 四级 六级 考试时间",
                     icon = Icons.AutoMirrored.Filled.Assignment,
                     tint = CampusSemanticColors.exam(dark)
@@ -118,7 +111,6 @@ internal fun CampusScreen(
                     title = "成绩",
                     shortTitle = "成绩",
                     subtitle = "全部课程成绩与已修学分",
-                    compactSubtitle = "成绩与学分",
                     searchKeywords = "绩点 gpa 分数 挂科 课程成绩",
                     icon = Icons.Default.Assessment,
                     tint = CampusSemanticColors.grade(dark)
@@ -128,7 +120,6 @@ internal fun CampusScreen(
                     title = "校历",
                     shortTitle = "校历",
                     subtitle = "什么时候放假？",
-                    compactSubtitle = "假期与教学周",
                     searchKeywords = "寒假 暑假 放假 节假日 校历",
                     icon = Icons.Default.EventAvailable,
                     tint = CampusSemanticColors.course(dark)
@@ -141,7 +132,6 @@ internal fun CampusScreen(
                     title = "考试安排",
                     shortTitle = "考试安排",
                     subtitle = "时间、考场、座位号",
-                    compactSubtitle = "考场与座位",
                     searchKeywords = "考场 座位 四级 六级 考试时间",
                     icon = Icons.AutoMirrored.Filled.Assignment,
                     tint = CampusSemanticColors.exam(dark)
@@ -151,7 +141,6 @@ internal fun CampusScreen(
                     title = "成绩",
                     shortTitle = "成绩",
                     subtitle = "每学期的课程成绩",
-                    compactSubtitle = "成绩与学分",
                     searchKeywords = "绩点 gpa 分数 挂科 课程成绩",
                     icon = Icons.Default.Assessment,
                     tint = CampusSemanticColors.grade(dark)
@@ -161,7 +150,6 @@ internal fun CampusScreen(
                     title = "学业完成情况",
                     shortTitle = "学业进度",
                     subtitle = "毕业要修多少学分",
-                    compactSubtitle = "毕业学分",
                     searchKeywords = "学分 毕业 培养方案 必修 选修",
                     icon = Icons.Default.School,
                     tint = CampusSemanticColors.plan(dark)
@@ -171,7 +159,6 @@ internal fun CampusScreen(
                     title = "校历",
                     shortTitle = "校历",
                     subtitle = "什么时候放假？",
-                    compactSubtitle = "假期与教学周",
                     searchKeywords = "寒假 暑假 放假 节假日 校历",
                     icon = Icons.Default.EventAvailable,
                     tint = CampusSemanticColors.course(dark)
@@ -180,7 +167,7 @@ internal fun CampusScreen(
         }
     }
 
-    val lifeEntries = remember(isGraduate, dark, electricSubtitle, electricCompactSubtitle) {
+    val lifeEntries = remember(isGraduate, dark, electricSubtitle) {
         if (isGraduate) {
             listOf(
                 CampusServiceEntry(
@@ -188,7 +175,6 @@ internal fun CampusScreen(
                     title = "电费",
                     shortTitle = "电费",
                     subtitle = electricSubtitle,
-                    compactSubtitle = electricCompactSubtitle,
                     searchKeywords = "电 宿舍 余额 缴费 用电",
                     icon = Icons.Default.Bolt,
                     tint = CampusSemanticColors.electricity(dark)
@@ -198,7 +184,6 @@ internal fun CampusScreen(
                     title = "校园网充值",
                     shortTitle = "校园网",
                     subtitle = "续费、查套餐",
-                    compactSubtitle = "续费与套餐",
                     searchKeywords = "网费 wifi 流量 套餐 上网 宽带",
                     icon = Icons.Default.Wifi,
                     tint = CampusSemanticColors.netfee(dark)
@@ -208,7 +193,6 @@ internal fun CampusScreen(
                     title = "请销假",
                     shortTitle = "请销假",
                     subtitle = "请假、销假都在这里",
-                    compactSubtitle = "请假审批",
                     searchKeywords = "假条 审批 外出 请假 销假",
                     icon = Icons.Default.Description,
                     tint = CampusSemanticColors.leave(dark)
@@ -221,7 +205,6 @@ internal fun CampusScreen(
                     title = "电费",
                     shortTitle = "电费",
                     subtitle = electricSubtitle,
-                    compactSubtitle = electricCompactSubtitle,
                     searchKeywords = "电 宿舍 余额 缴费 用电",
                     icon = Icons.Default.Bolt,
                     tint = CampusSemanticColors.electricity(dark)
@@ -231,7 +214,6 @@ internal fun CampusScreen(
                     title = "校园网充值",
                     shortTitle = "校园网",
                     subtitle = "续费、查套餐",
-                    compactSubtitle = "续费与套餐",
                     searchKeywords = "网费 wifi 流量 套餐 上网 宽带",
                     icon = Icons.Default.Wifi,
                     tint = CampusSemanticColors.netfee(dark)
@@ -241,7 +223,6 @@ internal fun CampusScreen(
                     title = "签到",
                     shortTitle = "签到",
                     subtitle = "按时点一下，别断签",
-                    compactSubtitle = "今日签到",
                     searchKeywords = "打卡 查寝 签到",
                     icon = Icons.Default.Verified,
                     tint = CampusSemanticColors.checkin(dark)
@@ -251,7 +232,6 @@ internal fun CampusScreen(
                     title = "请销假",
                     shortTitle = "请销假",
                     subtitle = "请假、销假都在这里",
-                    compactSubtitle = "请假审批",
                     searchKeywords = "假条 审批 外出 请假 销假",
                     icon = Icons.Default.Description,
                     tint = CampusSemanticColors.leave(dark)
@@ -268,7 +248,6 @@ internal fun CampusScreen(
                     title = "图书馆",
                     shortTitle = "图书馆",
                     subtitle = "馆藏检索、借阅与续借",
-                    compactSubtitle = "馆藏与借阅",
                     searchKeywords = "借书 馆藏 续借 检索 图书",
                     icon = Icons.Default.LocalLibrary,
                     tint = CampusSemanticColors.library(dark)
@@ -278,7 +257,6 @@ internal fun CampusScreen(
                     title = "通知公告",
                     shortTitle = "通知公告",
                     subtitle = "研究生院、各学院公告聚合",
-                    compactSubtitle = "学院公告",
                     searchKeywords = "公告 新闻 文件 研究生院 学院",
                     icon = Icons.Default.Newspaper,
                     tint = CampusSemanticColors.notices(dark)
@@ -291,7 +269,6 @@ internal fun CampusScreen(
                     title = "图书馆",
                     shortTitle = "图书馆",
                     subtitle = "馆藏检索、借阅与续借",
-                    compactSubtitle = "馆藏与借阅",
                     searchKeywords = "借书 馆藏 续借 检索 图书",
                     icon = Icons.Default.LocalLibrary,
                     tint = CampusSemanticColors.library(dark)
@@ -301,7 +278,6 @@ internal fun CampusScreen(
                     title = "西工印迹",
                     shortTitle = "西工印迹",
                     subtitle = "第二课堂、活动与学分",
-                    compactSubtitle = "第二课堂",
                     searchKeywords = "二课 第二课堂 活动 讲座 学分",
                     icon = Icons.Default.EmojiEvents,
                     tint = CampusSemanticColors.xgyj(dark)
@@ -311,7 +287,6 @@ internal fun CampusScreen(
                     title = "通知公告",
                     shortTitle = "通知公告",
                     subtitle = "教务处、各学院公告聚合",
-                    compactSubtitle = "学院公告",
                     searchKeywords = "公告 新闻 文件 教务处 学院",
                     icon = Icons.Default.Newspaper,
                     tint = CampusSemanticColors.notices(dark)
@@ -321,7 +296,6 @@ internal fun CampusScreen(
                     title = "空教室",
                     shortTitle = "空教室",
                     subtitle = "实时查询空闲自习教室",
-                    compactSubtitle = "自习室查询",
                     searchKeywords = "自习 空闲 学习 教室 教二 教三",
                     icon = Icons.Default.MeetingRoom,
                     tint = CampusSemanticColors.freeClassroom(dark)
@@ -338,7 +312,6 @@ internal fun CampusScreen(
                     title = "一网通办",
                     shortTitle = "一网通办",
                     subtitle = "更多校园线上服务",
-                    compactSubtitle = "校园门户",
                     searchKeywords = "办事 大厅 网页 服务大厅 ehall",
                     icon = Icons.Default.Apps,
                     tint = CampusSemanticColors.notices(dark),
@@ -349,7 +322,6 @@ internal fun CampusScreen(
                     title = "研究生系统",
                     shortTitle = "研究生系统",
                     subtitle = "进入研究生管理信息系统",
-                    compactSubtitle = "研究生门户",
                     searchKeywords = "研究生 yjsy 网页 门户",
                     icon = Icons.Default.Language,
                     tint = CampusSemanticColors.freeClassroom(dark),
@@ -363,7 +335,6 @@ internal fun CampusScreen(
                     title = "一网通办",
                     shortTitle = "一网通办",
                     subtitle = "更多校园线上服务",
-                    compactSubtitle = "校园门户",
                     searchKeywords = "办事 大厅 网页 服务大厅 ehall",
                     icon = Icons.Default.Apps,
                     tint = CampusSemanticColors.notices(dark),
@@ -374,7 +345,6 @@ internal fun CampusScreen(
                     title = "教务系统",
                     shortTitle = "教务系统",
                     subtitle = "进入学校教务网页",
-                    compactSubtitle = "教务门户",
                     searchKeywords = "教务 jwgl eams 网页 门户 本科",
                     icon = Icons.Default.Language,
                     tint = CampusSemanticColors.freeClassroom(dark),
@@ -816,28 +786,15 @@ private fun CampusPinnedCard(
                     iconSize = 19.dp,
                     cornerRadius = 12.dp
                 )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = entry.shortTitle,
-                        style = MiuixTheme.textStyles.subtitle,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MiuixTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (entry.compactSubtitle.isNotBlank()) {
-                        Text(
-                            text = entry.compactSubtitle,
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
+                Text(
+                    text = entry.shortTitle,
+                    style = MiuixTheme.textStyles.subtitle,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MiuixTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
                 if (isEditing) {
                     Icon(
                         imageVector = Icons.Default.DragIndicator,
@@ -968,27 +925,14 @@ private fun CampusServiceRow(
                     alpha = if (isEditingPins && !isPinned && !canAddMore) 0.45f else 1f
                 }
             )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = entry.title,
-                    style = MiuixTheme.textStyles.body1,
-                    color = MiuixTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (entry.subtitle.isNotBlank()) {
-                    Text(
-                        text = entry.subtitle,
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+            Text(
+                text = entry.title,
+                style = MiuixTheme.textStyles.body1,
+                color = MiuixTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
             if (isEditingPins) {
                 Icon(
                     imageVector = if (isPinned) Icons.Default.RemoveCircle else Icons.Default.AddCircle,

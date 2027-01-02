@@ -796,7 +796,7 @@ private fun HomeTodayScheduleCard(
 
                             is ScheduleDayEntry.OfficialExamEntry -> {
                                 val isActive = !showingTomorrow && nowMillis in entry.startMillis until entry.endMillis
-                                val examAccent = CampusSemanticColors.exam(dark)
+                                val examAccent = rememberHarmonizedSemantic(CampusSemanticColors.exam(dark))
                                 HomeScheduleItemRow(
                                     timeTop = Instant.ofEpochMilli(entry.startMillis).atZone(SchoolZone).format(fmt),
                                     timeBottom = Instant.ofEpochMilli(entry.endMillis).atZone(SchoolZone).format(fmt),
@@ -975,7 +975,7 @@ private fun HomeUpcomingDeadlinesCard(
                             Text(
                                 text = formatDeadlineRelative(ddl, now),
                                 style = MiuixTheme.textStyles.footnote1,
-                                color = if (isOverdue) CampusSemanticColors.overdue(dark) else MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                color = if (isOverdue) rememberHarmonizedSemantic(CampusSemanticColors.overdue(dark)) else MiuixTheme.colorScheme.onSurfaceVariantSummary
                             )
                             DeadlineCheckCircle(
                                 checked = checked,
@@ -1357,7 +1357,7 @@ private fun HomeElectricityCard(
                         else -> "查询失败"
                     },
                     style = MiuixTheme.textStyles.footnote1,
-                    color = if (campus.error != null) CampusSemanticColors.overdue(dark) else MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    color = if (campus.error != null) rememberHarmonizedSemantic(CampusSemanticColors.overdue(dark)) else MiuixTheme.colorScheme.onSurfaceVariantSummary
                 )
             }
         }

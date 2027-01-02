@@ -395,18 +395,28 @@ fun LibraryScreen(
                                                     verticalAlignment = Alignment.CenterVertically,
                                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                                 ) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(44.dp)
-                                                            .clip(CircleShape)
-                                                            .background(MiuixTheme.colorScheme.tertiaryContainer),
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
-                                                        Icon(
-                                                            Icons.Default.Person,
-                                                            contentDescription = null,
-                                                            tint = MiuixTheme.colorScheme.onTertiaryContainer
+                                                    if (LocalUnifiedPrimaryStyle.current) {
+                                                        SemanticIconBadge(
+                                                            icon = Icons.Default.Person,
+                                                            tint = MiuixTheme.colorScheme.primary,
+                                                            size = 44.dp,
+                                                            iconSize = 24.dp,
+                                                            cornerRadius = 22.dp
                                                         )
+                                                    } else {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(44.dp)
+                                                                .clip(CircleShape)
+                                                                .background(MiuixTheme.colorScheme.tertiaryContainer),
+                                                            contentAlignment = Alignment.Center
+                                                        ) {
+                                                            Icon(
+                                                                Icons.Default.Person,
+                                                                contentDescription = null,
+                                                                tint = MiuixTheme.colorScheme.onTertiaryContainer
+                                                            )
+                                                        }
                                                     }
                                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                                         Text(
@@ -485,15 +495,14 @@ fun LibraryScreen(
                                                                 horizontalAlignment = Alignment.CenterHorizontally,
                                                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                                                             ) {
-                                                                Box(
-                                                                    modifier = Modifier
-                                                                        .size(42.dp)
-                                                                        .clip(RoundedCornerShape(12.dp))
-                                                                        .background(mod.color.copy(alpha = 0.12f)),
-                                                                    contentAlignment = Alignment.Center
-                                                                ) {
-                                                                    Icon(mod.icon, contentDescription = null, tint = mod.color, modifier = Modifier.size(22.dp))
-                                                                }
+                                                                SemanticIconBadge(
+                                                                    icon = mod.icon,
+                                                                    tint = mod.color,
+                                                                    size = 42.dp,
+                                                                    iconSize = 22.dp,
+                                                                    cornerRadius = 12.dp,
+                                                                    harmonize = false
+                                                                )
                                                                 Text(
                                                                     mod.title,
                                                                     style = MiuixTheme.textStyles.footnote2,

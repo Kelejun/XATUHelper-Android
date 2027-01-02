@@ -10,8 +10,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Colorize
+import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.runtime.*
@@ -269,6 +271,25 @@ fun ThemeSettingsScreen(
                     }
                 }
 
+                item {
+                    GroupedSection(title = "单色与图标") {
+                        item { shape ->
+                            GroupedToggleRow(
+                                shape = shape,
+                                title = "统一主题色与单层图标",
+                                subtitle = "语义色统一为主色，移除图标背景底色",
+                                checked = config.unifiedPrimaryStyle,
+                                onCheckedChange = { enabled ->
+                                    onUpdateConfig(config.copy(unifiedPrimaryStyle = enabled))
+                                },
+                                icon = Icons.Default.AutoAwesome,
+                                iconTintColor = MiuixTheme.colorScheme.primary,
+                                switchModifier = Modifier.testTag("unifiedPrimaryStyleToggle")
+                            )
+                        }
+                    }
+                }
+
                 item { Spacer(Modifier.height(16.dp)) }
             }
         }
@@ -376,12 +397,12 @@ private fun ThemePreviewCard(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(4.dp)
-                                    .height(34.dp)
-                                    .clip(RoundedCornerShape(2.dp))
-                                    .background(MiuixTheme.colorScheme.primary)
+                            SemanticIconBadge(
+                                icon = Icons.Default.EventAvailable,
+                                tint = CampusSemanticColors.exam(dark),
+                                size = 32.dp,
+                                iconSize = 18.dp,
+                                cornerRadius = 10.dp
                             )
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(

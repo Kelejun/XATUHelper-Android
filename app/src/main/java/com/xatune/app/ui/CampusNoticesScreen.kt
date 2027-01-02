@@ -313,7 +313,7 @@ private fun NoticeFilterChip(
     onClick: () -> Unit
 ) {
     val dark = isSystemInDarkTheme()
-    val tint = if (isNeutralAll) MiuixTheme.colorScheme.primary else CampusSemanticColors.notices(dark)
+    val tint = if (isNeutralAll) MiuixTheme.colorScheme.primary else rememberHarmonizedSemantic(CampusSemanticColors.notices(dark))
     SemanticFilterPill(
         label = title,
         selected = selected,

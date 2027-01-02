@@ -62,7 +62,8 @@ object AppThemePresets {
 data class AppThemeConfig(
     val source: AppColorSource,
     val seedArgb: Int = AppThemePresets.defaultSeedArgb,
-    val paletteStyle: AppPaletteStyle = AppPaletteStyle.TONAL_SPOT
+    val paletteStyle: AppPaletteStyle = AppPaletteStyle.TONAL_SPOT,
+    val unifiedPrimaryStyle: Boolean = false
 ) {
     fun normalized(supportsSystemDynamic: Boolean): AppThemeConfig {
         val safeSource = if (source == AppColorSource.SYSTEM && !supportsSystemDynamic) {
@@ -80,7 +81,11 @@ data class AppThemeConfig(
             AppColorSource.PRESET -> AppThemePresets.byArgb(seedArgb)?.name ?: AppColorSource.PRESET.label
             AppColorSource.CUSTOM -> AppColorSource.CUSTOM.label
         }
-        return "$sourceLabel · ${paletteStyle.label}"
+        return if (unifiedPrimaryStyle) {
+            "$sourceLabel · ${paletteStyle.label} · 极简单色"
+        } else {
+            "$sourceLabel · ${paletteStyle.label}"
+        }
     }
 
     companion object {
@@ -88,7 +93,8 @@ data class AppThemeConfig(
             AppThemeConfig(
                 source = if (sdkInt >= Build.VERSION_CODES.S) AppColorSource.SYSTEM else AppColorSource.PRESET,
                 seedArgb = AppThemePresets.defaultSeedArgb,
-                paletteStyle = AppPaletteStyle.TONAL_SPOT
+                paletteStyle = AppPaletteStyle.TONAL_SPOT,
+                unifiedPrimaryStyle = false
             )
     }
 }
@@ -115,6 +121,7 @@ class ThemePreferences(
                 .putString(KEY_SOURCE, normalized.source.wireName)
                 .putInt(KEY_SEED_ARGB, normalized.seedArgb)
                 .putString(KEY_PALETTE_STYLE, normalized.paletteStyle.wireName)
+                .putBoolean(KEY_UNIFIED_PRIMARY_STYLE, normalized.unifiedPrimaryStyle)
                 .apply()
             mutableConfig.value = normalized
         }
@@ -127,7 +134,8 @@ class ThemePreferences(
             AppThemePresets.defaultSeedArgb
         }
         val style = AppPaletteStyle.fromWire(prefs.getString(KEY_PALETTE_STYLE, null))
-        return AppThemeConfig(source, seedArgb, style).normalized(supportsSystemDynamic)
+        val unifiedPrimaryStyle = prefs.getBoolean(KEY_UNIFIED_PRIMARY_STYLE, false)
+        return AppThemeConfig(source, seedArgb, style, unifiedPrimaryStyle).normalized(supportsSystemDynamic)
     }
 
     companion object {
@@ -135,5 +143,6 @@ class ThemePreferences(
         private const val KEY_SOURCE = "themeColorSource"
         private const val KEY_SEED_ARGB = "themeSeedArgb"
         private const val KEY_PALETTE_STYLE = "themePaletteStyle"
+        private const val KEY_UNIFIED_PRIMARY_STYLE = "themeUnifiedPrimaryStyle"
     }
 }

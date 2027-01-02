@@ -640,15 +640,14 @@ private fun XgYjHomeTab(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(42.dp)
-                                                .clip(RoundedCornerShape(12.dp))
-                                                .background(mod.color.copy(alpha = 0.12f)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(mod.icon, contentDescription = null, tint = mod.color, modifier = Modifier.size(22.dp))
-                                        }
+                                        SemanticIconBadge(
+                                            icon = mod.icon,
+                                            tint = mod.color,
+                                            size = 42.dp,
+                                            iconSize = 22.dp,
+                                            cornerRadius = 12.dp,
+                                            harmonize = false
+                                        )
                                         Text(
                                             mod.title,
                                             style = MiuixTheme.textStyles.footnote2,
