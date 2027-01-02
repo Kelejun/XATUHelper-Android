@@ -5,6 +5,7 @@ import com.xatune.app.data.AppColorSource
 import com.xatune.app.data.AppPaletteStyle
 import com.xatune.app.data.AppThemeConfig
 import com.xatune.app.data.AppThemePresets
+import com.xatune.app.data.parseHexColorArgb
 import com.xatune.app.ui.harmonizeMonetSurfaceHierarchy
 import com.xatune.app.ui.resolveSemanticColor
 import com.xatune.app.ui.toMiuixPaletteStyle
@@ -24,11 +25,15 @@ class ThemeColorTest {
         assertEquals(AppColorSource.SYSTEM, api31.source)
         assertEquals(AppPaletteStyle.TONAL_SPOT, api31.paletteStyle)
         assertFalse(api31.unifiedPrimaryStyle)
+        assertFalse(api31.singleLayerIcons)
+        assertTrue(api31.tintedLightCards)
 
         val api28 = AppThemeConfig.defaultForSdk(28)
         assertEquals(AppColorSource.PRESET, api28.source)
         assertEquals(AppPaletteStyle.TONAL_SPOT, api28.paletteStyle)
         assertFalse(api28.unifiedPrimaryStyle)
+        assertFalse(api28.singleLayerIcons)
+        assertTrue(api28.tintedLightCards)
     }
 
     @Test
@@ -136,12 +141,43 @@ class ThemeColorTest {
     }
 
     @Test
+    fun parseHexColorValidatesInput() {
+        assertEquals(0xFF315DA8.toInt(), parseHexColorArgb("#315DA8"))
+        assertEquals(0xFF0F7A82.toInt(), parseHexColorArgb("0f7a82"))
+        assertEquals(null, parseHexColorArgb("#12345"))
+        assertEquals(null, parseHexColorArgb("ZZZZZZ"))
+    }
+
+    @Test
+    fun tintedLightCardsAreVisiblyTintedYetBrighterThanCanvas() {
+        val raw = lightColorScheme(
+            primary = Color(AppThemePresets.defaultSeedArgb),
+            primaryContainer = Color(0xFFD9E5FF),
+            secondaryContainer = Color(0xFFDDE5F7),
+            surface = Color(0xFFFDFDFF),
+            surfaceContainer = Color(0xFFF7F7FA),
+            surfaceContainerHigh = Color(0xFFECEFF6),
+            surfaceContainerHighest = Color(0xFFE3E7F1)
+        )
+        val tinted = harmonizeMonetSurfaceHierarchy(raw, dark = false, tintedLightCards = true)
+        val untinted = harmonizeMonetSurfaceHierarchy(raw, dark = false, tintedLightCards = false)
+
+        val tintedCardDist = colorDistance(tinted.surfaceContainer, Color.White)
+        val untintedCardDist = colorDistance(untinted.surfaceContainer, Color.White)
+        assertTrue("Tinted light card should visibly differ from white (dist=$tintedCardDist)", tintedCardDist > 0.035f)
+        assertTrue("Tinted light card should be more tinted than untinted ($tintedCardDist vs $untintedCardDist)", tintedCardDist > untintedCardDist)
+        assertTrue("Tinted light card should remain brighter than canvas", luminance(tinted.surfaceContainer) > luminance(tinted.surface))
+    }
+
+    @Test
     fun presetSummaryLabelNeverContainsMonetKeyword() {
         for (source in AppColorSource.entries) {
             for (style in AppPaletteStyle.entries) {
                 for (unified in listOf(false, true)) {
-                    val label = AppThemeConfig(source, AppThemePresets.defaultSeedArgb, style, unified).summaryLabel()
-                    assertTrue("Label should not mention Monet: $label", !label.contains("莫奈") && !label.contains("monet", ignoreCase = true))
+                    for (singleLayer in listOf(false, true)) {
+                        val label = AppThemeConfig(source, AppThemePresets.defaultSeedArgb, style, unified, singleLayer).summaryLabel()
+                        assertTrue("Label should not mention Monet: $label", !label.contains("莫奈") && !label.contains("monet", ignoreCase = true))
+                    }
                 }
             }
         }

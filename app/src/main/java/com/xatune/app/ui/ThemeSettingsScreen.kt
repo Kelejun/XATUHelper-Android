@@ -14,7 +14,9 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Colorize
 import androidx.compose.material.icons.filled.EventAvailable
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Tonality
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -36,6 +38,7 @@ import com.xatune.app.data.AppColorSource
 import com.xatune.app.data.AppPaletteStyle
 import com.xatune.app.data.AppThemeConfig
 import com.xatune.app.data.AppThemePresets
+import com.xatune.app.data.parseHexColorArgb
 import top.yukonga.miuix.kmp.basic.*
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -221,10 +224,16 @@ fun ThemeSettingsScreen(
                                 subtitle = if (isCustom) "当前色值 $hexLabel" else "自由调节色相、饱和度与明度",
                                 selected = isCustom,
                                 leading = {
-                                    if (LocalUnifiedPrimaryStyle.current) {
+                                    if (LocalUnifiedPrimaryStyle.current || LocalSingleLayerIcons.current) {
                                         SemanticIconBadge(
                                             icon = Icons.Default.Colorize,
-                                            tint = MiuixTheme.colorScheme.primary,
+                                            tint = if (LocalUnifiedPrimaryStyle.current) {
+                                                MiuixTheme.colorScheme.primary
+                                            } else if (isCustom) {
+                                                Color(config.seedArgb)
+                                            } else {
+                                                MiuixTheme.colorScheme.primary
+                                            },
                                             size = 34.dp,
                                             iconSize = 18.dp,
                                             cornerRadius = 10.dp
@@ -282,19 +291,47 @@ fun ThemeSettingsScreen(
                 }
 
                 item {
-                    GroupedSection(title = "界面风格") {
+                    GroupedSection(title = "界面细节") {
                         item { shape ->
                             GroupedToggleRow(
                                 shape = shape,
-                                title = "极简单色模式",
-                                subtitle = "界面中的彩色标签和图标统一为主题色，并去掉图标底色",
+                                title = "统一主题色",
+                                subtitle = "将界面语义色统一为主色",
                                 checked = config.unifiedPrimaryStyle,
                                 onCheckedChange = { enabled ->
                                     onUpdateConfig(config.copy(unifiedPrimaryStyle = enabled))
                                 },
-                                icon = Icons.Default.AutoAwesome,
+                                icon = Icons.Default.Palette,
                                 iconTintColor = MiuixTheme.colorScheme.primary,
                                 switchModifier = Modifier.testTag("unifiedPrimaryStyleToggle")
+                            )
+                        }
+                        item { shape ->
+                            GroupedToggleRow(
+                                shape = shape,
+                                title = "单层图标",
+                                subtitle = "移除图标圆角背景底色",
+                                checked = config.singleLayerIcons,
+                                onCheckedChange = { enabled ->
+                                    onUpdateConfig(config.copy(singleLayerIcons = enabled))
+                                },
+                                icon = Icons.Default.Layers,
+                                iconTintColor = MiuixTheme.colorScheme.primary,
+                                switchModifier = Modifier.testTag("singleLayerIconsToggle")
+                            )
+                        }
+                        item { shape ->
+                            GroupedToggleRow(
+                                shape = shape,
+                                title = "浅色卡片着色",
+                                subtitle = "浅色模式下为卡片叠加主题浅色层次",
+                                checked = config.tintedLightCards,
+                                onCheckedChange = { enabled ->
+                                    onUpdateConfig(config.copy(tintedLightCards = enabled))
+                                },
+                                icon = Icons.Default.Tonality,
+                                iconTintColor = MiuixTheme.colorScheme.primary,
+                                switchModifier = Modifier.testTag("tintedLightCardsToggle")
                             )
                         }
                     }
@@ -307,6 +344,11 @@ fun ThemeSettingsScreen(
 
     if (showCustomPicker) {
         var draftColor by remember(config.seedArgb) { mutableStateOf(Color(config.seedArgb)) }
+        var hexInput by remember(config.seedArgb) {
+            mutableStateOf("#%06X".format(config.seedArgb and 0x00FFFFFF))
+        }
+        var isHexInvalid by remember(config.seedArgb) { mutableStateOf(false) }
+        var pickerSyncToken by remember(config.seedArgb) { mutableIntStateOf(0) }
         val hexText = "#%06X".format(draftColor.toArgb() and 0x00FFFFFF)
         KeyboardAwareBottomSheet(
             title = "自定义颜色",
@@ -360,12 +402,39 @@ fun ThemeSettingsScreen(
                             )
                         }
                     }
-                    HsvColorPicker(
-                        color = draftColor,
-                        onColorChanged = { draftColor = it.copy(alpha = 1f) },
-                        modifier = Modifier.fillMaxWidth(),
-                        showPreview = false
+                    AppTextField(
+                        value = hexInput,
+                        onValueChange = { raw ->
+                            val filtered = raw.uppercase()
+                            hexInput = filtered
+                            val parsed = parseHexColorArgb(filtered)
+                            if (parsed != null) {
+                                draftColor = Color(parsed)
+                                isHexInvalid = false
+                                pickerSyncToken += 1
+                            } else {
+                                isHexInvalid = filtered.isNotBlank()
+                            }
+                        },
+                        placeholder = "#315DA8",
+                        singleLine = true,
+                        isError = isHexInvalid,
+                        supportingText = if (isHexInvalid) "请输入 6 位十六进制色值，如 #315DA8" else null,
+                        modifier = Modifier.testTag("customThemeHexInput")
                     )
+                    key(pickerSyncToken) {
+                        HsvColorPicker(
+                            color = draftColor,
+                            onColorChanged = { picked ->
+                                val opaque = picked.copy(alpha = 1f)
+                                draftColor = opaque
+                                hexInput = "#%06X".format(opaque.toArgb() and 0x00FFFFFF)
+                                isHexInvalid = false
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            showPreview = false
+                        )
+                    }
                 }
             }
         }

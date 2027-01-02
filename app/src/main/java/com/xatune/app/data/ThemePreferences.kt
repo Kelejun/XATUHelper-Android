@@ -63,7 +63,9 @@ data class AppThemeConfig(
     val source: AppColorSource,
     val seedArgb: Int = AppThemePresets.defaultSeedArgb,
     val paletteStyle: AppPaletteStyle = AppPaletteStyle.TONAL_SPOT,
-    val unifiedPrimaryStyle: Boolean = false
+    val unifiedPrimaryStyle: Boolean = false,
+    val singleLayerIcons: Boolean = false,
+    val tintedLightCards: Boolean = true
 ) {
     fun normalized(supportsSystemDynamic: Boolean): AppThemeConfig {
         val safeSource = if (source == AppColorSource.SYSTEM && !supportsSystemDynamic) {
@@ -81,11 +83,10 @@ data class AppThemeConfig(
             AppColorSource.PRESET -> AppThemePresets.byArgb(seedArgb)?.name ?: AppColorSource.PRESET.label
             AppColorSource.CUSTOM -> AppColorSource.CUSTOM.label
         }
-        return if (unifiedPrimaryStyle) {
-            "$sourceLabel · ${paletteStyle.label} · 极简单色"
-        } else {
-            "$sourceLabel · ${paletteStyle.label}"
-        }
+        val parts = mutableListOf(sourceLabel, paletteStyle.label)
+        if (unifiedPrimaryStyle) parts.add("统一主色")
+        if (singleLayerIcons) parts.add("单层图标")
+        return parts.joinToString(" · ")
     }
 
     companion object {
@@ -94,9 +95,18 @@ data class AppThemeConfig(
                 source = if (sdkInt >= Build.VERSION_CODES.S) AppColorSource.SYSTEM else AppColorSource.PRESET,
                 seedArgb = AppThemePresets.defaultSeedArgb,
                 paletteStyle = AppPaletteStyle.TONAL_SPOT,
-                unifiedPrimaryStyle = false
+                unifiedPrimaryStyle = false,
+                singleLayerIcons = false,
+                tintedLightCards = true
             )
     }
+}
+
+fun parseHexColorArgb(raw: String): Int? {
+    val cleaned = raw.trim().removePrefix("#")
+    if (cleaned.length != 6) return null
+    val rgb = cleaned.toIntOrNull(16) ?: return null
+    return 0xFF000000.toInt() or (rgb and 0x00FFFFFF)
 }
 
 interface ThemePreferencesStorage {
@@ -122,6 +132,8 @@ class ThemePreferences(
                 .putInt(KEY_SEED_ARGB, normalized.seedArgb)
                 .putString(KEY_PALETTE_STYLE, normalized.paletteStyle.wireName)
                 .putBoolean(KEY_UNIFIED_PRIMARY_STYLE, normalized.unifiedPrimaryStyle)
+                .putBoolean(KEY_SINGLE_LAYER_ICONS, normalized.singleLayerIcons)
+                .putBoolean(KEY_TINTED_LIGHT_CARDS, normalized.tintedLightCards)
                 .apply()
             mutableConfig.value = normalized
         }
@@ -135,7 +147,24 @@ class ThemePreferences(
         }
         val style = AppPaletteStyle.fromWire(prefs.getString(KEY_PALETTE_STYLE, null))
         val unifiedPrimaryStyle = prefs.getBoolean(KEY_UNIFIED_PRIMARY_STYLE, false)
-        return AppThemeConfig(source, seedArgb, style, unifiedPrimaryStyle).normalized(supportsSystemDynamic)
+        val singleLayerIcons = if (prefs.contains(KEY_SINGLE_LAYER_ICONS)) {
+            prefs.getBoolean(KEY_SINGLE_LAYER_ICONS, false)
+        } else {
+            unifiedPrimaryStyle
+        }
+        val tintedLightCards = if (prefs.contains(KEY_TINTED_LIGHT_CARDS)) {
+            prefs.getBoolean(KEY_TINTED_LIGHT_CARDS, true)
+        } else {
+            true
+        }
+        return AppThemeConfig(
+            source = source,
+            seedArgb = seedArgb,
+            paletteStyle = style,
+            unifiedPrimaryStyle = unifiedPrimaryStyle,
+            singleLayerIcons = singleLayerIcons,
+            tintedLightCards = tintedLightCards
+        ).normalized(supportsSystemDynamic)
     }
 
     companion object {
@@ -144,5 +173,7 @@ class ThemePreferences(
         private const val KEY_SEED_ARGB = "themeSeedArgb"
         private const val KEY_PALETTE_STYLE = "themePaletteStyle"
         private const val KEY_UNIFIED_PRIMARY_STYLE = "themeUnifiedPrimaryStyle"
+        private const val KEY_SINGLE_LAYER_ICONS = "themeSingleLayerIcons"
+        private const val KEY_TINTED_LIGHT_CARDS = "themeTintedLightCards"
     }
 }

@@ -143,7 +143,7 @@ internal fun GroupedNavigationRow(
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             icon?.let {
-                if (iconTintColor != null || LocalUnifiedPrimaryStyle.current) {
+                if (iconTintColor != null || LocalUnifiedPrimaryStyle.current || LocalSingleLayerIcons.current) {
                     SemanticIconBadge(
                         icon = it,
                         tint = iconTintColor ?: MiuixTheme.colorScheme.primary,
@@ -227,7 +227,7 @@ internal fun GroupedValueRow(
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             icon?.let {
-                if (iconTintColor != null || LocalUnifiedPrimaryStyle.current) {
+                if (iconTintColor != null || LocalUnifiedPrimaryStyle.current || LocalSingleLayerIcons.current) {
                     SemanticIconBadge(
                         icon = it,
                         tint = iconTintColor ?: MiuixTheme.colorScheme.primary,
@@ -292,7 +292,7 @@ internal fun GroupedToggleRow(
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             icon?.let {
-                if (iconTintColor != null || LocalUnifiedPrimaryStyle.current) {
+                if (iconTintColor != null || LocalUnifiedPrimaryStyle.current || LocalSingleLayerIcons.current) {
                     SemanticIconBadge(
                         icon = it,
                         tint = iconTintColor ?: MiuixTheme.colorScheme.primary,
@@ -781,12 +781,13 @@ internal fun SemanticIconBadge(
     harmonize: Boolean = true
 ) {
     val unified = LocalUnifiedPrimaryStyle.current
+    val singleLayer = LocalSingleLayerIcons.current
     val resolvedTint = when {
         unified -> MiuixTheme.colorScheme.primary
         harmonize -> rememberHarmonizedSemantic(tint)
         else -> tint
     }
-    if (unified) {
+    if (singleLayer) {
         val plainIconSize = (iconSize + 4.dp).coerceAtMost(size)
         Box(
             modifier = modifier.size(plainIconSize),

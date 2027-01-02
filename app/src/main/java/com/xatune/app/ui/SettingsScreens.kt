@@ -639,10 +639,10 @@ private fun AnnouncementSettingsGroup(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    if (LocalUnifiedPrimaryStyle.current) {
+                    if (LocalUnifiedPrimaryStyle.current || LocalSingleLayerIcons.current) {
                         SemanticIconBadge(
                             icon = Icons.Default.Campaign,
-                            tint = MiuixTheme.colorScheme.primary,
+                            tint = if (LocalUnifiedPrimaryStyle.current) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSecondaryVariant,
                             size = 34.dp,
                             iconSize = 19.dp,
                             cornerRadius = 10.dp
