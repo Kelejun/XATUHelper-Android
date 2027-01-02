@@ -898,7 +898,9 @@ private fun AIImportSetupStep(
                                             color = MiuixTheme.colorScheme.onSurface
                                         ),
                                         insideMargin = DpSize(14.dp, 12.dp),
-                                        backgroundColor = MiuixTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f),
+                                        colors = TextFieldDefaults.textFieldColors(
+                                            backgroundColor = MiuixTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f)
+                                        ),
                                         cornerRadius = 14.dp,
                                         singleLine = false,
                                         minLines = 6,

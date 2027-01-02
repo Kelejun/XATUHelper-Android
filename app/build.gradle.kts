@@ -1,8 +1,7 @@
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
-    id("org.jetbrains.kotlin.kapt")
+    id("com.android.legacy-kapt")
 }
 
 // Read HEAD for each build; never hard-code the previous commit into source files.
@@ -17,13 +16,18 @@ require(pushChannel in setOf("release", "prerelease")) { "pushChannel must be re
 
 android {
     namespace = "com.xatune.app"
-    compileSdk = 36
-    buildToolsVersion = "36.0.0"
+    @Suppress("UnstableApiUsage")
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
+    buildToolsVersion = "37.0.0"
     defaultConfig {
         applicationId = "com.xatune.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 93
+        versionCode = 94
         versionName = "1.2.3"
         buildConfigField("String", "PUSH_CHANNEL", "\"$pushChannel\"")
         buildConfigField("String", "GIT_COMMIT", "\"$gitCommit\"")
@@ -83,27 +87,28 @@ android {
 }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 dependencies {
-    val bom = platform("androidx.compose:compose-bom:2026.06.01")
+    val bom = platform("androidx.compose:compose-bom:2026.12.00")
     implementation(bom)
     androidTestImplementation(bom)
     implementation("androidx.core:core-ktx:1.17.0")
     implementation("androidx.work:work-runtime-ktx:2.10.1")
     implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
     implementation("androidx.webkit:webkit:1.15.0")
-    implementation("androidx.activity:activity-compose:1.12.4")
+    implementation("androidx.activity:activity-compose:1.13.1")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.9.4")
     implementation("androidx.compose.ui:ui")
-    val miuixVersion = "0.8.8"
-    implementation("top.yukonga.miuix.kmp:miuix:$miuixVersion")
-    implementation("top.yukonga.miuix.kmp:miuix-icons:$miuixVersion")
+    val miuixVersion = "0.9.5-rc08"
+    implementation("top.yukonga.miuix.kmp:miuix-ui:$miuixVersion")
+    implementation("top.yukonga.miuix.kmp:miuix-glass:$miuixVersion")
+    implementation("top.yukonga.miuix.kmp:miuix-blur:$miuixVersion")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("sh.calvin.reorderable:reorderable:3.1.0")
-    implementation("androidx.room:room-runtime:2.7.0")
-    implementation("androidx.room:room-ktx:2.7.0")
-    kapt("androidx.room:room-compiler:2.7.0")
-    kapt("org.jetbrains.kotlin:kotlin-metadata-jvm:2.3.20")
+    implementation("androidx.room:room-runtime:2.8.5")
+    implementation("androidx.room:room-ktx:2.8.5")
+    kapt("androidx.room:room-compiler:2.8.5")
+    kapt("org.jetbrains.kotlin:kotlin-metadata-jvm:2.5.0")
     implementation("androidx.datastore:datastore-preferences:1.1.7")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jsoup:jsoup:1.21.2")

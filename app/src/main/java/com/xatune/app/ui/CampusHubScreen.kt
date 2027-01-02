@@ -24,6 +24,10 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.*
 import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -450,28 +454,33 @@ internal fun CampusScreen(
         }
     }
 
+    val campusBackdrop = rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
+    val isContentScrolled by remember(gridState) { derivedStateOf { gridState.canScrollBackward } }
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
+            GlassTopAppBar(
                 title = "校园",
+                isContentScrolled = isContentScrolled,
+                progressiveBlur = true,
+                backdrop = campusBackdrop,
+                scrollBehavior = scrollBehavior,
                 actions = {
-                    IconButton(onClick = onSettings) {
+                    GlassIconButton(onClick = onSettings) {
                         Icon(
                             Icons.Default.Settings,
                             contentDescription = "设置",
                             tint = MiuixTheme.colorScheme.onSurface
                         )
                     }
-                },
-                scrollBehavior = scrollBehavior
+                }
             )
         }
     ) { innerPadding ->
         BoxWithConstraints(
             modifier = Modifier
-                .padding(innerPadding)
                 .fillMaxSize()
+                .layerBackdrop(campusBackdrop)
         ) {
             val fontScale = LocalDensity.current.fontScale
             val horizontalPadding = if (maxWidth >= 600.dp) 28.dp else 20.dp
@@ -492,8 +501,8 @@ internal fun CampusScreen(
                     contentPadding = PaddingValues(
                         start = horizontalPadding,
                         end = horizontalPadding,
-                        top = 6.dp,
-                        bottom = 28.dp
+                        top = innerPadding.calculateTopPadding() + 6.dp,
+                        bottom = 28.dp + LocalMainBottomBarPadding.current
                     ),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)

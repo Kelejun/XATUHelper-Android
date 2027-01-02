@@ -1,11 +1,15 @@
 plugins {
     id("com.android.test")
-    id("org.jetbrains.kotlin.android")
 }
 android {
     namespace = "com.xatune.app.performance"
-    compileSdk = 36
-    buildToolsVersion = "36.0.0"
+    @Suppress("UnstableApiUsage")
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
+    buildToolsVersion = "37.0.0"
     targetProjectPath = ":app"
     defaultConfig {
         minSdk = 26

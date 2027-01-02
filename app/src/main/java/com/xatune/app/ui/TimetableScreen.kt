@@ -440,12 +440,14 @@ import java.time.format.DateTimeFormatter
             }
             HorizontalDivider(color = lineColor)
 
+            val bottomBarPadding = LocalMainBottomBarPadding.current
             Box(
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
             ) {
+                Column(Modifier.fillMaxWidth()) {
                 Box(Modifier.fillMaxWidth().height(gridHeight)) {
                     Canvas(Modifier.matchParentSize()) {
                         val g = gutter.toPx(); val step = row.toPx(); val dayW = dayWidth.toPx()
@@ -584,6 +586,8 @@ import java.time.format.DateTimeFormatter
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                         )
                     }
+                }
+                if (bottomBarPadding > 0.dp) Spacer(Modifier.height(bottomBarPadding + 12.dp))
                 }
             }
         }

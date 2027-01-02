@@ -689,7 +689,12 @@ private fun ScheduleDayModeContent(
                 ResponsiveWidthBox(modifier = Modifier.fillMaxSize()) {
                     LazyColumn(
                         state = listState,
-                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+                        contentPadding = PaddingValues(
+                            start = 20.dp,
+                            end = 20.dp,
+                            top = 14.dp,
+                            bottom = 14.dp + LocalMainBottomBarPadding.current
+                        ),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                         modifier = Modifier.fillMaxSize().testTag("scheduleDayList")
                     ) {
@@ -1233,7 +1238,12 @@ private fun ScheduleDeadlineBoardContent(
             } else {
                 ResponsiveWidthBox(modifier = Modifier.fillMaxSize()) {
                     LazyColumn(
-                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                        contentPadding = PaddingValues(
+                            start = 20.dp,
+                            end = 20.dp,
+                            top = 12.dp,
+                            bottom = 12.dp + LocalMainBottomBarPadding.current
+                        ),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                         modifier = Modifier.fillMaxSize().testTag("ddlBoardList")
                     ) {

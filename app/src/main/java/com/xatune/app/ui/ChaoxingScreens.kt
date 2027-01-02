@@ -919,11 +919,13 @@ fun ChaoxingLoginDialog(
                 onValueChange = { pastedCookie = it; pasteError = null },
                 modifier = Modifier.fillMaxWidth(),
                 insideMargin = DpSize(14.dp, 12.dp),
-                backgroundColor = MiuixTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f),
                 cornerRadius = 14.dp,
                 label = "_uid=...; fid=...; JSESSIONID=...",
-                labelColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                borderColor = if (pasteError != null) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.primary,
+                colors = TextFieldDefaults.textFieldColors(
+                    backgroundColor = MiuixTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f),
+                    labelColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    borderColor = if (pasteError != null) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.primary
+                ),
                 useLabelAsPlaceholder = true,
                 textStyle = MiuixTheme.textStyles.body2.copy(
                     fontFamily = FontFamily.Monospace,

@@ -341,7 +341,7 @@ internal fun HomeScreen(
                     start = horizontalPadding,
                     end = horizontalPadding,
                     top = 24.dp,
-                    bottom = 28.dp
+                    bottom = 28.dp + LocalMainBottomBarPadding.current
                 ),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {

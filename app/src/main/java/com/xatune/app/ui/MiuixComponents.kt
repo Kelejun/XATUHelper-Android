@@ -27,12 +27,17 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.*
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.extra.WindowDialog
-import top.yukonga.miuix.kmp.extra.WindowListPopup
+import top.yukonga.miuix.kmp.window.WindowDialog
+import top.yukonga.miuix.kmp.window.WindowListPopup
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneOffset
+
+/**
+ * Extra bottom clearance reserved for the floating [GlassNavigationBar] on the main tabs.
+ */
+val LocalMainBottomBarPadding = compositionLocalOf { 0.dp }
 
 /**
  * Miuix replacement for Material 3 AlertDialog using WindowDialog.
@@ -355,11 +360,13 @@ fun AppTextField(
             onValueChange = onValueChange,
             modifier = modifier.fillMaxWidth(),
             insideMargin = DpSize(14.dp, 12.dp),
-            backgroundColor = backgroundColor,
             cornerRadius = cornerRadius,
             label = resolvedLabel,
-            labelColor = if (isError) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            borderColor = borderColor,
+            colors = TextFieldDefaults.textFieldColors(
+                backgroundColor = backgroundColor,
+                labelColor = if (isError) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                borderColor = borderColor
+            ),
             useLabelAsPlaceholder = usePlaceholderMode,
             enabled = enabled,
             readOnly = readOnly,
