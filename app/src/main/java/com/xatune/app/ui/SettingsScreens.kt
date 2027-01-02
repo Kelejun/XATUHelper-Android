@@ -639,13 +639,23 @@ private fun AnnouncementSettingsGroup(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MiuixTheme.colorScheme.secondaryVariant,
-                        contentColor = MiuixTheme.colorScheme.onSecondaryVariant
-                    ) {
-                        Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.Campaign, null, Modifier.size(20.dp), tint = MiuixTheme.colorScheme.onSecondaryVariant)
+                    if (LocalUnifiedPrimaryStyle.current) {
+                        SemanticIconBadge(
+                            icon = Icons.Default.Campaign,
+                            tint = MiuixTheme.colorScheme.primary,
+                            size = 34.dp,
+                            iconSize = 19.dp,
+                            cornerRadius = 10.dp
+                        )
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MiuixTheme.colorScheme.secondaryVariant,
+                            contentColor = MiuixTheme.colorScheme.onSecondaryVariant
+                        ) {
+                            Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.Campaign, null, Modifier.size(20.dp), tint = MiuixTheme.colorScheme.onSecondaryVariant)
+                            }
                         }
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

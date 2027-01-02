@@ -221,28 +221,38 @@ fun ThemeSettingsScreen(
                                 subtitle = if (isCustom) "当前色值 $hexLabel" else "自由调节色相、饱和度与明度",
                                 selected = isCustom,
                                 leading = {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(34.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(
-                                                if (isCustom) Color(config.seedArgb)
-                                                else MiuixTheme.colorScheme.secondaryVariant
-                                            )
-                                            .border(
-                                                width = 0.5.dp,
-                                                color = MiuixTheme.colorScheme.outline.copy(alpha = 0.4f),
-                                                shape = RoundedCornerShape(10.dp)
-                                            ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            Icons.Default.Colorize,
-                                            contentDescription = null,
-                                            tint = if (isCustom) Color(config.seedArgb).contrastOnColor()
-                                            else MiuixTheme.colorScheme.onSurface,
-                                            modifier = Modifier.size(18.dp)
+                                    if (LocalUnifiedPrimaryStyle.current) {
+                                        SemanticIconBadge(
+                                            icon = Icons.Default.Colorize,
+                                            tint = MiuixTheme.colorScheme.primary,
+                                            size = 34.dp,
+                                            iconSize = 18.dp,
+                                            cornerRadius = 10.dp
                                         )
+                                    } else {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(
+                                                    if (isCustom) Color(config.seedArgb)
+                                                    else MiuixTheme.colorScheme.secondaryVariant
+                                                )
+                                                .border(
+                                                    width = 0.5.dp,
+                                                    color = MiuixTheme.colorScheme.outline.copy(alpha = 0.4f),
+                                                    shape = RoundedCornerShape(10.dp)
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Colorize,
+                                                contentDescription = null,
+                                                tint = if (isCustom) Color(config.seedArgb).contrastOnColor()
+                                                else MiuixTheme.colorScheme.onSurface,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
                                     }
                                 },
                                 onClick = { showCustomPicker = true }
@@ -272,12 +282,12 @@ fun ThemeSettingsScreen(
                 }
 
                 item {
-                    GroupedSection(title = "单色与图标") {
+                    GroupedSection(title = "界面风格") {
                         item { shape ->
                             GroupedToggleRow(
                                 shape = shape,
-                                title = "统一主题色与单层图标",
-                                subtitle = "语义色统一为主色，移除图标背景底色",
+                                title = "极简单色模式",
+                                subtitle = "界面中的彩色标签和图标统一为主题色，并去掉图标底色",
                                 checked = config.unifiedPrimaryStyle,
                                 onCheckedChange = { enabled ->
                                     onUpdateConfig(config.copy(unifiedPrimaryStyle = enabled))
