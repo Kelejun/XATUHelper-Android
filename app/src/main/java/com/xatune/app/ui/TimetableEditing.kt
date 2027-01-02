@@ -303,7 +303,7 @@ fun TimetableEditDialog(
                     if (kind == EditKind.ADD) {
                         ContentCard(modifier = Modifier.fillMaxWidth()) {
                             Column(
-                                modifier = Modifier.padding(18.dp),
+                                modifier = Modifier.padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 CardHeader(
@@ -335,7 +335,7 @@ fun TimetableEditDialog(
                             tint = if (kind == EditKind.REMOVE) CampusSemanticColors.overdue(dark) else CampusSemanticColors.course(dark)
                         ) {
                             Column(
-                                modifier = Modifier.padding(18.dp),
+                                modifier = Modifier.padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 CardHeader(
@@ -354,9 +354,10 @@ fun TimetableEditDialog(
                     }
 
                     if (kind != EditKind.ADD && candidateSlots.size > 1) {
+                        val courseTint = rememberHarmonizedSemantic(CampusSemanticColors.course(dark))
                         ContentCard(modifier = Modifier.fillMaxWidth()) {
                             Column(
-                                modifier = Modifier.padding(18.dp),
+                                modifier = Modifier.padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 CardHeader(
@@ -391,7 +392,7 @@ fun TimetableEditDialog(
                                             },
                                             shape = RoundedCornerShape(12.dp),
                                             color = if (isSelected) {
-                                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                                                courseTint.copy(alpha = if (dark) 0.22f else 0.14f)
                                             } else {
                                                 MaterialTheme.colorScheme.surfaceContainer
                                             },
@@ -405,7 +406,7 @@ fun TimetableEditDialog(
                                                 Icon(
                                                     imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
                                                     contentDescription = null,
-                                                    tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    tint = if (isSelected) courseTint else MaterialTheme.colorScheme.onSurfaceVariant,
                                                     modifier = Modifier.size(20.dp)
                                                 )
                                                 Column(modifier = Modifier.weight(1f)) {

@@ -1,6 +1,7 @@
 package com.xatune.app.ui
 
 import android.content.Context
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -63,12 +64,12 @@ data class WhatsNewRelease(
     val recentUpdateSections: List<WhatsNewChangelogSection>
 ) {
     companion object {
-        private val Blue = Color(0xFF007AFF)
-        private val Orange = Color(0xFFFF9500)
-        private val Teal = Color(0xFF00897B)
-        private val Indigo = Color(0xFF5856D6)
-        private val Purple = Color(0xFFAF52DE)
-        private val Green = Color(0xFF2E7D32)
+        private val Blue = CampusSemanticColors.course(false)
+        private val Orange = CampusSemanticColors.warning(false)
+        private val Teal = CampusSemanticColors.onlineStudy(false)
+        private val Indigo = CampusSemanticColors.exam(false)
+        private val Purple = CampusSemanticColors.xgyj(false)
+        private val Green = CampusSemanticColors.success(false)
 
         val Current = WhatsNewRelease(
             version = "1.2.3",
@@ -247,22 +248,38 @@ fun WhatsNewDialog(
 }
 
 @Composable
+private fun whatsNewAdaptiveColor(base: Color): Color {
+    val dark = isSystemInDarkTheme()
+    val raw = when (base) {
+        CampusSemanticColors.course(false) -> CampusSemanticColors.course(dark)
+        CampusSemanticColors.warning(false) -> CampusSemanticColors.warning(dark)
+        CampusSemanticColors.onlineStudy(false) -> CampusSemanticColors.onlineStudy(dark)
+        CampusSemanticColors.exam(false) -> CampusSemanticColors.exam(dark)
+        CampusSemanticColors.xgyj(false) -> CampusSemanticColors.xgyj(dark)
+        CampusSemanticColors.success(false) -> CampusSemanticColors.success(dark)
+        else -> base
+    }
+    return rememberHarmonizedSemantic(raw)
+}
+
+@Composable
 private fun WhatsNewOverviewContent(
     release: WhatsNewRelease,
     onShowChangelog: () -> Unit,
     onOpenSupport: () -> Unit,
     onContinue: () -> Unit
 ) {
+    val heartColor = rememberHarmonizedSemantic(CampusSemanticColors.supportHeart(isSystemInDarkTheme()))
     Column(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp),
+                .padding(horizontal = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(Modifier.height(34.dp))
+            Spacer(Modifier.height(24.dp))
             Text(
                 text = release.title,
                 style = MaterialTheme.typography.headlineLarge,
@@ -270,25 +287,26 @@ private fun WhatsNewOverviewContent(
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurface
             )
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(24.dp))
 
             ContentCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(20.dp)
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
                     release.highlights.forEach { item ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
                             verticalAlignment = Alignment.Top
                         ) {
                             SemanticIconBadge(
                                 icon = item.icon,
-                                tint = item.color,
+                                tint = whatsNewAdaptiveColor(item.color),
                                 size = 40.dp,
                                 iconSize = 22.dp,
                                 cornerRadius = 12.dp,
+                                harmonize = false,
                                 modifier = Modifier.padding(top = 2.dp)
                             )
                             Column(
@@ -318,7 +336,7 @@ private fun WhatsNewOverviewContent(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 20.dp),
+                .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
@@ -339,8 +357,8 @@ private fun WhatsNewOverviewContent(
                     onClick = onOpenSupport,
                     shape = CircleShape,
                     colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = SupportHeartColor.copy(alpha = 0.14f),
-                        contentColor = SupportHeartColor
+                        containerColor = heartColor.copy(alpha = if (isSystemInDarkTheme()) 0.20f else 0.13f),
+                        contentColor = heartColor
                     ),
                     modifier = Modifier.weight(1f).height(46.dp).testTag("whatsNewSupport")
                 ) {
@@ -401,6 +419,7 @@ private fun WhatsNewFullChangelogContent(
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
                 }
             },
+            windowInsets = WindowInsets(0, 0, 0, 0),
             colors = TopAppBarDefaults.topAppBarColors(
                 containerColor = MaterialTheme.colorScheme.surface
             )
@@ -466,9 +485,10 @@ private fun WhatsNewFullChangelogContent(
 
 @Composable
 private fun WhatsNewChangelogRow(entry: FlatChangelogEntry) {
+    val categoryColor = whatsNewAdaptiveColor(entry.color)
     Text(
         text = buildAnnotatedString {
-            withStyle(SpanStyle(color = entry.color, fontWeight = FontWeight.SemiBold)) {
+            withStyle(SpanStyle(color = categoryColor, fontWeight = FontWeight.SemiBold)) {
                 append("${entry.category}：")
             }
             append(entry.text)

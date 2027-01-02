@@ -300,7 +300,7 @@ import kotlinx.coroutines.withContext
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.primaryContainer,
                         modifier = Modifier.size(64.dp)
                     ) {
@@ -335,7 +335,7 @@ import kotlinx.coroutines.withContext
                 }
                 ContentCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
-                        modifier = Modifier.fillMaxWidth().padding(18.dp),
+                        modifier = Modifier.fillMaxWidth().padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         OutlinedTextField(
@@ -345,7 +345,7 @@ import kotlinx.coroutines.withContext
                             leadingIcon = { Icon(Icons.Default.Person, null) },
                             singleLine = true,
                             enabled = !state.busy,
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth().testTag("account"),
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Ascii,
@@ -362,7 +362,7 @@ import kotlinx.coroutines.withContext
                             leadingIcon = { Icon(Icons.Default.Lock, null) },
                             singleLine = true,
                             enabled = !state.busy,
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(12.dp),
                             visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
                             trailingIcon = { IconButton(onClick = { visible = !visible }) { Icon(if (visible) Icons.Default.VisibilityOff else Icons.Default.Visibility, if (visible) "隐藏密码" else "显示密码") } },
                             keyboardOptions = KeyboardOptions(
@@ -388,7 +388,7 @@ import kotlinx.coroutines.withContext
                                     leadingIcon = { Icon(Icons.Default.Security, null) },
                                     singleLine = true,
                                     enabled = !state.busy,
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = RoundedCornerShape(12.dp),
                                     keyboardOptions = KeyboardOptions(
                                         keyboardType = KeyboardType.Ascii,
                                         autoCorrectEnabled = false,
@@ -453,9 +453,9 @@ import kotlinx.coroutines.withContext
                         SemanticIconBadge(
                             icon = Icons.Default.CalendarMonth,
                             tint = CampusSemanticColors.course(dark),
-                            size = 38.dp,
+                            size = 36.dp,
                             iconSize = 20.dp,
-                            cornerRadius = 11.dp
+                            cornerRadius = 12.dp
                         )
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text("其他高校 · 仅用课表", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
@@ -467,7 +467,6 @@ import kotlinx.coroutines.withContext
                 if (BuildConfig.DEMO_ENABLED) onDemo?.let { demo ->
                     ContentCard(
                         modifier = Modifier.fillMaxWidth().testTag("demo"),
-                        tint = CampusSemanticColors.holiday(dark),
                         onClick = if (!state.busy) demo else null
                     ) {
                         Row(
@@ -477,10 +476,10 @@ import kotlinx.coroutines.withContext
                         ) {
                             SemanticIconBadge(
                                 icon = Icons.Default.School,
-                                tint = CampusSemanticColors.holiday(dark),
-                                size = 38.dp,
+                                tint = MaterialTheme.colorScheme.primary,
+                                size = 36.dp,
                                 iconSize = 20.dp,
-                                cornerRadius = 11.dp
+                                cornerRadius = 12.dp
                             )
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text("体验校园助手 · 调试版", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
@@ -947,18 +946,20 @@ private data class ScheduleEditorRequest(
                     when (activeTab) {
                         0 -> Column(Modifier.fillMaxSize().statusBarsPadding()) {
                             LoadingProgress(state.busy)
-                            if (state.demo) Text("示例数据 · 未连接学校账号", Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium)
+                            if (state.demo) Text("示例数据 · 未连接学校账号", Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 20.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium)
                             Reveal(state.error != null) { state.error?.let { error ->
-                                ContentCard(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                                    tint = MaterialTheme.colorScheme.error
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = MaterialTheme.colorScheme.errorContainer
                                 ) {
                                     Column(Modifier.padding(14.dp)) {
-                                        Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                                        Text(error, color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodySmall)
                                         Row {
-                                            if (state.needsLogin) TextButton(onClick = onRelogin) { Text("重新登录") }
-                                            else if (!state.isStandalone) TextButton(onClick = model::refresh, enabled = !state.busy) { Text("重试") }
-                                            TextButton(onClick = model::clearError) { Text("收起") }
+                                            val btnColors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer)
+                                            if (state.needsLogin) TextButton(onClick = onRelogin, colors = btnColors) { Text("重新登录") }
+                                            else if (!state.isStandalone) TextButton(onClick = model::refresh, enabled = !state.busy, colors = btnColors) { Text("重试") }
+                                            TextButton(onClick = model::clearError, colors = btnColors) { Text("收起") }
                                         }
                                     }
                                 }
@@ -1199,18 +1200,20 @@ private data class ScheduleEditorRequest(
                                 }
                             } else {
                             LoadingProgress(state.busy)
-                            if (state.demo) Text("示例数据 · 未连接学校账号", Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium)
+                            if (state.demo) Text("示例数据 · 未连接学校账号", Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 20.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium)
                             Reveal(state.error != null) { state.error?.let { error ->
-                                ContentCard(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                                    tint = MaterialTheme.colorScheme.error
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = MaterialTheme.colorScheme.errorContainer
                                 ) {
                                     Column(Modifier.padding(14.dp)) {
-                                        Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                                        Text(error, color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodySmall)
                                         Row {
-                                            if (state.needsLogin) TextButton(onClick = onRelogin) { Text("重新登录") }
-                                            else if (!state.isStandalone) TextButton(onClick = model::refresh, enabled = !state.busy) { Text("重试") }
-                                            TextButton(onClick = model::clearError) { Text("收起") }
+                                            val btnColors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer)
+                                            if (state.needsLogin) TextButton(onClick = onRelogin, colors = btnColors) { Text("重新登录") }
+                                            else if (!state.isStandalone) TextButton(onClick = model::refresh, enabled = !state.busy, colors = btnColors) { Text("重试") }
+                                            TextButton(onClick = model::clearError, colors = btnColors) { Text("收起") }
                                         }
                                     }
                                 }
@@ -1440,23 +1443,28 @@ private data class ScheduleEditorRequest(
         }
         AppModalBottomSheet(onDismissRequest = { courseDetail = null }, skipPartiallyExpanded = false) { dismiss ->
             val dark = isSystemInDarkTheme()
-            val deadlineTint = rememberHarmonizedSemantic(CampusSemanticColors.deadline(dark))
 
             @Composable
             fun CourseBlockDetailContent(selected: CourseBlock, isConflictItem: Boolean) {
-                val courseTint = if (selected.isRemote) CampusSemanticColors.xgyj(dark) else CampusSemanticColors.course(dark)
+                val courseTint = rememberHarmonizedSemantic(
+                    if (selected.isRemote) CampusSemanticColors.remoteCourse(dark) else CampusSemanticColors.course(dark)
+                )
+                val ownerTint = manualPeer?.let { PeerPalette.color(it.colorIndex) }
+                    ?: detail.ownerName?.let { name -> state.peerTimetables.firstOrNull { it.nickname == name }?.let { PeerPalette.color(it.colorIndex) } }
+                    ?: MaterialTheme.colorScheme.onSurfaceVariant
                 ContentCard(
                     modifier = Modifier.fillMaxWidth(),
                     tint = courseTint
                 ) {
                     Column(
-                        modifier = Modifier.fillMaxWidth().padding(18.dp),
+                        modifier = Modifier.fillMaxWidth().padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Row(
+                        @OptIn(ExperimentalLayoutApi::class)
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             StatusPill(
                                 text = when {
@@ -1467,7 +1475,7 @@ private data class ScheduleEditorRequest(
                                 color = courseTint
                             )
                             detail.ownerName?.let { owner ->
-                                StatusPill(text = owner, color = MaterialTheme.colorScheme.primary)
+                                StatusPill(text = owner, color = ownerTint)
                             }
                             if (selected.weeksText.isNotBlank()) {
                                 StatusPill(text = selected.weeksText, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1494,8 +1502,8 @@ private data class ScheduleEditorRequest(
                                 },
                                 shape = CircleShape,
                                 colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = deadlineTint.copy(alpha = if (dark) 0.22f else 0.14f),
-                                    contentColor = deadlineTint
+                                    containerColor = courseTint.copy(alpha = if (dark) 0.22f else 0.14f),
+                                    contentColor = courseTint
                                 ),
                                 modifier = Modifier.fillMaxWidth().height(44.dp).testTag("courseAddHomeworkButton")
                             ) {
@@ -1632,7 +1640,7 @@ private data class ScheduleEditorRequest(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text("课程冲突", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                        StatusPill(text = "共 ${resolvedBlocks.size} 门重叠", color = deadlineTint)
+                        StatusPill(text = "共 ${resolvedBlocks.size} 门重叠", color = rememberHarmonizedSemantic(CampusSemanticColors.warning(dark)))
                     }
                     resolvedBlocks.forEach { selected ->
                         CourseBlockDetailContent(selected, isConflictItem = true)
@@ -1985,12 +1993,11 @@ private data class ScheduleEditorRequest(
                 label = { Text("第一周周一") },
                 supportingText = { Text("日期格式 yyyy-MM-dd；仅修改本地周次。") },
                 singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
             )
         }
     }
 }
 
-@Composable internal fun ErrorCard(message: String) { Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.medium) { Text(message, Modifier.padding(14.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer) } }
-@Composable private fun DetailRow(icon: ImageVector, text: String) { Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Icon(icon, null, tint = MaterialTheme.colorScheme.primary); Text(text) } }
+@Composable internal fun ErrorCard(message: String) { Surface(modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.medium) { Text(message, Modifier.padding(14.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer) } }

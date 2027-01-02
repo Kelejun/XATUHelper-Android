@@ -182,7 +182,7 @@ fun SettingsScreen(
                                     Surface(
                                         onClick = onManageGraduateCas,
                                         enabled = !state.busy,
-                                        shape = RoundedCornerShape(14.dp),
+                                        shape = RoundedCornerShape(12.dp),
                                         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
                                         modifier = Modifier.fillMaxWidth().testTag("graduateCasBindEntry")
                                     ) {
@@ -292,7 +292,7 @@ fun SettingsScreen(
                                     subtitle = "同步作业、分组任务、主题讨论、线上考试与课程任务点",
                                     value = chaoxingStatusText,
                                     icon = Icons.Default.CloudSync,
-                                    iconTintColor = CampusSemanticColors.freeClassroom(dark),
+                                    iconTintColor = CampusSemanticColors.onlineStudy(dark),
                                     onClick = onChaoxingSync
                                 )
                             }
@@ -307,7 +307,7 @@ fun SettingsScreen(
                                             title = "信息更新",
                                             subtitle = "电费自动刷新与教务更新频率",
                                             icon = Icons.Default.Sync,
-                                            iconTintColor = CampusSemanticColors.freeClassroom(dark),
+                                            iconTintColor = CampusSemanticColors.holiday(dark),
                                             onClick = onInformationUpdates
                                         )
                                     }
@@ -340,6 +340,7 @@ fun SettingsScreen(
                                     title = "提醒",
                                     subtitle = if (state.isStandalone || state.isGraduate) "上课提醒、系统日历与通知权限" else "上课、考试与系统通知权限",
                                     icon = Icons.Default.Notifications,
+                                    iconTintColor = CampusSemanticColors.notices(dark),
                                     onClick = onReminders
                                 )
                             }
@@ -354,6 +355,7 @@ fun SettingsScreen(
                                     else -> "在桌面查看课程、待办、考试与假期"
                                 },
                                 icon = Icons.Default.Widgets,
+                                iconTintColor = CampusSemanticColors.plan(dark),
                                 onClick = onWidgets
                             )
                         }
@@ -370,7 +372,6 @@ fun SettingsScreen(
                                     subtitle = update.settings.channel.label,
                                     value = if (update.offer != null) "有新版本" else null,
                                     icon = Icons.Default.SystemUpdate,
-                                    iconTintColor = CampusSemanticColors.course(dark),
                                     onClick = onAppUpdates
                                 )
                             }
@@ -381,7 +382,6 @@ fun SettingsScreen(
                                 title = "版本",
                                 value = "${BuildConfig.VERSION_NAME} (${BuildConfig.GIT_COMMIT})",
                                 icon = Icons.Default.Info,
-                                iconTintColor = CampusSemanticColors.course(dark),
                                 modifier = Modifier.testTag("appVersion"),
                                 onClick = {
                                     versionTaps++
@@ -398,7 +398,6 @@ fun SettingsScreen(
                                     shape = shape,
                                     title = "更新日志",
                                     icon = Icons.Default.AutoAwesome,
-                                    iconTintColor = CampusSemanticColors.exam(dark),
                                     modifier = Modifier.testTag("whatsNewEntry"),
                                     onClick = onWhatsNew
                                 )
@@ -409,7 +408,6 @@ fun SettingsScreen(
                                 shape = shape,
                                 title = "隐私政策",
                                 icon = Icons.Default.PrivacyTip,
-                                iconTintColor = CampusSemanticColors.course(dark),
                                 onClick = { privacy = true }
                             )
                         }
@@ -419,7 +417,6 @@ fun SettingsScreen(
                                     shape = shape,
                                     title = "开源许可与致谢",
                                     icon = Icons.Default.Description,
-                                    iconTintColor = CampusSemanticColors.plan(dark),
                                     onClick = onOpenSourceLicenses
                                 )
                             }
@@ -430,8 +427,7 @@ fun SettingsScreen(
                                     shape = shape,
                                     title = "赞助支持",
                                     icon = Icons.Default.Favorite,
-                                    iconContainerColor = SupportHeartColor.copy(alpha = 0.14f),
-                                    iconTint = SupportHeartColor,
+                                    iconTintColor = CampusSemanticColors.supportHeart(dark),
                                     modifier = Modifier.testTag("supportEntry"),
                                     onClick = onSupport
                                 )
@@ -447,7 +443,6 @@ fun SettingsScreen(
                                     statisticsEnabled = it
                                 },
                                 icon = Icons.Default.BarChart,
-                                iconTintColor = CampusSemanticColors.grade(dark),
                                 switchModifier = Modifier.testTag("dailyStatisticsSetting")
                             )
                         }
@@ -468,7 +463,6 @@ fun SettingsScreen(
                                 title = "GitHub 仓库",
                                 subtitle = "Kelejun/XATUHelper-Android",
                                 icon = Icons.Default.Code,
-                                iconTintColor = CampusSemanticColors.xgyj(dark),
                                 modifier = Modifier.testTag("githubRepository"),
                                 onClick = { uriHandler.openUri("https://github.com/Kelejun/XATUHelper-Android") }
                             )
@@ -487,7 +481,7 @@ fun SettingsScreen(
                 if (onAppUpdates == null) {
                     item {
                         ContentCard(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(18.dp)) {
+                            Column(Modifier.padding(20.dp)) {
                                 UpdateSettingsPanel(update, onUpdateChannel, onUpdateServer, onUpdateRepository, onAutomaticUpdates, onCheckUpdates)
                             }
                         }
@@ -515,7 +509,6 @@ fun SettingsScreen(
                                     checked = state.showDiagnostics,
                                     onCheckedChange = onDiagnostics,
                                     icon = Icons.Default.BugReport,
-                                    iconTintColor = CampusSemanticColors.xgyj(dark),
                                     switchModifier = Modifier.testTag("diagnosticsSetting")
                                 )
                             }
@@ -882,9 +875,9 @@ fun AppUpdatesScreen(
                                 SemanticIconBadge(
                                     icon = Icons.Default.SystemUpdate,
                                     tint = MaterialTheme.colorScheme.primary,
-                                    size = 46.dp,
+                                    size = 48.dp,
                                     iconSize = 24.dp,
-                                    cornerRadius = 14.dp
+                                    cornerRadius = 16.dp
                                 )
                                 Column {
                                     Text(

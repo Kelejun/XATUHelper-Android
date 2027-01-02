@@ -127,74 +127,65 @@ fun OpenSourceLicensesScreen(onBack: () -> Unit) {
                 }
 
                 item {
-                    OutlinedTextField(
+                    SearchCapsuleBar(
                         value = query,
                         onValueChange = { query = it },
-                        placeholder = { Text("搜索贡献者或学校") },
-                        leadingIcon = { Icon(Icons.Default.Search, null) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        placeholder = "搜索贡献者或学校"
                     )
                 }
 
                 item {
-                    Text(
-                        text = "高校适配贡献者（${filteredContributors.size}）",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(start = 6.dp)
-                    )
-                }
-
-                if (filteredContributors.isEmpty()) {
-                    item {
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                "没有匹配的贡献者记录",
-                                modifier = Modifier.padding(20.dp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                } else {
-                    itemsIndexed(filteredContributors, key = { _, item -> item.name }) { indexPos, contributor ->
-                        val shape = groupedItemShape(indexPos, filteredContributors.size)
-                        Surface(
-                            shape = shape,
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                    GroupedSection(title = "高校适配贡献者（${filteredContributors.size}）") {
+                        if (filteredContributors.isEmpty()) {
+                            item { shape ->
+                                Surface(
+                                    shape = shape,
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(
-                                        contributor.name,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                    Text(
-                                        "${contributor.adapterCount} 项",
-                                        style = MaterialTheme.typography.bodySmall,
+                                        "没有匹配的贡献者记录",
+                                        modifier = Modifier.padding(20.dp),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                Text(
-                                    contributor.schools.joinToString("、"),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                            }
+                        } else {
+                            filteredContributors.forEach { contributor ->
+                                item { shape ->
+                                    Surface(
+                                        shape = shape,
+                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    contributor.name,
+                                                    style = MaterialTheme.typography.bodyLarge,
+                                                    fontWeight = FontWeight.Medium
+                                                )
+                                                Text(
+                                                    "${contributor.adapterCount} 项",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Text(
+                                                contributor.schools.joinToString("、"),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -218,28 +209,32 @@ private fun UpstreamLicenseDetailScreen(
     licenseText: String,
     onBack: () -> Unit
 ) {
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             TopAppBar(
-                title = { Text("MIT 许可证") },
+                title = { Text("MIT 许可证", fontWeight = FontWeight.SemiBold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
                     }
-                }
+                },
+                scrollBehavior = scrollBehavior
             )
         }
     ) { padding ->
-        SelectionContainer {
-            Text(
-                text = licenseText.ifBlank { "暂时无法读取许可证内容。" },
-                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                modifier = Modifier
-                    .padding(padding)
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(20.dp)
-            )
+        ResponsiveWidthBox(modifier = Modifier.padding(padding).fillMaxSize()) {
+            SelectionContainer {
+                Text(
+                    text = licenseText.ifBlank { "暂时无法读取许可证内容。" },
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(20.dp)
+                )
+            }
         }
     }
 }

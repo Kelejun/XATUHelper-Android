@@ -60,11 +60,11 @@ fun CalendarCorrectionEditor(
                     CardHeader(
                         title = span.label.ifBlank { "学期 ${index + 1}" },
                         icon = Icons.Default.CalendarMonth,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = CampusSemanticColors.holiday(androidx.compose.foundation.isSystemInDarkTheme()),
                         trailingContent = {
                             IconButton(
                                 onClick = { spans = spans.filterIndexed { i, _ -> i != index } },
-                                modifier = Modifier.size(32.dp)
+                                modifier = Modifier.size(36.dp)
                             ) {
                                 Icon(
                                     Icons.Default.Delete,
@@ -80,7 +80,7 @@ fun CalendarCorrectionEditor(
                         { update(span.copy(label = it)) },
                         label = { Text("学期名称") },
                         singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth().testTag("calendarLabel$index")
                     )
                     OutlinedTextField(
@@ -88,7 +88,7 @@ fun CalendarCorrectionEditor(
                         { update(span.copy(start = it)) },
                         label = { Text("开学日期（yyyy-MM-dd）") },
                         singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth().testTag("calendarStart$index")
                     )
                     OutlinedTextField(
@@ -96,7 +96,7 @@ fun CalendarCorrectionEditor(
                         { update(span.copy(end = it)) },
                         label = { Text("结课日期（yyyy-MM-dd）") },
                         singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth().testTag("calendarEnd$index")
                     )
                 }
@@ -120,7 +120,7 @@ fun CalendarCorrectionEditor(
                     notes,
                     { notes = it },
                     label = { Text("备注") },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth().testTag("calendarNotes")
                 )
                 TextButton(

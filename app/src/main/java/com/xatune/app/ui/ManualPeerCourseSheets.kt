@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -258,8 +260,14 @@ fun ManualPeerCourseManagerDialog(
                                 ).joinToString(" · ")
                                 Text(details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            TextButton(onClick = { onDismiss(); onRequestQRUpdate(peer) }) { Text("扫码更新") }
-                            TextButton(onClick = { onEditMeta(peer) }) { Text("资料") }
+                            TextButton(
+                                onClick = { onDismiss(); onRequestQRUpdate(peer) },
+                                contentPadding = PaddingValues(horizontal = 8.dp)
+                            ) { Text("扫码更新") }
+                            TextButton(
+                                onClick = { onEditMeta(peer) },
+                                contentPadding = PaddingValues(horizontal = 8.dp)
+                            ) { Text("资料") }
                         }
                     }
 
@@ -322,10 +330,17 @@ fun ManualPeerCourseManagerDialog(
                                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                                 Row(
                                                     modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
-                                                    Text(block.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                                                    Text(
+                                                        block.name,
+                                                        style = MaterialTheme.typography.bodyLarge,
+                                                        fontWeight = FontWeight.Medium,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
                                                     Text(
                                                         block.periodText,
                                                         style = MaterialTheme.typography.bodySmall,
@@ -535,9 +550,10 @@ fun ManualPeerCourseEditorDialog(
                 )
 
                 if (conflicts.isNotEmpty()) {
+                    val warnTint = rememberHarmonizedSemantic(CampusSemanticColors.warning(androidx.compose.foundation.isSystemInDarkTheme()))
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = Color(0xFFE6851F).copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(16.dp),
+                        color = warnTint.copy(alpha = 0.14f),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -545,11 +561,11 @@ fun ManualPeerCourseEditorDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Default.Warning, null, tint = Color(0xFFE6851F), modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.Warning, null, tint = warnTint, modifier = Modifier.size(18.dp))
                             Text(
                                 text = "与「${conflicts.joinToString("、") { it.name }}」存在时段重叠，仍可保存。",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFFE6851F)
+                                color = warnTint
                             )
                         }
                     }

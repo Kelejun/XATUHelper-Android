@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,11 +36,11 @@ import com.xatune.app.platform.SupportActions
 import com.xatune.app.platform.WechatLaunchResult
 import kotlinx.coroutines.launch
 
-internal val SupportHeartColor = Color(0xFFE91E63)
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SupportScreen(onBack: () -> Unit) {
+    val dark = isSystemInDarkTheme()
+    val heartColor = rememberHarmonizedSemantic(CampusSemanticColors.supportHeart(dark))
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -104,16 +105,16 @@ fun SupportScreen(onBack: () -> Unit) {
                 item {
                     ContentCard(Modifier.fillMaxWidth()) {
                         Column(
-                            modifier = Modifier.fillMaxWidth().padding(22.dp),
+                            modifier = Modifier.fillMaxWidth().padding(20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             SemanticIconBadge(
                                 icon = Icons.Default.Favorite,
-                                tint = SupportHeartColor,
+                                tint = heartColor,
                                 size = 60.dp,
                                 iconSize = 30.dp,
-                                cornerRadius = 18.dp,
+                                cornerRadius = 16.dp,
                                 harmonize = false
                             )
                             Text(

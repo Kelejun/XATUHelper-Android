@@ -341,7 +341,7 @@ fun GroupWeekGrid(
         MultiTimetablePlanner.groupGridRuns(participants, days, periods)
     }
     val compactText = remember { PlatformTextStyle(includeFontPadding = false) }
-    val freeGreen = Color(0xFF24A873)
+    val freeGreen = rememberHarmonizedSemantic(CampusSemanticColors.success(androidx.compose.foundation.isSystemInDarkTheme()))
 
     MultiWeekGridScaffold(
         days = days,

@@ -231,6 +231,7 @@ fun TimetableShareDialog(
                             }
 
                             if (encoded.isDenseForQR && !options.isBusyOnly) {
+                                val warnTint = rememberHarmonizedSemantic(CampusSemanticColors.warning(androidx.compose.foundation.isSystemInDarkTheme()))
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalAlignment = Alignment.CenterVertically
@@ -238,13 +239,13 @@ fun TimetableShareDialog(
                                     Icon(
                                         Icons.Default.Info,
                                         null,
-                                        tint = Color(0xFFE6851F),
+                                        tint = warnTint,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
                                         text = "当前二维码较密集，可关闭部分共享项提高扫码速度",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = Color(0xFFE6851F)
+                                        color = warnTint
                                     )
                                 }
                             }
@@ -336,88 +337,43 @@ fun TimetableShareDialog(
                 )
 
                 // 共享内容开关
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "共享内容",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 4.dp)
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column {
-                            ShareOptionSwitchRow("课程名称", includeCourseName) { includeCourseName = it }
-                            HorizontalDivider(
-                                modifier = Modifier.padding(start = 16.dp),
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                            )
-                            ShareOptionSwitchRow("教室地点", includeRoom) { includeRoom = it }
-                            HorizontalDivider(
-                                modifier = Modifier.padding(start = 16.dp),
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                            )
-                            ShareOptionSwitchRow("任课教师", includeTeacher) { includeTeacher = it }
-                        }
+                GroupedSection(
+                    title = "共享内容",
+                    footer = if (options.isBusyOnly) "已关闭全部详情，对方仅可见有课与空闲时段。" else "关闭全部选项时仅共享有课与空闲时段。"
+                ) {
+                    item { shape ->
+                        GroupedToggleRow(
+                            shape = shape,
+                            title = "课程名称",
+                            checked = includeCourseName,
+                            onCheckedChange = { includeCourseName = it }
+                        )
                     }
-                    Text(
-                        text = if (options.isBusyOnly) "已关闭全部详情，对方仅可见有课与空闲时段。" else "关闭全部选项时仅共享有课与空闲时段。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 4.dp)
-                    )
+                    item { shape ->
+                        GroupedToggleRow(
+                            shape = shape,
+                            title = "教室地点",
+                            checked = includeRoom,
+                            onCheckedChange = { includeRoom = it }
+                        )
+                    }
+                    item { shape ->
+                        GroupedToggleRow(
+                            shape = shape,
+                            title = "任课教师",
+                            checked = includeTeacher,
+                            onCheckedChange = { includeTeacher = it }
+                        )
+                    }
                 }
 
                 // 隐私保护提示
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Icon(
-                            Icons.Default.Lock,
-                            null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 2.dp).size(18.dp)
-                        )
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = "隐私保护提示",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = "二维码在本机离线生成，不经过服务器，不包含学号、密码或教务凭据。请仅将课表二维码分享给信任的朋友，避免在公开场合发布含教室信息的完整课表。",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
+                InfoPanel(
+                    text = "二维码在本机离线生成，不经过服务器，不包含学号、密码或教务凭据。请仅将课表二维码分享给信任的朋友，避免在公开场合发布含教室信息的完整课表。",
+                    icon = Icons.Default.Lock
+                )
                 Spacer(Modifier.height(8.dp))
         }
-    }
-}
-
-@Composable
-private fun ShareOptionSwitchRow(title: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(title, style = MaterialTheme.typography.bodyLarge)
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 

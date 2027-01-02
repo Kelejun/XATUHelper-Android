@@ -14,6 +14,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun UpdateSettingsPanel(
     update: UpdateUi,
@@ -24,16 +25,22 @@ internal fun UpdateSettingsPanel(
     onCheck: () -> Unit
 ) {
     val settings = update.settings
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("更新渠道", style = MaterialTheme.typography.titleSmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
             UpdateChannel.entries.forEach { channel ->
                 FilterChip(selected = settings.channel == channel, onClick = { onChannel(channel) },
                     label = { Text(channel.label) }, modifier = Modifier.testTag("updateChannel-${channel.value}"))
             }
         }
         Text("下载服务器", style = MaterialTheme.typography.titleSmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
             FilterChip(
                 selected = settings.server == UpdateServer.GITHUB,
                 onClick = { onServer(UpdateServer.GITHUB) },
@@ -62,19 +69,29 @@ internal fun UpdateSettingsPanel(
                 modifier = Modifier.fillMaxWidth().testTag("updateRepositoryUrl"))
             Text("其他服务器暂未接入，目前仅保存仓库网址。", style = MaterialTheme.typography.bodySmall)
         }
-        GroupedSection {
-            item { shape ->
-                GroupedToggleRow(
-                    shape = shape,
-                    title = "自动检测更新",
-                    subtitle = "每次启动和每天 9:00 检测，系统省电限制可能延后后台检测",
-                    checked = settings.automatic,
-                    onCheckedChange = onAutomatic,
-                    switchModifier = Modifier.testTag("automaticUpdates")
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("自动检测更新", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "每次启动和每天 9:00 检测，系统省电限制可能延后后台检测",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            Switch(
+                checked = settings.automatic,
+                onCheckedChange = onAutomatic,
+                modifier = Modifier.testTag("automaticUpdates")
+            )
         }
-        if (update.logs.isEmpty()) Text("暂无更新检测记录", style = MaterialTheme.typography.bodySmall)
+        if (update.logs.isEmpty()) Text("暂无更新检测记录", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         update.logs.forEachIndexed { index, log ->
             val time = SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(Date(log.at))
             val kind = if (log.automatic) "自动" else "手动"
@@ -85,7 +102,10 @@ internal fun UpdateSettingsPanel(
         }
         FilledTonalButton(onClick = onCheck, enabled = !update.checking,
             modifier = Modifier.fillMaxWidth().testTag("checkUpdates")) {
-            if (update.checking) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            if (update.checking) {
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(8.dp))
+            }
             Text(if (update.checking) "正在检查更新…" else "检查更新")
         }
         update.message?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("updateStatus")) }

@@ -187,7 +187,7 @@ import java.util.Locale
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
                             isError = selected == null,
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth().testTag("checkinLatitude")
                         )
                         OutlinedTextField(
@@ -197,7 +197,7 @@ import java.util.Locale
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
                             isError = selected == null,
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth().testTag("checkinLongitude")
                         )
                         if (selected == null) {

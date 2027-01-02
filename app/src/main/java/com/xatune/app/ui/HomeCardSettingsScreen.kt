@@ -102,7 +102,7 @@ internal fun HomeCardSettingsScreen(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             LargeTopAppBar(
-                title = { Text("首页卡片") },
+                title = { Text("首页卡片", fontWeight = FontWeight.SemiBold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
@@ -113,7 +113,7 @@ internal fun HomeCardSettingsScreen(
         }
     ) { innerPadding ->
         ResponsiveWidthBox(
-            maxWidth = 720.dp,
+            maxWidth = 840.dp,
             modifier = Modifier
                 .padding(innerPadding)
                 .fillMaxSize()
@@ -170,7 +170,7 @@ internal fun HomeCardSettingsScreen(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(width = 24.dp, height = 32.dp)
+                                        .size(36.dp)
                                         .draggableHandle(
                                             onDragStarted = {
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -188,110 +188,107 @@ internal fun HomeCardSettingsScreen(
                                         imageVector = Icons.Default.DragHandle,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp)
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
 
-                                CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                        ) {
-                                            SemanticIconBadge(
-                                                icon = homeCardIcon(card),
-                                                tint = homeCardTint(card, dark),
-                                                size = 30.dp,
-                                                iconSize = 17.dp,
-                                                cornerRadius = 9.dp,
-                                                modifier = Modifier.graphicsLayer { alpha = if (isEnabled) 1f else 0.45f }
-                                            )
-                                            Text(
-                                                text = card.title,
-                                                style = MaterialTheme.typography.bodyLarge,
-                                                fontWeight = FontWeight.Medium,
-                                                color = if (isEnabled) {
-                                                    MaterialTheme.colorScheme.onSurface
-                                                } else {
-                                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                                },
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            Switch(
-                                                checked = isEnabled,
-                                                onCheckedChange = { checked ->
-                                                    val nextHidden = hiddenSet.toMutableSet()
-                                                    if (checked) nextHidden.remove(card) else nextHidden.add(card)
-                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    onSaveHidden(nextHidden)
-                                                },
-                                                modifier = Modifier.scale(0.88f)
-                                            )
-                                        }
+                                        SemanticIconBadge(
+                                            icon = homeCardIcon(card),
+                                            tint = homeCardTint(card, dark),
+                                            size = 36.dp,
+                                            iconSize = 20.dp,
+                                            cornerRadius = 12.dp,
+                                            modifier = Modifier.graphicsLayer { alpha = if (isEnabled) 1f else 0.45f }
+                                        )
+                                        Text(
+                                            text = card.title,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.Medium,
+                                            color = if (isEnabled) {
+                                                MaterialTheme.colorScheme.onSurface
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Switch(
+                                            checked = isEnabled,
+                                            onCheckedChange = { checked ->
+                                                val nextHidden = hiddenSet.toMutableSet()
+                                                if (checked) nextHidden.remove(card) else nextHidden.add(card)
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onSaveHidden(nextHidden)
+                                            }
+                                        )
+                                    }
 
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = card.subtitle,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
                                         Row(
-                                            modifier = Modifier.fillMaxWidth(),
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(0.dp)
                                         ) {
-                                            Text(
-                                                text = card.subtitle,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                            val canUp = index > 0
+                                            val canDown = index < visibleCards.lastIndex
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(36.dp)
+                                                    .clip(CircleShape)
+                                                    .clickable(
+                                                        enabled = canUp,
+                                                        role = Role.Button,
+                                                        onClick = { moveCard(index, index - 1) }
+                                                    )
+                                                    .semantics { contentDescription = "上移 ${card.title}" },
+                                                contentAlignment = Alignment.Center
                                             ) {
-                                                val canUp = index > 0
-                                                val canDown = index < visibleCards.lastIndex
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(26.dp)
-                                                        .clip(CircleShape)
-                                                        .clickable(
-                                                            enabled = canUp,
-                                                            role = Role.Button,
-                                                            onClick = { moveCard(index, index - 1) }
-                                                        )
-                                                        .semantics { contentDescription = "上移 ${card.title}" },
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.KeyboardArrowUp,
-                                                        contentDescription = null,
-                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (canUp) 1f else 0.32f),
-                                                        modifier = Modifier.size(18.dp)
+                                                Icon(
+                                                    imageVector = Icons.Default.KeyboardArrowUp,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (canUp) 1f else 0.32f),
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                            }
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(36.dp)
+                                                    .clip(CircleShape)
+                                                    .clickable(
+                                                        enabled = canDown,
+                                                        role = Role.Button,
+                                                        onClick = { moveCard(index, index + 1) }
                                                     )
-                                                }
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(26.dp)
-                                                        .clip(CircleShape)
-                                                        .clickable(
-                                                            enabled = canDown,
-                                                            role = Role.Button,
-                                                            onClick = { moveCard(index, index + 1) }
-                                                        )
-                                                        .semantics { contentDescription = "下移 ${card.title}" },
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.KeyboardArrowDown,
-                                                        contentDescription = null,
-                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (canDown) 1f else 0.32f),
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
-                                                }
+                                                    .semantics { contentDescription = "下移 ${card.title}" },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.KeyboardArrowDown,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (canDown) 1f else 0.32f),
+                                                    modifier = Modifier.size(20.dp)
+                                                )
                                             }
                                         }
                                     }

@@ -92,7 +92,6 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 
-private val FreeAccentGreen = Color(0xFF1F8F57)
 private val PeerImportDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("M/d")
 
 /** 点击 weekBar 右侧胶囊或菜单「多人课表」弹出的成员选择与管理 Sheet */
@@ -140,6 +139,7 @@ fun PeerSelectorSheet(
     }
 
     AppModalBottomSheet(onDismissRequest = onDismiss, skipPartiallyExpanded = false) { dismiss ->
+        val freeGreen = rememberHarmonizedSemantic(CampusSemanticColors.success(androidx.compose.foundation.isSystemInDarkTheme()))
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -206,13 +206,13 @@ fun PeerSelectorSheet(
                                         DropdownMenuItem(
                                             text = { Text("管理课程") },
                                             leadingIcon = { Icon(Icons.Default.CalendarMonth, null, Modifier.size(20.dp)) },
-                                            onClick = { menuOpen = false; onDismiss(); onOpenManualManage(peer) }
+                                            onClick = { menuOpen = false; dismiss(); onOpenManualManage(peer) }
                                         )
                                     }
                                     DropdownMenuItem(
                                         text = { Text("扫码更新课表") },
                                         leadingIcon = { Icon(Icons.Default.QrCodeScanner, null, Modifier.size(20.dp)) },
-                                        onClick = { menuOpen = false; onDismiss(); onOpenScanner(peer) }
+                                        onClick = { menuOpen = false; dismiss(); onOpenScanner(peer) }
                                     )
                                     DropdownMenuItem(
                                         text = { Text("备注与配色") },
@@ -247,9 +247,9 @@ fun PeerSelectorSheet(
             // 共同空课入口（≥ 3 人）
             if (participants.size >= 3) {
                 Surface(
-                    onClick = { onDismiss(); onOpenCommonFree() },
+                    onClick = { dismiss(); onOpenCommonFree() },
                     shape = RoundedCornerShape(16.dp),
-                    color = FreeAccentGreen.copy(alpha = 0.12f),
+                    color = freeGreen.copy(alpha = 0.14f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -257,12 +257,12 @@ fun PeerSelectorSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.Default.EventAvailable, null, tint = FreeAccentGreen)
+                        Icon(Icons.Default.EventAvailable, null, tint = freeGreen)
                         Text(
                             text = "查看第 $week 周共同空课",
                             style = MaterialTheme.typography.bodyLarge,
                             fontWeight = FontWeight.Medium,
-                            color = FreeAccentGreen,
+                            color = freeGreen,
                             modifier = Modifier.weight(1f)
                         )
                         Text(
@@ -288,21 +288,21 @@ fun PeerSelectorSheet(
             ) {
                 Column {
                     PeerActionRow(Icons.Default.QrCodeScanner, "扫一扫 / 相册导入好友课表") {
-                        onDismiss(); onOpenScanner(null)
+                        dismiss(); onOpenScanner(null)
                     }
                     HorizontalDivider(
                         modifier = Modifier.padding(start = 52.dp),
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
                     )
                     PeerActionRow(Icons.Default.PersonAdd, "手动添加外校课表") {
-                        onDismiss(); onOpenManualCreate()
+                        dismiss(); onOpenManualCreate()
                     }
                     HorizontalDivider(
                         modifier = Modifier.padding(start = 52.dp),
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
                     )
                     PeerActionRow(Icons.Default.QrCode2, "展示我的课表二维码") {
-                        onDismiss(); onOpenShare()
+                        dismiss(); onOpenShare()
                     }
                 }
             }
@@ -498,7 +498,7 @@ fun PeerImportConfirmDialog(
         ) {
                 if (targetExisting != null) {
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -515,7 +515,7 @@ fun PeerImportConfirmDialog(
 
                 if (isExternalSemester) {
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -532,9 +532,10 @@ fun PeerImportConfirmDialog(
                         }
                     }
                 } else if (isDifferentLocalSemester) {
+                    val warnTint = rememberHarmonizedSemantic(CampusSemanticColors.warning(androidx.compose.foundation.isSystemInDarkTheme()))
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = Color(0xFFE6851F).copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(16.dp),
+                        color = warnTint.copy(alpha = 0.14f),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -542,7 +543,7 @@ fun PeerImportConfirmDialog(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Default.Warning, null, tint = Color(0xFFE6851F))
+                            Icon(Icons.Default.Warning, null, tint = warnTint)
                             Text(
                                 "该课表属于「${payload.semesterName}」，保存后将按学期归档到对应学期。",
                                 style = MaterialTheme.typography.bodyMedium
@@ -717,6 +718,7 @@ fun DualSlotDetailSheet(
     onDismiss: () -> Unit
 ) {
     AppModalBottomSheet(onDismissRequest = onDismiss, skipPartiallyExpanded = false) { dismiss ->
+        val freeGreen = rememberHarmonizedSemantic(CampusSemanticColors.success(androidx.compose.foundation.isSystemInDarkTheme()))
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -762,13 +764,14 @@ private fun DualParticipantDetailSection(participant: TimetableParticipant, bloc
             modifier = Modifier.fillMaxWidth()
         ) {
             if (blocks.isEmpty()) {
+                val freeGreen = rememberHarmonizedSemantic(CampusSemanticColors.success(androidx.compose.foundation.isSystemInDarkTheme()))
                 Row(
                     modifier = Modifier.padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Default.CheckCircle, null, tint = FreeAccentGreen, modifier = Modifier.size(18.dp))
-                    Text("此时段无课", color = FreeAccentGreen, style = MaterialTheme.typography.bodyMedium)
+                    Icon(Icons.Default.CheckCircle, null, tint = freeGreen, modifier = Modifier.size(18.dp))
+                    Text("此时段无课", color = freeGreen, style = MaterialTheme.typography.bodyMedium)
                 }
             } else {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -812,6 +815,7 @@ fun GroupSlotDetailSheet(
     onDismiss: () -> Unit
 ) {
     AppModalBottomSheet(onDismissRequest = onDismiss, skipPartiallyExpanded = false) { dismiss ->
+        val freeGreen = rememberHarmonizedSemantic(CampusSemanticColors.success(androidx.compose.foundation.isSystemInDarkTheme()))
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -834,6 +838,7 @@ fun GroupSlotDetailSheet(
             }
 
             if (run.freeParticipants.isNotEmpty()) {
+                val freeGreen = rememberHarmonizedSemantic(CampusSemanticColors.success(androidx.compose.foundation.isSystemInDarkTheme()))
                 Text("此时空闲（${run.freeParticipants.size} 人）", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Surface(
                     shape = RoundedCornerShape(16.dp),
@@ -854,7 +859,7 @@ fun GroupSlotDetailSheet(
                                         .background(PeerPalette.color(participant.colorIndex))
                                 )
                                 Text(participant.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                                Text("空闲", style = MaterialTheme.typography.labelMedium, color = FreeAccentGreen)
+                                Text("空闲", style = MaterialTheme.typography.labelMedium, color = freeGreen)
                             }
                         }
                     }
@@ -919,7 +924,7 @@ fun CommonFreeSlotsSheet(
         slots.groupBy { it.day }.entries.sortedBy { it.key }
     }
 
-    AppModalBottomSheet(onDismissRequest = onDismiss, skipPartiallyExpanded = false) { _ ->
+    AppModalBottomSheet(onDismissRequest = onDismiss, skipPartiallyExpanded = false) { dismiss ->
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -958,7 +963,7 @@ fun CommonFreeSlotsSheet(
                         Spacer(Modifier.width(4.dp))
                         Text(if (copied) "已复制" else "复制")
                     }
-                    TextButton(onClick = onDismiss) { Text("完成") }
+                    TextButton(onClick = dismiss) { Text("完成") }
                 }
             }
 

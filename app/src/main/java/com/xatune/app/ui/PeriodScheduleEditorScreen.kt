@@ -149,12 +149,9 @@ fun PeriodScheduleEditorScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         Text("按每节时长批量生成", style = MaterialTheme.typography.bodyLarge)
-                                        Icon(
-                                            if (generatorExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                            contentDescription = if (generatorExpanded) "收起" else "展开"
-                                        )
+                                        ExpressiveChevron(expanded = generatorExpanded)
                                     }
-                                    AnimatedVisibility(visible = generatorExpanded) {
+                                    ExpressiveExpandVisibility(visible = generatorExpanded) {
                                         Column(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -236,87 +233,80 @@ fun PeriodScheduleEditorScreen(
                 }
 
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = "每节时间",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(start = 6.dp, top = 6.dp, bottom = 6.dp)
-                        )
-                    }
-                }
-
-                itemsIndexed(draft.slots, key = { _, slot -> slot.period }) { index, slot ->
-                    val invalid = slot.period in invalidPeriods
-                    val shape = groupedItemShape(index, draft.slots.size)
-                    Surface(
-                        shape = shape,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    "第 ${slot.period} 节",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.Medium,
-                                    modifier = Modifier.width(68.dp)
-                                )
-                                Spacer(Modifier.weight(1f))
-                                OutlinedButton(
-                                    onClick = {
-                                        val mins = PeriodScheduleConfig.parseMinutes(slot.start) ?: 8 * 60
-                                        pickingTimeTarget = TimeEditTarget.Slot(
-                                            title = "第 ${slot.period} 节开始时间",
-                                            initialMinutes = mins
-                                        ) { newMin ->
-                                            val updated = draft.slots.toMutableList()
-                                            updated[index] = updated[index].copy(
-                                                start = PeriodScheduleConfig.formatMinutes(newMin)
-                                            )
-                                            draft = draft.copy(slots = updated)
-                                        }
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    GroupedSection(title = "每节时间") {
+                        draft.slots.forEachIndexed { index, slot ->
+                            item { shape ->
+                                val invalid = slot.period in invalidPeriods
+                                Surface(
+                                    shape = shape,
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Text(slot.start)
-                                }
-                                Text("—", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                OutlinedButton(
-                                    onClick = {
-                                        val mins = PeriodScheduleConfig.parseMinutes(slot.end) ?: (8 * 60 + 45)
-                                        pickingTimeTarget = TimeEditTarget.Slot(
-                                            title = "第 ${slot.period} 节结束时间",
-                                            initialMinutes = mins
-                                        ) { newMin ->
-                                            val updated = draft.slots.toMutableList()
-                                            updated[index] = updated[index].copy(
-                                                end = PeriodScheduleConfig.formatMinutes(newMin)
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Text(
+                                                "第 ${slot.period} 节",
+                                                style = MaterialTheme.typography.bodyLarge,
+                                                fontWeight = FontWeight.Medium,
+                                                modifier = Modifier.width(68.dp)
                                             )
-                                            draft = draft.copy(slots = updated)
+                                            Spacer(Modifier.weight(1f))
+                                            OutlinedButton(
+                                                onClick = {
+                                                    val mins = PeriodScheduleConfig.parseMinutes(slot.start) ?: 8 * 60
+                                                    pickingTimeTarget = TimeEditTarget.Slot(
+                                                        title = "第 ${slot.period} 节开始时间",
+                                                        initialMinutes = mins
+                                                    ) { newMin ->
+                                                        val updated = draft.slots.toMutableList()
+                                                        updated[index] = updated[index].copy(
+                                                            start = PeriodScheduleConfig.formatMinutes(newMin)
+                                                        )
+                                                        draft = draft.copy(slots = updated)
+                                                    }
+                                                },
+                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                            ) {
+                                                Text(slot.start)
+                                            }
+                                            Text("—", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            OutlinedButton(
+                                                onClick = {
+                                                    val mins = PeriodScheduleConfig.parseMinutes(slot.end) ?: (8 * 60 + 45)
+                                                    pickingTimeTarget = TimeEditTarget.Slot(
+                                                        title = "第 ${slot.period} 节结束时间",
+                                                        initialMinutes = mins
+                                                    ) { newMin ->
+                                                        val updated = draft.slots.toMutableList()
+                                                        updated[index] = updated[index].copy(
+                                                            end = PeriodScheduleConfig.formatMinutes(newMin)
+                                                        )
+                                                        draft = draft.copy(slots = updated)
+                                                    }
+                                                },
+                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                            ) {
+                                                Text(slot.end)
+                                            }
                                         }
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                                ) {
-                                    Text(slot.end)
+                                        if (invalid) {
+                                            Text(
+                                                "结束时间需晚于开始时间",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.error
+                                            )
+                                        }
+                                    }
                                 }
-                            }
-                            if (invalid) {
-                                Text(
-                                    "结束时间需晚于开始时间",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error
-                                )
                             }
                         }
                     }
@@ -425,14 +415,14 @@ private fun GeneratorStepperRow(
             FilledTonalIconButton(
                 enabled = canDecrease,
                 onClick = onDecrease,
-                modifier = Modifier.size(34.dp)
+                modifier = Modifier.size(36.dp)
             ) {
                 Icon(Icons.Default.Remove, "减少", Modifier.size(16.dp))
             }
             FilledTonalIconButton(
                 enabled = canIncrease,
                 onClick = onIncrease,
-                modifier = Modifier.size(34.dp)
+                modifier = Modifier.size(36.dp)
             ) {
                 Icon(Icons.Default.Add, "增加", Modifier.size(16.dp))
             }

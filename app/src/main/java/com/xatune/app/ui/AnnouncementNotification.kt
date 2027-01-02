@@ -63,7 +63,7 @@ private fun announcementDate(time: Long): String = Instant.ofEpochMilli(time).at
                     tint = MaterialTheme.colorScheme.primary
                 ) {
                     Column(
-                        modifier = Modifier.fillMaxWidth().padding(18.dp),
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(
@@ -106,7 +106,7 @@ private fun announcementDate(time: Long): String = Instant.ofEpochMilli(time).at
                     }
                 }
                 ContentCard(modifier = Modifier.fillMaxWidth()) {
-                    Box(modifier = Modifier.fillMaxWidth().padding(18.dp)) {
+                    Box(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
                         AnnouncementMarkdown(announcement.body)
                     }
                 }
@@ -160,7 +160,7 @@ private fun announcementDate(time: Long): String = Instant.ofEpochMilli(time).at
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             LargeTopAppBar(
-                title = { Text("历史公告") },
+                title = { Text("历史公告", fontWeight = FontWeight.SemiBold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回设置")
@@ -230,8 +230,8 @@ private fun announcementDate(time: Long): String = Instant.ofEpochMilli(time).at
                                         icon = Icons.Default.Campaign,
                                         tint = MaterialTheme.colorScheme.primary,
                                         size = 36.dp,
-                                        iconSize = 18.dp,
-                                        cornerRadius = 10.dp
+                                        iconSize = 20.dp,
+                                        cornerRadius = 12.dp
                                     )
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                         Text(record.announcement.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
