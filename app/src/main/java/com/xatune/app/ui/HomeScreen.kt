@@ -323,7 +323,7 @@ internal fun HomeScreen(
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val horizontalPadding = if (maxWidth >= 600.dp) 28.dp else 20.dp
+        val horizontalPadding = if (maxWidth >= 600.dp) 28.dp else 16.dp
         val fontScale = LocalDensity.current.fontScale
         val wide = maxWidth >= 740.dp &&
             primaryCards.isNotEmpty() &&
@@ -455,7 +455,7 @@ internal fun HomeScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(IntrinsicSize.Min),
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     renderCard(group[0], Modifier.weight(1f).fillMaxHeight())
                                     renderCard(group[1], Modifier.weight(1f).fillMaxHeight())

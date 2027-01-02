@@ -47,8 +47,20 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
 private val GroupOuterRadius = 16.dp
+private val GroupInnerRadius = 4.dp
 
-internal fun groupedItemShape(index: Int, count: Int): Shape = RoundedCornerShape(0.dp)
+internal fun groupedItemShape(index: Int, count: Int): Shape = when {
+    count <= 1 -> RoundedCornerShape(14.dp)
+    index == 0 -> RoundedCornerShape(
+        topStart = 14.dp, topEnd = 14.dp,
+        bottomStart = GroupInnerRadius, bottomEnd = GroupInnerRadius
+    )
+    index == count - 1 -> RoundedCornerShape(
+        topStart = GroupInnerRadius, topEnd = GroupInnerRadius,
+        bottomStart = 14.dp, bottomEnd = 14.dp
+    )
+    else -> RoundedCornerShape(GroupInnerRadius)
+}
 
 internal class GroupedSectionScope {
     internal val rows = mutableListOf<@Composable (Shape) -> Unit>()
@@ -697,25 +709,32 @@ internal fun CardHeader(
     Row(
         modifier = rowModifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = harmonizedTint,
-            modifier = Modifier.size(16.dp)
-        )
-        Text(
-            text = title,
-            style = MiuixTheme.textStyles.subtitle,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        if (!badgeText.isNullOrBlank()) {
-            StatusPill(text = badgeText, color = badgeColor)
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = harmonizedTint,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = title,
+                style = MiuixTheme.textStyles.footnote1,
+                fontWeight = FontWeight.SemiBold,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            if (!badgeText.isNullOrBlank()) {
+                StatusPill(text = badgeText, color = badgeColor)
+            }
         }
-        Spacer(Modifier.weight(1f))
         if (!trailingText.isNullOrBlank()) {
             Text(
                 text = trailingText,

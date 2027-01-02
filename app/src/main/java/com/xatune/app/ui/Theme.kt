@@ -1,5 +1,6 @@
 package com.xatune.app.ui
 
+import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
@@ -11,12 +12,13 @@ fun HelperTheme(
     darkTheme: Boolean? = null,
     content: @Composable () -> Unit
 ) {
-    val controller = remember(darkTheme) {
+    val supportsMonet = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val controller = remember(darkTheme, supportsMonet) {
         ThemeController(
             colorSchemeMode = when (darkTheme) {
-                true -> ColorSchemeMode.Dark
-                false -> ColorSchemeMode.Light
-                null -> ColorSchemeMode.System
+                true -> if (supportsMonet) ColorSchemeMode.MonetDark else ColorSchemeMode.Dark
+                false -> if (supportsMonet) ColorSchemeMode.MonetLight else ColorSchemeMode.Light
+                null -> if (supportsMonet) ColorSchemeMode.MonetSystem else ColorSchemeMode.System
             }
         )
     }
