@@ -355,7 +355,7 @@ fun ThemeSettingsScreen(
                                                     color = MiuixTheme.colorScheme.onSurface
                                                 )
                                                 Text(
-                                                    "将原本为白色的图标也统一为主色",
+                                                    "统一更多处界面为主题色",
                                                     style = MiuixTheme.textStyles.footnote1,
                                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                                 )
