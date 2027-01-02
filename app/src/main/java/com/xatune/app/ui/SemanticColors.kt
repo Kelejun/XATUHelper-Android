@@ -1,17 +1,17 @@
 package com.xatune.app.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * Cross-platform semantic colors aligned with DESIGN.md.
- * Use [rememberHarmonizedSemantic] when pairing with Material You dynamic colors.
+ * Use [rememberHarmonizedSemantic] when pairing with the active Miuix theme palette.
  */
 object CampusSemanticColors {
     fun course(dark: Boolean): Color = if (dark) Color(0xFF5B9BFF) else Color(0xFF2563EB)
@@ -49,28 +49,27 @@ internal fun Color.contrastOnColor(): Color =
 
 /**
  * Slightly shifts a semantic color toward [primary] so static semantic hues
- * feel cohesive alongside Android wallpaper-derived dynamic color schemes.
+ * feel cohesive alongside the active Miuix color scheme.
  */
 internal fun Color.harmonizeWith(primary: Color, ratio: Float = 0.14f): Color =
     lerp(this, primary, ratio.coerceIn(0f, 1f))
 
 @Composable
 internal fun rememberHarmonizedSemantic(semantic: Color, ratio: Float = 0.12f): Color {
-    val primary = MaterialTheme.colorScheme.primary
+    val primary = MiuixTheme.colorScheme.primary
     return remember(semantic, primary, ratio) { semantic.harmonizeWith(primary, ratio) }
 }
 
 /**
- * Flat Material 3 tonal container color with an optional subtle semantic tint.
- * Avoids drop shadows and heavy gradients to keep the surface clean and native.
+ * Flat Miuix card container color with an optional subtle semantic tint.
  */
 @Composable
 internal fun tonalCardContainerColor(
     tint: Color? = null,
     lightAlpha: Float = 0.06f,
-    darkAlpha: Float = 0.09f
+    darkAlpha: Float = 0.10f
 ): Color {
-    val base = MaterialTheme.colorScheme.surfaceContainerLow
+    val base = MiuixTheme.colorScheme.surfaceContainer
     if (tint == null) return base
     val alpha = if (isSystemInDarkTheme()) darkAlpha else lightAlpha
     return tint.copy(alpha = alpha).compositeOver(base)

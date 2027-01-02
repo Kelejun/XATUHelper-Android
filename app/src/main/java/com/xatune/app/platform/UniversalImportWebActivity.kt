@@ -1,4 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.xatune.app.platform
 
 import android.annotation.SuppressLint
@@ -40,8 +39,9 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -57,6 +57,12 @@ import com.xatune.app.model.UniversalEngineBundle
 import com.xatune.app.model.UniversalImportMode
 import com.xatune.app.model.UniversalImportResult
 import com.xatune.app.model.UniversalImportStatus
+import com.xatune.app.ui.AppAlertDialog
+import com.xatune.app.ui.AppDropdownMenu
+import com.xatune.app.ui.AppDropdownMenuItem
+import com.xatune.app.ui.AppModalBottomSheet
+import com.xatune.app.ui.AppPrimaryButton
+import com.xatune.app.ui.AppTextField
 import com.xatune.app.ui.HelperTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -479,61 +485,68 @@ class UniversalImportWebActivity : ComponentActivity() {
             }
         }
 
+        val scrollBehavior = MiuixScrollBehavior()
         Scaffold(
             topBar = {
-                TopAppBar(
-                    title = {
-                        Column {
-                            Text(
-                                text = hostTitle,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = activeMode.displayName,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    },
+                SmallTopAppBar(
+                    title = "$hostTitle · ${activeMode.displayName}",
                     navigationIcon = {
                         IconButton(onClick = onClose) {
-                            Icon(Icons.Default.Close, contentDescription = "关闭")
+                            Icon(Icons.Default.Close, contentDescription = "关闭", tint = MiuixTheme.colorScheme.onSurface)
                         }
                     },
                     actions = {
                         if (isLoading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp).padding(end = 4.dp),
-                                strokeWidth = 2.dp
-                            )
+                            Box(modifier = Modifier.padding(end = 4.dp)) {
+                                CircularProgressIndicator(
+                                    size = 20.dp,
+                                    strokeWidth = 2.dp
+                                )
+                            }
                         }
                         Box {
                             IconButton(onClick = { menuOpen = true }) {
-                                Icon(Icons.Default.MoreVert, contentDescription = "网页工具菜单")
+                                Icon(Icons.Default.MoreVert, contentDescription = "网页工具菜单", tint = MiuixTheme.colorScheme.onSurface)
                             }
-                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            AppDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                                 if (canGoBack) {
-                                    DropdownMenuItem(
-                                        text = { Text("后退") },
-                                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) },
+                                    AppDropdownMenuItem(
+                                        text = "后退",
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.AutoMirrored.Filled.ArrowBack,
+                                                null,
+                                                modifier = Modifier.size(18.dp),
+                                                tint = MiuixTheme.colorScheme.onSurfaceContainer
+                                            )
+                                        },
                                         onClick = { menuOpen = false; localWebView?.goBack() }
                                     )
                                 }
                                 if (canGoForward) {
-                                    DropdownMenuItem(
-                                        text = { Text("前进") },
-                                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowForward, null) },
+                                    AppDropdownMenuItem(
+                                        text = "前进",
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.AutoMirrored.Filled.ArrowForward,
+                                                null,
+                                                modifier = Modifier.size(18.dp),
+                                                tint = MiuixTheme.colorScheme.onSurfaceContainer
+                                            )
+                                        },
                                         onClick = { menuOpen = false; localWebView?.goForward() }
                                     )
                                 }
-                                DropdownMenuItem(
-                                    text = { Text("刷新页面") },
-                                    leadingIcon = { Icon(Icons.Default.Refresh, null) },
+                                AppDropdownMenuItem(
+                                    text = "刷新页面",
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Default.Refresh,
+                                            null,
+                                            modifier = Modifier.size(18.dp),
+                                            tint = MiuixTheme.colorScheme.onSurfaceContainer
+                                        )
+                                    },
                                     onClick = {
                                         menuOpen = false
                                         loadError = null
@@ -543,12 +556,14 @@ class UniversalImportWebActivity : ComponentActivity() {
                                         }
                                     }
                                 )
-                                DropdownMenuItem(
-                                    text = { Text(if (prefersDesktopUa) "切换手机版网页" else "切换电脑版网页") },
+                                AppDropdownMenuItem(
+                                    text = if (prefersDesktopUa) "切换手机版网页" else "切换电脑版网页",
                                     leadingIcon = {
                                         Icon(
                                             if (prefersDesktopUa) Icons.Default.PhoneAndroid else Icons.Default.Computer,
-                                            null
+                                            null,
+                                            modifier = Modifier.size(18.dp),
+                                            tint = MiuixTheme.colorScheme.onSurfaceContainer
                                         )
                                     },
                                     onClick = {
@@ -560,53 +575,65 @@ class UniversalImportWebActivity : ComponentActivity() {
                                         }
                                     }
                                 )
-                                DropdownMenuItem(
-                                    text = { Text("修改网址…") },
-                                    leadingIcon = { Icon(Icons.Default.Edit, null) },
+                                AppDropdownMenuItem(
+                                    text = "修改网址…",
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Default.Edit,
+                                            null,
+                                            modifier = Modifier.size(18.dp),
+                                            tint = MiuixTheme.colorScheme.onSurfaceContainer
+                                        )
+                                    },
                                     onClick = {
                                         menuOpen = false
                                         editedUrlText = localWebView?.url ?: currentUrl
                                         showUrlDialog = true
                                     }
                                 )
-                                DropdownMenuItem(
-                                    text = { Text("解析方式：${activeMode.shortName}") },
-                                    leadingIcon = { Icon(Icons.Default.Tune, null) },
+                                AppDropdownMenuItem(
+                                    text = "解析方式：${activeMode.shortName}",
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Default.Tune,
+                                            null,
+                                            modifier = Modifier.size(18.dp),
+                                            tint = MiuixTheme.colorScheme.onSurfaceContainer
+                                        )
+                                    },
                                     onClick = {
                                         menuOpen = false
                                         showEngineDialog = true
                                     }
                                 )
-                                HorizontalDivider()
-                                DropdownMenuItem(
-                                    text = {
-                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            Text(
-                                                "方式：${activeMode.displayName}",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                            if (maintainer.isNotBlank()) {
-                                                Text(
-                                                    "贡献者：$maintainer",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                        }
-                                    },
-                                    enabled = false,
-                                    onClick = {}
-                                )
+                                HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        "方式：${activeMode.displayName}",
+                                        style = MiuixTheme.textStyles.footnote1,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                    )
+                                    if (maintainer.isNotBlank()) {
+                                        Text(
+                                            "贡献者：$maintainer",
+                                            style = MiuixTheme.textStyles.footnote1,
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                        )
+                                    }
+                                }
                             }
                         }
-                    }
+                    },
+                    scrollBehavior = scrollBehavior
                 )
             },
             bottomBar = {
-                Surface(tonalElevation = 3.dp) {
+                Surface(color = MiuixTheme.colorScheme.surface) {
                     Column(Modifier.navigationBarsPadding()) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.5f))
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -617,29 +644,31 @@ class UniversalImportWebActivity : ComponentActivity() {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
                                     text = activeMode.displayName,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    style = MiuixTheme.textStyles.footnote2,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                 )
                                 Text(
                                     text = hintText,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (statusIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = if (statusIsError) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Button(
+                            AppPrimaryButton(
                                 onClick = { runExtraction(termId = null) },
                                 enabled = !isExtracting
                             ) {
                                 if (isExtracting) {
                                     CircularProgressIndicator(
-                                        modifier = Modifier.size(16.dp),
+                                        size = 16.dp,
                                         strokeWidth = 2.dp,
-                                        color = MaterialTheme.colorScheme.onPrimary
+                                        colors = ProgressIndicatorDefaults.progressIndicatorColors(
+                                            foregroundColor = MiuixTheme.colorScheme.onPrimary
+                                        )
                                     )
                                 } else {
-                                    Text("导入当前课表")
+                                    Text("导入当前课表", color = MiuixTheme.colorScheme.onPrimary, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
@@ -803,114 +832,124 @@ class UniversalImportWebActivity : ComponentActivity() {
         }
 
         if (showUrlDialog) {
-            AlertDialog(
+            AppAlertDialog(
                 onDismissRequest = { showUrlDialog = false },
-                title = { Text("修改教务网址") },
-                text = {
-                    OutlinedTextField(
-                        value = editedUrlText,
-                        onValueChange = { editedUrlText = it },
-                        label = { Text("网址") },
-                        placeholder = { Text("https://...") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                title = "修改教务网址",
+                confirmText = "前往",
+                onConfirm = {
+                    UniversalImportCatalog.normalizePortalUrl(editedUrlText)?.let { normalized ->
+                        loadError = null
+                        currentUrl = normalized
+                        localWebView?.loadUrl(normalized)
+                    }
+                    showUrlDialog = false
                 },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            UniversalImportCatalog.normalizePortalUrl(editedUrlText)?.let { normalized ->
-                                loadError = null
-                                currentUrl = normalized
-                                localWebView?.loadUrl(normalized)
-                            }
-                            showUrlDialog = false
-                        }
-                    ) { Text("前往") }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showUrlDialog = false }) { Text("取消") }
-                }
-            )
+                dismissText = "取消"
+            ) {
+                AppTextField(
+                    value = editedUrlText,
+                    onValueChange = { editedUrlText = it },
+                    label = "网址",
+                    placeholder = "https://...",
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
 
         if (showEngineDialog) {
-            AlertDialog(
+            AppAlertDialog(
                 onDismissRequest = { showEngineDialog = false },
-                title = { Text("切换解析方式") },
-                text = {
-                    LazyColumn(modifier = Modifier.heightIn(max = 380.dp)) {
-                        if (hasDedicatedScript && sourcePath.isNotBlank()) {
-                            item {
-                                val dedicatedMode = UniversalImportMode.Dedicated(sourcePath)
-                                ListItem(
-                                    headlineContent = { Text("本校专属适配（推荐）") },
-                                    trailingContent = if (activeMode == dedicatedMode) {
-                                        { Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary) }
-                                    } else null,
-                                    modifier = Modifier.clickable {
+                title = "切换解析方式",
+                dismissText = "关闭",
+                onDismissButton = { showEngineDialog = false }
+            ) {
+                LazyColumn(modifier = Modifier.heightIn(max = 380.dp)) {
+                    if (hasDedicatedScript && sourcePath.isNotBlank()) {
+                        item {
+                            val dedicatedMode = UniversalImportMode.Dedicated(sourcePath)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
                                         activeMode = dedicatedMode
                                         showEngineDialog = false
                                     }
+                                    .padding(horizontal = 4.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Text(
+                                    "本校专属适配（推荐）",
+                                    style = MiuixTheme.textStyles.body1,
+                                    color = if (activeMode == dedicatedMode) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
+                                    fontWeight = if (activeMode == dedicatedMode) FontWeight.SemiBold else FontWeight.Normal,
+                                    modifier = Modifier.weight(1f)
                                 )
-                                HorizontalDivider()
+                                if (activeMode == dedicatedMode) {
+                                    Icon(Icons.Default.Check, null, tint = MiuixTheme.colorScheme.primary)
+                                }
                             }
+                            HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
                         }
-                        items(TimetableEngineID.entries) { engine ->
-                            val universalMode = UniversalImportMode.Universal(engine)
-                            ListItem(
-                                headlineContent = { Text(engine.displayName) },
-                                trailingContent = if (activeMode == universalMode) {
-                                    { Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary) }
-                                } else null,
-                                modifier = Modifier.clickable {
+                    }
+                    items(TimetableEngineID.entries) { engine ->
+                        val universalMode = UniversalImportMode.Universal(engine)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
                                     activeMode = universalMode
                                     showEngineDialog = false
                                 }
+                                .padding(horizontal = 4.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(
+                                engine.displayName,
+                                style = MiuixTheme.textStyles.body1,
+                                color = if (activeMode == universalMode) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
+                                fontWeight = if (activeMode == universalMode) FontWeight.SemiBold else FontWeight.Normal,
+                                modifier = Modifier.weight(1f)
                             )
+                            if (activeMode == universalMode) {
+                                Icon(Icons.Default.Check, null, tint = MiuixTheme.colorScheme.primary)
+                            }
                         }
                     }
-                },
-                confirmButton = {
-                    TextButton(onClick = { showEngineDialog = false }) { Text("关闭") }
                 }
-            )
+            }
         }
 
         pendingAlert?.let { req ->
-            AlertDialog(
+            AppAlertDialog(
                 onDismissRequest = {
                     pendingAlert = null
                     resolveNativeBridge(localWebView, req.requestId, "false")
                 },
-                title = { Text(req.title) },
-                text = { Text(req.content) },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            pendingAlert = null
-                            resolveNativeBridge(localWebView, req.requestId, "true")
-                        }
-                    ) { Text(req.confirmText) }
+                title = req.title,
+                summary = req.content,
+                confirmText = req.confirmText,
+                onConfirm = {
+                    pendingAlert = null
+                    resolveNativeBridge(localWebView, req.requestId, "true")
                 },
-                dismissButton = {
-                    TextButton(
-                        onClick = {
-                            pendingAlert = null
-                            resolveNativeBridge(localWebView, req.requestId, "false")
-                        }
-                    ) { Text("取消") }
+                dismissText = "取消",
+                onDismissButton = {
+                    pendingAlert = null
+                    resolveNativeBridge(localWebView, req.requestId, "false")
                 }
             )
         }
 
         pendingSelection?.let { req ->
-            ModalBottomSheet(
+            AppModalBottomSheet(
                 onDismissRequest = {
                     pendingSelection = null
                     resolveNativeBridge(localWebView, req.requestId, "null")
                 }
-            ) {
+            ) { dismiss ->
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -918,19 +957,32 @@ class UniversalImportWebActivity : ComponentActivity() {
                         .padding(bottom = 28.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(req.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                    Text(req.title, style = MiuixTheme.textStyles.title4, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
                     LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
                         itemsIndexed(req.items) { index, item ->
-                            ListItem(
-                                headlineContent = { Text(item) },
-                                trailingContent = if (index == req.defaultIndex) {
-                                    { Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary) }
-                                } else null,
-                                modifier = Modifier.clickable {
-                                    pendingSelection = null
-                                    resolveNativeBridge(localWebView, req.requestId, index.toString())
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        pendingSelection = null
+                                        dismiss()
+                                        resolveNativeBridge(localWebView, req.requestId, index.toString())
+                                    }
+                                    .padding(horizontal = 4.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Text(
+                                    item,
+                                    style = MiuixTheme.textStyles.body1,
+                                    color = if (index == req.defaultIndex) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
+                                    fontWeight = if (index == req.defaultIndex) FontWeight.SemiBold else FontWeight.Normal,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (index == req.defaultIndex) {
+                                    Icon(Icons.Default.Check, null, tint = MiuixTheme.colorScheme.primary)
                                 }
-                            )
+                            }
                         }
                     }
                 }
@@ -942,78 +994,57 @@ class UniversalImportWebActivity : ComponentActivity() {
             var promptError by remember(req.requestId) { mutableStateOf<String?>(null) }
             var validating by remember(req.requestId) { mutableStateOf(false) }
 
-            AlertDialog(
+            AppAlertDialog(
                 onDismissRequest = {
                     pendingPrompt = null
                     resolveNativeBridge(localWebView, req.requestId, "null")
                 },
-                title = { Text(req.title) },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (req.tip.isNotBlank()) {
-                            Text(
-                                req.tip,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        OutlinedTextField(
-                            value = inputText,
-                            onValueChange = {
-                                inputText = it
-                                promptError = null
-                            },
-                            singleLine = true,
-                            isError = !promptError.isNullOrBlank(),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        if (!promptError.isNullOrBlank()) {
-                            Text(
-                                promptError!!,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error
-                            )
+                title = req.title,
+                summary = req.tip.takeIf { it.isNotBlank() },
+                confirmText = "确定",
+                confirmEnabled = !validating,
+                onConfirm = {
+                    val view = localWebView
+                    val candidate = inputText
+                    if (view == null || req.validatorFnName.isBlank()) {
+                        pendingPrompt = null
+                        resolveNativeBridge(view, req.requestId, gson.toJson(candidate))
+                    } else {
+                        validating = true
+                        scope.launch {
+                            val err = validatePromptInput(view, candidate, req.validatorFnName)
+                            validating = false
+                            if (err != null) {
+                                promptError = err
+                            } else {
+                                pendingPrompt = null
+                                resolveNativeBridge(view, req.requestId, gson.toJson(candidate))
+                            }
                         }
                     }
                 },
-                confirmButton = {
-                    TextButton(
-                        enabled = !validating,
-                        onClick = {
-                            val view = localWebView
-                            val candidate = inputText
-                            if (view == null || req.validatorFnName.isBlank()) {
-                                pendingPrompt = null
-                                resolveNativeBridge(view, req.requestId, gson.toJson(candidate))
-                            } else {
-                                validating = true
-                                scope.launch {
-                                    val err = validatePromptInput(view, candidate, req.validatorFnName)
-                                    validating = false
-                                    if (err != null) {
-                                        promptError = err
-                                    } else {
-                                        pendingPrompt = null
-                                        resolveNativeBridge(view, req.requestId, gson.toJson(candidate))
-                                    }
-                                }
-                            }
-                        }
-                    ) { Text("确定") }
-                },
-                dismissButton = {
-                    TextButton(
-                        onClick = {
-                            pendingPrompt = null
-                            resolveNativeBridge(localWebView, req.requestId, "null")
-                        }
-                    ) { Text("取消") }
+                dismissText = "取消",
+                onDismissButton = {
+                    pendingPrompt = null
+                    resolveNativeBridge(localWebView, req.requestId, "null")
                 }
-            )
+            ) {
+                AppTextField(
+                    value = inputText,
+                    onValueChange = {
+                        inputText = it
+                        promptError = null
+                    },
+                    supportingText = promptError,
+                    singleLine = true,
+                    isError = !promptError.isNullOrBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
 
         pendingTerms?.let { terms ->
-            ModalBottomSheet(onDismissRequest = { pendingTerms = null }) {
+            AppModalBottomSheet(onDismissRequest = { pendingTerms = null }) { dismiss ->
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1021,19 +1052,32 @@ class UniversalImportWebActivity : ComponentActivity() {
                         .padding(bottom = 28.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text("选择要导入的学期", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                    Text("选择要导入的学期", style = MiuixTheme.textStyles.title4, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
                     LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
                         items(terms, key = { it.id }) { term ->
-                            ListItem(
-                                headlineContent = { Text(term.name) },
-                                trailingContent = if (term.isCurrent == true) {
-                                    { Text("当前", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium) }
-                                } else null,
-                                modifier = Modifier.clickable {
-                                    pendingTerms = null
-                                    runExtraction(termId = term.id)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        pendingTerms = null
+                                        dismiss()
+                                        runExtraction(termId = term.id)
+                                    }
+                                    .padding(horizontal = 4.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Text(
+                                    term.name,
+                                    style = MiuixTheme.textStyles.body1,
+                                    color = if (term.isCurrent == true) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
+                                    fontWeight = if (term.isCurrent == true) FontWeight.SemiBold else FontWeight.Normal,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (term.isCurrent == true) {
+                                    Text("当前", color = MiuixTheme.colorScheme.primary, style = MiuixTheme.textStyles.footnote1)
                                 }
-                            )
+                            }
                         }
                     }
                 }

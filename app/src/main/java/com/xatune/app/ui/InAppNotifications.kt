@@ -13,7 +13,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,17 +25,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import com.xatune.app.model.AcademicNotice
 import kotlinx.coroutines.delay
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** Floating MD3E tonal notification banner anchored at the top edge. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable internal fun InAppNoticeBanner(
+/** Floating Miuix notification banner anchored at the top edge. */
+@Composable
+internal fun InAppNoticeBanner(
     title: String,
     message: String? = null,
     action: String,
     onAction: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val colors = MaterialTheme.colorScheme
+    val colors = MiuixTheme.colorScheme
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { visible = true }
 
@@ -44,13 +48,13 @@ import kotlinx.coroutines.delay
         AnimatedVisibility(
             visible = visible,
             enter = slideInVertically(
-                animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>(),
+                animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.88f, stiffness = 380f),
                 initialOffsetY = { -it }
-            ) + fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+            ) + fadeIn(AppMotion.DefaultEffectsFloat),
             exit = slideOutVertically(
-                animationSpec = MaterialTheme.motionScheme.fastSpatialSpec<IntOffset>(),
+                animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 500f),
                 targetOffsetY = { -it }
-            ) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())
+            ) + fadeOut(AppMotion.FastEffectsFloat)
         ) {
             Surface(
                 modifier = Modifier
@@ -69,9 +73,10 @@ import kotlinx.coroutines.delay
                         )
                     }
                     .testTag("inAppNotice"),
-                shape = RoundedCornerShape(24.dp),
-                color = colors.surfaceContainerHigh,
-                border = BorderStroke(0.5.dp, colors.outlineVariant.copy(alpha = 0.55f))
+                shape = RoundedCornerShape(20.dp),
+                color = colors.surfaceContainer,
+                shadowElevation = 6.dp,
+                border = BorderStroke(0.5.dp, colors.outline.copy(alpha = 0.45f))
             ) {
                 Row(
                     modifier = Modifier
@@ -94,8 +99,7 @@ import kotlinx.coroutines.delay
                     ) {
                         Text(
                             text = title,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
+                            style = MiuixTheme.textStyles.subtitle,
                             color = colors.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -103,21 +107,21 @@ import kotlinx.coroutines.delay
                         message?.let {
                             Text(
                                 text = it,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.onSurfaceVariant,
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = colors.onSurfaceVariantSummary,
                                 maxLines = 3,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
-                    TextButton(onClick = onAction) {
-                        Text(action, maxLines = 1)
+                    AppTextActionButton(onClick = onAction) {
+                        Text(action, color = colors.primary, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
+                    IconButton(onClick = onDismiss, minWidth = 36.dp, minHeight = 36.dp) {
                         Icon(
                             Icons.Default.Close,
                             contentDescription = "关闭通知",
-                            tint = colors.onSurfaceVariant,
+                            tint = colors.onSurfaceVariantSummary,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -127,7 +131,8 @@ import kotlinx.coroutines.delay
     }
 }
 
-@Composable internal fun AcademicNotification(notice: AcademicNotice, onOpen: () -> Unit, onDismiss: () -> Unit) {
+@Composable
+internal fun AcademicNotification(notice: AcademicNotice, onOpen: () -> Unit, onDismiss: () -> Unit) {
     LaunchedEffect(notice.id) { delay(6000); onDismiss() }
     InAppNoticeBanner(notice.title, notice.message, "查看", onOpen, onDismiss)
 }

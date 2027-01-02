@@ -3,7 +3,6 @@ package com.xatune.app.ui
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.graphics.Bitmap
-import android.net.Uri
 import android.webkit.*
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
@@ -11,14 +10,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-@OptIn(ExperimentalMaterial3Api::class)
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun LibraryWebScreen(
@@ -42,22 +42,27 @@ fun LibraryWebScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            SmallTopAppBar(
+                title = title,
                 navigationIcon = {
                     IconButton(onClick = {
                         if (canGoBack) web?.goBack() else onClose()
                     }) {
                         Icon(
                             imageVector = if (canGoBack) Icons.AutoMirrored.Filled.ArrowBack else Icons.Default.Close,
-                            contentDescription = if (canGoBack) "返回上一页" else "关闭网页"
+                            contentDescription = if (canGoBack) "返回上一页" else "关闭网页",
+                            tint = MiuixTheme.colorScheme.onSurface
                         )
                     }
                 },
                 actions = {
                     if (canGoBack) {
                         IconButton(onClick = onClose) {
-                            Icon(Icons.Default.Close, contentDescription = "关闭网页")
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = "关闭网页",
+                                tint = MiuixTheme.colorScheme.onSurface
+                            )
                         }
                     }
                     IconButton(onClick = {
@@ -65,7 +70,11 @@ fun LibraryWebScreen(
                         loading = true
                         web?.reload()
                     }) {
-                        Icon(Icons.Default.Refresh, contentDescription = "刷新")
+                        Icon(
+                            Icons.Default.Refresh,
+                            contentDescription = "刷新",
+                            tint = MiuixTheme.colorScheme.onSurface
+                        )
                     }
                 }
             )
@@ -79,19 +88,23 @@ fun LibraryWebScreen(
                 .fillMaxSize()
         ) {
             if (loading) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                LinearProgressIndicator(
+                    progress = null,
+                    modifier = Modifier.fillMaxWidth(),
+                    height = 4.dp
+                )
             }
             if (error != null) {
-                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = androidx.compose.ui.Alignment.Center) {
-                    Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                        Text(error ?: "加载失败", color = MaterialTheme.colorScheme.error)
-                        Spacer(modifier = Modifier.height(androidx.compose.ui.unit.Dp(12f)))
-                        Button(onClick = {
+                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(error ?: "加载失败", color = MiuixTheme.colorScheme.error)
+                        Spacer(modifier = Modifier.height(12.dp))
+                        AppPrimaryButton(onClick = {
                             error = null
                             loading = true
                             web?.loadUrl(url)
                         }) {
-                            Text("重试")
+                            Text("重试", color = MiuixTheme.colorScheme.onPrimary)
                         }
                     }
                 }

@@ -11,17 +11,16 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -32,8 +31,9 @@ import com.google.gson.Gson
 import com.xatune.app.model.XgYjConstants
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
+import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-@OptIn(ExperimentalMaterial3Api::class)
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun XgYjWebScreen(
@@ -93,22 +93,23 @@ fun XgYjWebScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            SmallTopAppBar(
+                title = title,
                 navigationIcon = {
                     IconButton(onClick = {
                         if (canGoBack) web?.goBack() else onClose()
                     }) {
                         Icon(
                             if (canGoBack) Icons.AutoMirrored.Filled.ArrowBack else Icons.Default.Close,
-                            if (canGoBack) "上一页" else "关闭网页"
+                            if (canGoBack) "上一页" else "关闭网页",
+                            tint = MiuixTheme.colorScheme.onSurface
                         )
                     }
                 },
                 actions = {
                     if (canGoBack) {
                         IconButton(onClick = onClose) {
-                            Icon(Icons.Default.Close, "关闭网页")
+                            Icon(Icons.Default.Close, "关闭网页", tint = MiuixTheme.colorScheme.onSurface)
                         }
                     }
                     IconButton(onClick = {
@@ -116,13 +117,13 @@ fun XgYjWebScreen(
                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(web?.url ?: url)))
                         }.onFailure { error = "没有可打开网页的浏览器" }
                     }) {
-                        Icon(Icons.AutoMirrored.Filled.OpenInNew, "在浏览器中打开")
+                        Icon(Icons.AutoMirrored.Filled.OpenInNew, "在浏览器中打开", tint = MiuixTheme.colorScheme.onSurface)
                     }
                     IconButton(onClick = {
                         error = null
                         web?.reload()
                     }) {
-                        Icon(Icons.Default.Refresh, "刷新网页")
+                        Icon(Icons.Default.Refresh, "刷新网页", tint = MiuixTheme.colorScheme.onSurface)
                     }
                 }
             )
@@ -132,13 +133,18 @@ fun XgYjWebScreen(
             LoadingProgress(loading)
             error?.let { msg ->
                 Surface(
-                    color = MaterialTheme.colorScheme.errorContainer,
+                    color = MiuixTheme.colorScheme.errorContainer,
                     modifier = Modifier.fillMaxWidth().padding(12.dp),
-                    shape = MaterialTheme.shapes.medium
+                    shape = RoundedCornerShape(12.dp)
                 ) {
-                    Row(Modifier.padding(12.dp)) {
-                        Text(msg, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onErrorContainer)
-                        TextButton(onClick = { error = null; web?.reload() }) { Text("重试") }
+                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(msg, modifier = Modifier.weight(1f), color = MiuixTheme.colorScheme.onErrorContainer)
+                        AppTextActionButton(
+                            onClick = { error = null; web?.reload() },
+                            contentColor = MiuixTheme.colorScheme.onErrorContainer
+                        ) {
+                            Text("重试", color = MiuixTheme.colorScheme.onErrorContainer)
+                        }
                     }
                 }
             }

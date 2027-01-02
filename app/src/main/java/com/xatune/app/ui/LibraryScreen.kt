@@ -2,37 +2,33 @@ package com.xatune.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xatune.app.data.LibraryService
 import com.xatune.app.model.*
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private enum class LibraryTab(val title: String) {
     HOME("首页"),
@@ -50,7 +46,6 @@ private data class LibraryQuickModule(
     val onClick: () -> Unit
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(
     service: LibraryService,
@@ -210,73 +205,77 @@ fun LibraryScreen(
     }
 
     if (actionAlert != null) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { actionAlert = null },
-            title = { Text("提示") },
-            text = { Text(actionAlert ?: "") },
-            confirmButton = {
-                TextButton(onClick = { actionAlert = null }) { Text("好") }
-            }
+            title = "提示",
+            summary = actionAlert ?: "",
+            confirmText = "好",
+            onConfirm = { actionAlert = null },
+            dismissText = null
         )
     }
 
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = MiuixScrollBehavior()
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(
-                title = { Text("图书馆", fontWeight = FontWeight.SemiBold) },
+            TopAppBar(
+                title = "图书馆",
                 scrollBehavior = scrollBehavior,
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                },
+                navigationIcon = { AppBackIconButton(onClick = onBack) },
                 actions = {
-                    TextButton(onClick = { openWeb("图书馆", "/index") }) {
-                        Text("原网页")
+                    AppTextActionButton(onClick = { openWeb("图书馆", "/index") }) {
+                        Text(
+                            "原网页",
+                            color = MiuixTheme.colorScheme.primary,
+                            style = MiuixTheme.textStyles.body2,
+                            fontWeight = FontWeight.Medium
+                        )
                     }
                     Box {
                         IconButton(onClick = { menuExpanded = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "更多")
+                            Icon(
+                                Icons.Default.MoreVert,
+                                contentDescription = "更多",
+                                tint = MiuixTheme.colorScheme.onSurface
+                            )
                         }
-                        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                            DropdownMenuItem(
-                                text = { Text("刷新当前页") },
-                                leadingIcon = { Icon(Icons.Default.Refresh, null) },
+                        AppDropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                            AppDropdownMenuItem(
+                                text = "刷新当前页",
+                                leadingIcon = { Icon(Icons.Default.Refresh, null, tint = MiuixTheme.colorScheme.onSurface) },
                                 onClick = {
                                     menuExpanded = false
                                     refreshCurrentTab(true)
                                 }
                             )
-                            DropdownMenuItem(
-                                text = { Text("电子借书证") },
-                                leadingIcon = { Icon(Icons.Default.QrCode, null) },
+                            AppDropdownMenuItem(
+                                text = "电子借书证",
+                                leadingIcon = { Icon(Icons.Default.QrCode, null, tint = MiuixTheme.colorScheme.onSurface) },
                                 onClick = {
                                     menuExpanded = false
                                     openWeb("电子借书证", "/reader/eCard")
                                 }
                             )
-                            DropdownMenuItem(
-                                text = { Text("证件信息") },
-                                leadingIcon = { Icon(Icons.Default.Badge, null) },
+                            AppDropdownMenuItem(
+                                text = "证件信息",
+                                leadingIcon = { Icon(Icons.Default.Badge, null, tint = MiuixTheme.colorScheme.onSurface) },
                                 onClick = {
                                     menuExpanded = false
                                     openWeb("证件信息", "/reader/certificateInfo")
                                 }
                             )
-                            DropdownMenuItem(
-                                text = { Text("读者挂失") },
-                                leadingIcon = { Icon(Icons.Default.ReportProblem, null) },
+                            AppDropdownMenuItem(
+                                text = "读者挂失",
+                                leadingIcon = { Icon(Icons.Default.ReportProblem, null, tint = MiuixTheme.colorScheme.onSurface) },
                                 onClick = {
                                     menuExpanded = false
                                     openWeb("读者挂失", "/reader/reportLoss")
                                 }
                             )
-                            HorizontalDivider()
-                            DropdownMenuItem(
-                                text = { Text("重新同步 CAS 会话") },
-                                leadingIcon = { Icon(Icons.Default.Sync, null) },
+                            HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
+                            AppDropdownMenuItem(
+                                text = "重新同步 CAS 会话",
+                                leadingIcon = { Icon(Icons.Default.Sync, null, tint = MiuixTheme.colorScheme.onSurface) },
                                 onClick = {
                                     menuExpanded = false
                                     refreshHome(true)
@@ -296,28 +295,36 @@ fun LibraryScreen(
                 .fillMaxSize()
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
-                PrimaryTabRow(selectedTabIndex = selectedTab.ordinal) {
-                    LibraryTab.entries.forEach { tab ->
-                        Tab(
-                            selected = selectedTab == tab,
-                            onClick = { selectedTab = tab },
-                            text = { Text(tab.title, maxLines = 1) }
-                        )
-                    }
-                }
+                AppSegmentedBar(
+                    options = LibraryTab.entries.map { it.title },
+                    selectedIndex = selectedTab.ordinal,
+                    onSelect = { selectedTab = LibraryTab.entries[it] },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)
+                )
 
                 if (errorText != null && selectedTab != LibraryTab.HOME) {
                     Surface(
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        shape = MaterialTheme.shapes.medium,
+                        color = MiuixTheme.colorScheme.errorContainer,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(errorText ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.weight(1f), maxLines = 2)
-                            TextButton(onClick = { refreshCurrentTab(true) }) { Text("重试") }
+                            Text(
+                                errorText ?: "",
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 2
+                            )
+                            AppTextActionButton(
+                                onClick = { refreshCurrentTab(true) },
+                                contentColor = MiuixTheme.colorScheme.onErrorContainer
+                            ) {
+                                Text("重试", color = MiuixTheme.colorScheme.onErrorContainer)
+                            }
                         }
                     }
                 }
@@ -328,188 +335,236 @@ fun LibraryScreen(
                     label = "libraryTab"
                 ) { activeTab ->
                     when (activeTab) {
-                    LibraryTab.HOME -> {
-                        val dark = isSystemInDarkTheme()
-                        val quickModules = listOf(
-                            LibraryQuickModule("馆藏检索", Icons.Default.Search, rememberHarmonizedSemantic(CampusSemanticColors.library(dark))) { selectedTab = LibraryTab.SEARCH },
-                            LibraryQuickModule("当前借阅", Icons.AutoMirrored.Filled.MenuBook, rememberHarmonizedSemantic(CampusSemanticColors.exam(dark))) { selectedTab = LibraryTab.LOANS },
-                            LibraryQuickModule("借阅历史", Icons.Default.History, rememberHarmonizedSemantic(CampusSemanticColors.onlineStudy(dark))) { selectedTab = LibraryTab.HISTORY },
-                            LibraryQuickModule("电子借书证", Icons.Default.QrCode, rememberHarmonizedSemantic(CampusSemanticColors.electricity(dark))) { openWeb("电子借书证", "/reader/eCard") },
-                            LibraryQuickModule("新书速递", Icons.Default.AutoAwesome, rememberHarmonizedSemantic(CampusSemanticColors.checkin(dark))) { openWeb("新书速递", "/newBook") },
-                            LibraryQuickModule("推荐书单", Icons.Default.Bookmarks, rememberHarmonizedSemantic(CampusSemanticColors.xgyj(dark))) { openWeb("推荐书单", "/booklist") },
-                            LibraryQuickModule("图书荐购", Icons.Default.AddComment, rememberHarmonizedSemantic(CampusSemanticColors.plan(dark))) { openWeb("图书荐购", "/suggestPurchase") },
-                            LibraryQuickModule("违章/滞纳金", Icons.Default.ErrorOutline, rememberHarmonizedSemantic(CampusSemanticColors.overdue(dark))) { openWeb("滞纳金与违章", "/reader/violation") }
-                        )
-                        PullToRefreshBox(
-                            isRefreshing = isLoading,
-                            onRefresh = { refreshHome(true) },
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            LazyColumn(
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                        LibraryTab.HOME -> {
+                            val dark = isSystemInDarkTheme()
+                            val quickModules = listOf(
+                                LibraryQuickModule("馆藏检索", Icons.Default.Search, rememberHarmonizedSemantic(CampusSemanticColors.library(dark))) { selectedTab = LibraryTab.SEARCH },
+                                LibraryQuickModule("当前借阅", Icons.AutoMirrored.Filled.MenuBook, rememberHarmonizedSemantic(CampusSemanticColors.exam(dark))) { selectedTab = LibraryTab.LOANS },
+                                LibraryQuickModule("借阅历史", Icons.Default.History, rememberHarmonizedSemantic(CampusSemanticColors.onlineStudy(dark))) { selectedTab = LibraryTab.HISTORY },
+                                LibraryQuickModule("电子借书证", Icons.Default.QrCode, rememberHarmonizedSemantic(CampusSemanticColors.electricity(dark))) { openWeb("电子借书证", "/reader/eCard") },
+                                LibraryQuickModule("新书速递", Icons.Default.AutoAwesome, rememberHarmonizedSemantic(CampusSemanticColors.checkin(dark))) { openWeb("新书速递", "/newBook") },
+                                LibraryQuickModule("推荐书单", Icons.Default.Bookmarks, rememberHarmonizedSemantic(CampusSemanticColors.xgyj(dark))) { openWeb("推荐书单", "/booklist") },
+                                LibraryQuickModule("图书荐购", Icons.Default.AddComment, rememberHarmonizedSemantic(CampusSemanticColors.plan(dark))) { openWeb("图书荐购", "/suggestPurchase") },
+                                LibraryQuickModule("违章/滞纳金", Icons.Default.ErrorOutline, rememberHarmonizedSemantic(CampusSemanticColors.overdue(dark))) { openWeb("滞纳金与违章", "/reader/violation") }
+                            )
+                            AppPullToRefresh(
+                                isRefreshing = isLoading,
+                                onRefresh = { refreshHome(true) },
+                                topAppBarScrollBehavior = scrollBehavior,
+                                modifier = Modifier.fillMaxSize()
                             ) {
-                                errorText?.let { msg ->
-                                    item {
-                                        Surface(
-                                            color = MaterialTheme.colorScheme.errorContainer,
-                                            shape = MaterialTheme.shapes.medium,
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-                                                verticalAlignment = Alignment.CenterVertically
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+                                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                                ) {
+                                    errorText?.let { msg ->
+                                        item {
+                                            Surface(
+                                                color = MiuixTheme.colorScheme.errorContainer,
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier.fillMaxWidth()
                                             ) {
-                                                Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.weight(1f), maxLines = 2)
-                                                TextButton(onClick = { refreshHome(true) }) { Text("重试") }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                item {
-                                    ContentCard(modifier = Modifier.fillMaxWidth()) {
-                                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(44.dp)
-                                                        .clip(CircleShape)
-                                                        .background(MaterialTheme.colorScheme.primaryContainer),
-                                                    contentAlignment = Alignment.Center
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
                                                 ) {
-                                                    Icon(Icons.Default.Person, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
-                                                }
-                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                                     Text(
-                                                        userInfo?.displayName?.ifBlank { defaultAccount } ?: defaultAccount.ifBlank { "西安工大读者" },
-                                                        style = MaterialTheme.typography.titleMedium,
-                                                        fontWeight = FontWeight.SemiBold
+                                                        msg,
+                                                        style = MiuixTheme.textStyles.footnote1,
+                                                        color = MiuixTheme.colorScheme.onErrorContainer,
+                                                        modifier = Modifier.weight(1f),
+                                                        maxLines = 2
                                                     )
-                                                    val detail = listOfNotNull(
-                                                        userInfo?.userId?.takeIf { it.isNotEmpty() },
-                                                        userInfo?.userGroupDesc?.takeIf { it.isNotEmpty() },
-                                                        userInfo?.dept?.takeIf { it.isNotEmpty() }
-                                                    ).joinToString(" · ")
-                                                    if (detail.isNotEmpty()) {
-                                                        Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    AppTextActionButton(
+                                                        onClick = { refreshHome(true) },
+                                                        contentColor = MiuixTheme.colorScheme.onErrorContainer
+                                                    ) {
+                                                        Text("重试", color = MiuixTheme.colorScheme.onErrorContainer)
                                                     }
                                                 }
                                             }
-                                            if (!quotaText.isNullOrBlank()) {
-                                                Text(
-                                                    listOfNotNull(
-                                                        "借阅额度：$quotaText",
-                                                        userInfo?.credit?.takeIf { it.isNotEmpty() }?.let { "积分：$it" },
-                                                        userInfo?.idStatusDesc?.takeIf { it.isNotEmpty() }
-                                                    ).joinToString(" · "),
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
                                         }
                                     }
-                                }
 
-                                item {
-                                    ContentCard(modifier = Modifier.fillMaxWidth()) {
-                                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                            Text("借阅概览", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                LibraryStatItem("当前借阅", stats?.loanCount ?: loans.size, Modifier.weight(1f)) {
-                                                    selectedTab = LibraryTab.LOANS
-                                                }
-                                                LibraryStatItem("即将到期", stats?.expireCount ?: 0, Modifier.weight(1f)) {
-                                                    openWeb("即将到期", "/reader/expiring")
-                                                }
-                                                LibraryStatItem("违章记录", stats?.unprocessedCount ?: 0, Modifier.weight(1f)) {
-                                                    openWeb("滞纳金与违章", "/reader/violation")
-                                                }
-                                                LibraryStatItem("预约", stats?.requestCount ?: 0, Modifier.weight(1f)) {
-                                                    openWeb("我的预约", "/reader/request")
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                item {
-                                    ContentCard(modifier = Modifier.fillMaxWidth()) {
-                                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                            Text("常用功能", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-                                            quickModules.chunked(4).forEach { row ->
+                                    item {
+                                        ContentCard(modifier = Modifier.fillMaxWidth()) {
+                                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                                 Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                                                 ) {
-                                                    row.forEach { mod ->
-                                                        Column(
-                                                            modifier = Modifier
-                                                                .weight(1f)
-                                                                .clip(RoundedCornerShape(12.dp))
-                                                                .clickable(onClick = mod.onClick)
-                                                                .padding(vertical = 6.dp),
-                                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                                                        ) {
-                                                            Box(
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(44.dp)
+                                                            .clip(CircleShape)
+                                                            .background(MiuixTheme.colorScheme.tertiaryContainer),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        Icon(
+                                                            Icons.Default.Person,
+                                                            contentDescription = null,
+                                                            tint = MiuixTheme.colorScheme.onTertiaryContainer
+                                                        )
+                                                    }
+                                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                        Text(
+                                                            userInfo?.displayName?.ifBlank { defaultAccount } ?: defaultAccount.ifBlank { "西安工大读者" },
+                                                            style = MiuixTheme.textStyles.headline1,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = MiuixTheme.colorScheme.onSurface
+                                                        )
+                                                        val detail = listOfNotNull(
+                                                            userInfo?.userId?.takeIf { it.isNotEmpty() },
+                                                            userInfo?.userGroupDesc?.takeIf { it.isNotEmpty() },
+                                                            userInfo?.dept?.takeIf { it.isNotEmpty() }
+                                                        ).joinToString(" · ")
+                                                        if (detail.isNotEmpty()) {
+                                                            Text(
+                                                                detail,
+                                                                style = MiuixTheme.textStyles.footnote1,
+                                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                if (!quotaText.isNullOrBlank()) {
+                                                    Text(
+                                                        listOfNotNull(
+                                                            "借阅额度：$quotaText",
+                                                            userInfo?.credit?.takeIf { it.isNotEmpty() }?.let { "积分：$it" },
+                                                            userInfo?.idStatusDesc?.takeIf { it.isNotEmpty() }
+                                                        ).joinToString(" · "),
+                                                        style = MiuixTheme.textStyles.footnote1,
+                                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    item {
+                                        ContentCard(modifier = Modifier.fillMaxWidth()) {
+                                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                                Text("借阅概览", style = MiuixTheme.textStyles.subtitle, color = MiuixTheme.colorScheme.primary)
+                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    LibraryStatItem("当前借阅", stats?.loanCount ?: loans.size, Modifier.weight(1f)) {
+                                                        selectedTab = LibraryTab.LOANS
+                                                    }
+                                                    LibraryStatItem("即将到期", stats?.expireCount ?: 0, Modifier.weight(1f)) {
+                                                        openWeb("即将到期", "/reader/expiring")
+                                                    }
+                                                    LibraryStatItem("违章记录", stats?.unprocessedCount ?: 0, Modifier.weight(1f)) {
+                                                        openWeb("滞纳金与违章", "/reader/violation")
+                                                    }
+                                                    LibraryStatItem("预约", stats?.requestCount ?: 0, Modifier.weight(1f)) {
+                                                        openWeb("我的预约", "/reader/request")
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    item {
+                                        ContentCard(modifier = Modifier.fillMaxWidth()) {
+                                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                                Text("常用功能", style = MiuixTheme.textStyles.subtitle, color = MiuixTheme.colorScheme.primary)
+                                                quickModules.chunked(4).forEach { row ->
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                    ) {
+                                                        row.forEach { mod ->
+                                                            Column(
                                                                 modifier = Modifier
-                                                                    .size(42.dp)
+                                                                    .weight(1f)
                                                                     .clip(RoundedCornerShape(12.dp))
-                                                                    .background(mod.color.copy(alpha = 0.12f)),
-                                                                contentAlignment = Alignment.Center
+                                                                    .clickable(onClick = mod.onClick)
+                                                                    .padding(vertical = 6.dp),
+                                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                                verticalArrangement = Arrangement.spacedBy(6.dp)
                                                             ) {
-                                                                Icon(mod.icon, contentDescription = null, tint = mod.color, modifier = Modifier.size(22.dp))
+                                                                Box(
+                                                                    modifier = Modifier
+                                                                        .size(42.dp)
+                                                                        .clip(RoundedCornerShape(12.dp))
+                                                                        .background(mod.color.copy(alpha = 0.12f)),
+                                                                    contentAlignment = Alignment.Center
+                                                                ) {
+                                                                    Icon(mod.icon, contentDescription = null, tint = mod.color, modifier = Modifier.size(22.dp))
+                                                                }
+                                                                Text(
+                                                                    mod.title,
+                                                                    style = MiuixTheme.textStyles.footnote2,
+                                                                    color = MiuixTheme.colorScheme.onSurface,
+                                                                    maxLines = 1,
+                                                                    overflow = TextOverflow.Ellipsis
+                                                                )
                                                             }
-                                                            Text(mod.title, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                         }
                                                     }
                                                 }
                                             }
                                         }
                                     }
-                                }
 
-                                item {
-                                    ContentCard(modifier = Modifier.fillMaxWidth()) {
-                                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                            Text("在借图书", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-                                            if (loans.isEmpty()) {
-                                                Text(
-                                                    if (isLoading) "正在加载在借图书…" else "当前暂无在借图书",
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            } else {
-                                                loans.take(3).forEachIndexed { idx, loan ->
-                                                    if (idx > 0) HorizontalDivider()
-                                                    Column(
+                                    item {
+                                        ContentCard(modifier = Modifier.fillMaxWidth()) {
+                                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                                Text("在借图书", style = MiuixTheme.textStyles.subtitle, color = MiuixTheme.colorScheme.primary)
+                                                if (loans.isEmpty()) {
+                                                    Text(
+                                                        if (isLoading) "正在加载在借图书…" else "当前暂无在借图书",
+                                                        style = MiuixTheme.textStyles.body2,
+                                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                                    )
+                                                } else {
+                                                    loans.take(3).forEachIndexed { idx, loan ->
+                                                        if (idx > 0) HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
+                                                        Column(
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .clickable {
+                                                                    if (loan.bibId.isNotEmpty()) bookRoute = LibraryBookRoute(loan.bibId, loan.title)
+                                                                }
+                                                                .padding(vertical = 4.dp),
+                                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                        ) {
+                                                            Text(
+                                                                loan.title,
+                                                                style = MiuixTheme.textStyles.body2,
+                                                                fontWeight = FontWeight.Medium,
+                                                                color = MiuixTheme.colorScheme.onSurface,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis
+                                                            )
+                                                            Text(
+                                                                "应还：${loan.dueDate}",
+                                                                style = MiuixTheme.textStyles.footnote1,
+                                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                                            )
+                                                        }
+                                                    }
+                                                    HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
+                                                    Row(
                                                         modifier = Modifier
                                                             .fillMaxWidth()
-                                                            .clickable {
-                                                                if (loan.bibId.isNotEmpty()) bookRoute = LibraryBookRoute(loan.bibId, loan.title)
-                                                            }
-                                                            .padding(vertical = 4.dp),
-                                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                            .clickable { selectedTab = LibraryTab.LOANS }
+                                                            .padding(vertical = 6.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
                                                     ) {
-                                                        Text(loan.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                        Text("应还：${loan.dueDate}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                        Text(
+                                                            "查看全部借阅",
+                                                            style = MiuixTheme.textStyles.body2,
+                                                            color = MiuixTheme.colorScheme.primary,
+                                                            modifier = Modifier.weight(1f)
+                                                        )
+                                                        Icon(
+                                                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                                            contentDescription = null,
+                                                            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                                        )
                                                     }
-                                                }
-                                                HorizontalDivider()
-                                                Row(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .clickable { selectedTab = LibraryTab.LOANS }
-                                                        .padding(vertical = 6.dp),
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    Text("查看全部借阅", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
-                                                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                                 }
                                             }
                                         }
@@ -517,300 +572,387 @@ fun LibraryScreen(
                                 }
                             }
                         }
-                    }
 
-                LibraryTab.SEARCH -> {
-                    val dark = isSystemInDarkTheme()
-                    val libraryTint = rememberHarmonizedSemantic(CampusSemanticColors.library(dark))
-                    val successTint = rememberHarmonizedSemantic(CampusSemanticColors.success(dark))
-                    Column(Modifier.fillMaxSize()) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            SearchCapsuleBar(
-                                value = searchText,
-                                onValueChange = { searchText = it },
-                                placeholder = "书名、作者或关键词",
-                                onSearch = { if (searchText.isNotBlank() && !isSearching) performSearch(true) }
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Box {
-                                    SemanticFilterPill(
-                                        label = searchField.label,
-                                        selected = true,
-                                        tint = libraryTint,
-                                        harmonize = false,
-                                        leadingIcon = Icons.Default.ArrowDropDown,
-                                        onClick = { fieldMenuExpanded = true }
+                        LibraryTab.SEARCH -> {
+                            val dark = isSystemInDarkTheme()
+                            val libraryTint = rememberHarmonizedSemantic(CampusSemanticColors.library(dark))
+                            val successTint = rememberHarmonizedSemantic(CampusSemanticColors.success(dark))
+                            Column(Modifier.fillMaxSize()) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    SearchCapsuleBar(
+                                        value = searchText,
+                                        onValueChange = { searchText = it },
+                                        placeholder = "书名、作者或关键词",
+                                        onSearch = { if (searchText.isNotBlank() && !isSearching) performSearch(true) }
                                     )
-                                    DropdownMenu(expanded = fieldMenuExpanded, onDismissRequest = { fieldMenuExpanded = false }) {
-                                        LibrarySearchField.entries.forEach { field ->
-                                            DropdownMenuItem(
-                                                text = { Text(field.label) },
-                                                onClick = {
-                                                    searchField = field
-                                                    fieldMenuExpanded = false
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Box {
+                                            SemanticFilterPill(
+                                                label = searchField.label,
+                                                selected = true,
+                                                tint = libraryTint,
+                                                harmonize = false,
+                                                leadingIcon = Icons.Default.ArrowDropDown,
+                                                onClick = { fieldMenuExpanded = true }
+                                            )
+                                            AppDropdownMenu(expanded = fieldMenuExpanded, onDismissRequest = { fieldMenuExpanded = false }) {
+                                                LibrarySearchField.entries.forEach { field ->
+                                                    AppDropdownMenuItem(
+                                                        text = field.label,
+                                                        selected = field == searchField,
+                                                        onClick = {
+                                                            searchField = field
+                                                            fieldMenuExpanded = false
+                                                        }
+                                                    )
                                                 }
+                                            }
+                                        }
+                                        Spacer(Modifier.weight(1f))
+                                        val canSearch = searchText.isNotBlank() && !isSearching
+                                        AppPrimaryButton(
+                                            onClick = { performSearch(true) },
+                                            cornerRadius = 999.dp,
+                                            enabled = canSearch
+                                        ) {
+                                            Text(
+                                                "搜索",
+                                                color = if (canSearch) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.disabledOnSurface
                                             )
                                         }
                                     }
                                 }
-                                Spacer(Modifier.weight(1f))
-                                Button(
-                                    onClick = { performSearch(true) },
-                                    shape = CircleShape,
-                                    enabled = searchText.isNotBlank() && !isSearching
-                                ) {
-                                    Text("搜索")
+
+                                when {
+                                    isSearching && searchResults.isEmpty() -> {
+                                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                                    }
+                                    !hasSearched -> {
+                                        Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
+                                            EmptyState(
+                                                title = "检索馆藏图书",
+                                                detail = "支持按关键词、题名、责任者、主题或 ISBN 检索馆藏。",
+                                                icon = Icons.Default.Search,
+                                                tint = CampusSemanticColors.library(dark)
+                                            )
+                                        }
+                                    }
+                                    searchResults.isEmpty() -> {
+                                        Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
+                                            EmptyState(
+                                                title = "未找到相关书目",
+                                                detail = "试试更换关键词或检索字段。",
+                                                icon = Icons.Default.SearchOff,
+                                                tint = CampusSemanticColors.library(dark)
+                                            )
+                                        }
+                                    }
+                                    else -> {
+                                        LazyColumn(
+                                            modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+                                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            item {
+                                                Text(
+                                                    "共找到 $searchTotal 条结果",
+                                                    style = MiuixTheme.textStyles.footnote1,
+                                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                                )
+                                            }
+                                            items(searchResults, key = { it.bibId }) { book ->
+                                                ContentCard(
+                                                    cornerRadius = 16.dp,
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    onClick = {
+                                                        bookRoute = LibraryBookRoute(book.bibId, book.title)
+                                                    }
+                                                ) {
+                                                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                        Text(
+                                                            book.title,
+                                                            style = MiuixTheme.textStyles.body1,
+                                                            fontWeight = FontWeight.Medium,
+                                                            color = MiuixTheme.colorScheme.onSurface,
+                                                            maxLines = 2,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        val meta = listOf(book.author, book.publisher, book.pubYear).filter { it.isNotEmpty() }.joinToString(" · ")
+                                                        if (meta.isNotEmpty()) {
+                                                            Text(
+                                                                meta,
+                                                                style = MiuixTheme.textStyles.footnote1,
+                                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis
+                                                            )
+                                                        }
+                                                        Row(
+                                                            Modifier.fillMaxWidth(),
+                                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                                            verticalAlignment = Alignment.CenterVertically
+                                                        ) {
+                                                            Text(
+                                                                book.callNo,
+                                                                style = MiuixTheme.textStyles.footnote2.copy(fontFamily = FontFamily.Monospace),
+                                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                                            )
+                                                            StatusPill(
+                                                                text = "可借 ${book.circCount}/${book.itemCount}",
+                                                                color = if (book.circCount > 0) successTint else MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            if (searchResults.size < searchTotal) {
+                                                item {
+                                                    AppTextActionButton(
+                                                        onClick = { performSearch(false) },
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        enabled = !isSearching
+                                                    ) {
+                                                        Text(
+                                                            if (isSearching) "加载中…" else "加载更多（${searchResults.size}/$searchTotal）",
+                                                            color = if (!isSearching) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.disabledOnSurface
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
 
-                        when {
-                            isSearching && searchResults.isEmpty() -> {
-                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                            }
-                            !hasSearched -> {
-                                Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
-                                    EmptyState(
-                                        title = "检索馆藏图书",
-                                        detail = "支持按关键词、题名、责任者、主题或 ISBN 检索馆藏。",
-                                        icon = Icons.Default.Search,
-                                        tint = CampusSemanticColors.library(dark)
-                                    )
+                        LibraryTab.LOANS -> {
+                            val dark = isSystemInDarkTheme()
+                            when {
+                                isLoading && loans.isEmpty() -> {
+                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                                 }
-                            }
-                            searchResults.isEmpty() -> {
-                                Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
-                                    EmptyState(
-                                        title = "未找到相关书目",
-                                        detail = "试试更换关键词或检索字段。",
-                                        icon = Icons.Default.SearchOff,
-                                        tint = CampusSemanticColors.library(dark)
-                                    )
-                                }
-                            }
-                            else -> {
-                                LazyColumn(
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    item {
-                                        Text("共找到 $searchTotal 条结果", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                loans.isEmpty() -> {
+                                    Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
+                                        EmptyState(
+                                            title = "当前没有在借图书",
+                                            detail = "借阅中的图书与应还日期会显示在这里。",
+                                            icon = Icons.AutoMirrored.Filled.MenuBook,
+                                            tint = CampusSemanticColors.library(dark)
+                                        )
                                     }
-                                    items(searchResults, key = { it.bibId }) { book ->
-                                        ContentCard(
-                                            cornerRadius = 16.dp,
-                                            modifier = Modifier.fillMaxWidth(),
-                                            onClick = {
-                                                bookRoute = LibraryBookRoute(book.bibId, book.title)
-                                            }
-                                        ) {
-                                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                Text(book.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                                val meta = listOf(book.author, book.publisher, book.pubYear).filter { it.isNotEmpty() }.joinToString(" · ")
-                                                if (meta.isNotEmpty()) {
-                                                    Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                else -> {
+                                    LazyColumn(
+                                        modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+                                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        item {
+                                            ContentCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text(
+                                                        "借阅额度：${quotaText ?: loansTotal}",
+                                                        style = MiuixTheme.textStyles.body2,
+                                                        color = MiuixTheme.colorScheme.onSurface
+                                                    )
+                                                    AppTextActionButton(
+                                                        enabled = !isLoading,
+                                                        onClick = {
+                                                            scope.launch {
+                                                                isLoading = true
+                                                                runCatching { service.renewAllBooks() }
+                                                                    .onSuccess { res ->
+                                                                        actionAlert = "续借完成：成功 ${res.successCount} 本，失败 ${res.failureCount} 本"
+                                                                        loadLoans()
+                                                                    }
+                                                                    .onFailure { err -> actionAlert = err.message ?: "全部续借失败" }
+                                                                isLoading = false
+                                                            }
+                                                        }
+                                                    ) {
+                                                        Text(
+                                                            "全部续借",
+                                                            color = if (!isLoading) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.disabledOnSurface
+                                                        )
+                                                    }
                                                 }
-                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                                    Text(book.callNo, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                    StatusPill(
-                                                        text = "可借 ${book.circCount}/${book.itemCount}",
-                                                        color = if (book.circCount > 0) successTint else MaterialTheme.colorScheme.onSurfaceVariant
+                                            }
+                                        }
+                                        items(loans, key = { it.loanId.ifBlank { it.barCode } }) { loan ->
+                                            ContentCard(
+                                                cornerRadius = 16.dp,
+                                                modifier = Modifier.fillMaxWidth(),
+                                                onClick = {
+                                                    if (loan.bibId.isNotEmpty()) bookRoute = LibraryBookRoute(loan.bibId, loan.title)
+                                                }
+                                            ) {
+                                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                                    Text(
+                                                        loan.title,
+                                                        style = MiuixTheme.textStyles.body1,
+                                                        fontWeight = FontWeight.Medium,
+                                                        color = MiuixTheme.colorScheme.onSurface
+                                                    )
+                                                    if (loan.author.isNotEmpty()) {
+                                                        Text(
+                                                            loan.author,
+                                                            style = MiuixTheme.textStyles.footnote1,
+                                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                                        )
+                                                    }
+                                                    Row(
+                                                        Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                            Text(
+                                                                "借阅：${loan.loanDate} · 应还：${loan.dueDate}",
+                                                                style = MiuixTheme.textStyles.footnote1,
+                                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                                            )
+                                                            Text(
+                                                                "条码：${loan.barCode} · 已续借 ${loan.renewTimes} 次",
+                                                                style = MiuixTheme.textStyles.footnote2,
+                                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                                            )
+                                                        }
+                                                        if (loan.canRenewTimes > 0) {
+                                                            AppOutlinedButton(
+                                                                enabled = !isLoading,
+                                                                onClick = {
+                                                                    scope.launch {
+                                                                        isLoading = true
+                                                                        runCatching { service.renewBook(loan.loanId) }
+                                                                            .onSuccess { newDue ->
+                                                                                actionAlert = "《${loan.title}》续借成功"
+                                                                                loans = loans.map {
+                                                                                    if (it.loanId == loan.loanId) {
+                                                                                        it.copy(
+                                                                                            dueDate = newDue.ifBlank { it.dueDate },
+                                                                                            renewTimes = it.renewTimes + 1,
+                                                                                            canRenewTimes = (it.canRenewTimes - 1).coerceAtLeast(0)
+                                                                                        )
+                                                                                    } else it
+                                                                                }
+                                                                            }
+                                                                            .onFailure { err -> actionAlert = err.message ?: "续借失败" }
+                                                                        isLoading = false
+                                                                    }
+                                                                }
+                                                            ) {
+                                                                Text(
+                                                                    "续借",
+                                                                    color = if (!isLoading) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.disabledOnSurface
+                                                                )
+                                                            }
+                                                        } else {
+                                                            Text(
+                                                                "不可续借",
+                                                                style = MiuixTheme.textStyles.footnote2,
+                                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        LibraryTab.HISTORY -> {
+                            val dark = isSystemInDarkTheme()
+                            when {
+                                isLoading && historyItems.isEmpty() -> {
+                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                                }
+                                historyItems.isEmpty() -> {
+                                    Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
+                                        EmptyState(
+                                            title = "暂无借阅历史",
+                                            detail = "已归还的图书记录会展示在这里。",
+                                            icon = Icons.Default.History,
+                                            tint = CampusSemanticColors.library(dark)
+                                        )
+                                    }
+                                }
+                                else -> {
+                                    LazyColumn(
+                                        modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+                                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        item {
+                                            Text(
+                                                "累计借阅 $historyTotal 本",
+                                                style = MiuixTheme.textStyles.footnote1,
+                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                            )
+                                        }
+                                        items(historyItems, key = { "${it.bibId}_${it.barCode}_${it.loanDate}" }) { item ->
+                                            ContentCard(
+                                                cornerRadius = 16.dp,
+                                                modifier = Modifier.fillMaxWidth(),
+                                                onClick = {
+                                                    if (item.bibId.isNotEmpty()) bookRoute = LibraryBookRoute(item.bibId, item.title)
+                                                }
+                                            ) {
+                                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                    Text(
+                                                        item.title,
+                                                        style = MiuixTheme.textStyles.body2,
+                                                        fontWeight = FontWeight.Medium,
+                                                        color = MiuixTheme.colorScheme.onSurface
+                                                    )
+                                                    if (item.location.isNotEmpty()) {
+                                                        Text(
+                                                            "馆藏地：${item.location}",
+                                                            style = MiuixTheme.textStyles.footnote1,
+                                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                                        )
+                                                    }
+                                                    Text(
+                                                        "借阅：${item.loanDate} · 归还：${item.returnDate}",
+                                                        style = MiuixTheme.textStyles.footnote1,
+                                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        if (historyItems.size < historyTotal) {
+                                            item {
+                                                AppTextActionButton(
+                                                    onClick = { loadHistory(false) },
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    enabled = !isLoading
+                                                ) {
+                                                    Text(
+                                                        if (isLoading) "加载中…" else "加载更多（${historyItems.size}/$historyTotal）",
+                                                        color = if (!isLoading) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.disabledOnSurface
                                                     )
                                                 }
                                             }
                                         }
                                     }
-                                    if (searchResults.size < searchTotal) {
-                                        item {
-                                            TextButton(
-                                                onClick = { performSearch(false) },
-                                                modifier = Modifier.fillMaxWidth(),
-                                                enabled = !isSearching
-                                            ) {
-                                                Text(if (isSearching) "加载中…" else "加载更多（${searchResults.size}/$searchTotal）")
-                                            }
-                                        }
-                                    }
                                 }
                             }
                         }
                     }
-                }
-
-                LibraryTab.LOANS -> {
-                    val dark = isSystemInDarkTheme()
-                    when {
-                        isLoading && loans.isEmpty() -> {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                        }
-                        loans.isEmpty() -> {
-                            Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
-                                EmptyState(
-                                    title = "当前没有在借图书",
-                                    detail = "借阅中的图书与应还日期会显示在这里。",
-                                    icon = Icons.AutoMirrored.Filled.MenuBook,
-                                    tint = CampusSemanticColors.library(dark)
-                                )
-                            }
-                        }
-                        else -> {
-                            LazyColumn(
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                item {
-                                    ContentCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text("借阅额度：${quotaText ?: loansTotal}", style = MaterialTheme.typography.bodyMedium)
-                                            TextButton(
-                                                enabled = !isLoading,
-                                                onClick = {
-                                                    scope.launch {
-                                                        isLoading = true
-                                                        runCatching { service.renewAllBooks() }
-                                                            .onSuccess { res ->
-                                                                actionAlert = "续借完成：成功 ${res.successCount} 本，失败 ${res.failureCount} 本"
-                                                                loadLoans()
-                                                            }
-                                                            .onFailure { err -> actionAlert = err.message ?: "全部续借失败" }
-                                                        isLoading = false
-                                                    }
-                                                }
-                                            ) { Text("全部续借") }
-                                        }
-                                    }
-                                }
-                                items(loans, key = { it.loanId.ifBlank { it.barCode } }) { loan ->
-                                    ContentCard(
-                                        cornerRadius = 16.dp,
-                                        modifier = Modifier.fillMaxWidth(),
-                                        onClick = {
-                                            if (loan.bibId.isNotEmpty()) bookRoute = LibraryBookRoute(loan.bibId, loan.title)
-                                        }
-                                    ) {
-                                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                            Text(loan.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                                            if (loan.author.isNotEmpty()) {
-                                                Text(loan.author, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            }
-                                            Row(
-                                                Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                    Text("借阅：${loan.loanDate} · 应还：${loan.dueDate}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                    Text("条码：${loan.barCode} · 已续借 ${loan.renewTimes} 次", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                }
-                                                if (loan.canRenewTimes > 0) {
-                                                    OutlinedButton(
-                                                        enabled = !isLoading,
-                                                        onClick = {
-                                                            scope.launch {
-                                                                isLoading = true
-                                                                runCatching { service.renewBook(loan.loanId) }
-                                                                    .onSuccess { newDue ->
-                                                                        actionAlert = "《${loan.title}》续借成功"
-                                                                        loans = loans.map {
-                                                                            if (it.loanId == loan.loanId) {
-                                                                                it.copy(
-                                                                                    dueDate = newDue.ifBlank { it.dueDate },
-                                                                                    renewTimes = it.renewTimes + 1,
-                                                                                    canRenewTimes = (it.canRenewTimes - 1).coerceAtLeast(0)
-                                                                                )
-                                                                            } else it
-                                                                        }
-                                                                    }
-                                                                    .onFailure { err -> actionAlert = err.message ?: "续借失败" }
-                                                                isLoading = false
-                                                            }
-                                                        }
-                                                    ) { Text("续借") }
-                                                } else {
-                                                    Text("不可续借", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                LibraryTab.HISTORY -> {
-                    val dark = isSystemInDarkTheme()
-                    when {
-                        isLoading && historyItems.isEmpty() -> {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                        }
-                        historyItems.isEmpty() -> {
-                            Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
-                                EmptyState(
-                                    title = "暂无借阅历史",
-                                    detail = "已归还的图书记录会展示在这里。",
-                                    icon = Icons.Default.History,
-                                    tint = CampusSemanticColors.library(dark)
-                                )
-                            }
-                        }
-                        else -> {
-                            LazyColumn(
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                item {
-                                    Text("累计借阅 $historyTotal 本", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                items(historyItems, key = { "${it.bibId}_${it.barCode}_${it.loanDate}" }) { item ->
-                                    ContentCard(
-                                        cornerRadius = 16.dp,
-                                        modifier = Modifier.fillMaxWidth(),
-                                        onClick = {
-                                            if (item.bibId.isNotEmpty()) bookRoute = LibraryBookRoute(item.bibId, item.title)
-                                        }
-                                    ) {
-                                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                            Text(item.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                                            if (item.location.isNotEmpty()) {
-                                                Text("馆藏地：${item.location}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            }
-                                            Text("借阅：${item.loanDate} · 归还：${item.returnDate}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                    }
-                                }
-                                if (historyItems.size < historyTotal) {
-                                    item {
-                                        TextButton(
-                                            onClick = { loadHistory(false) },
-                                            modifier = Modifier.fillMaxWidth(),
-                                            enabled = !isLoading
-                                        ) {
-                                            Text(if (isLoading) "加载中…" else "加载更多（${historyItems.size}/$historyTotal）")
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
                 }
             }
-        }
         }
     }
 }
@@ -832,10 +974,10 @@ private fun LibraryStatItem(
     ) {
         Text(
             "$count",
-            style = MaterialTheme.typography.titleMedium,
+            style = MiuixTheme.textStyles.headline1,
             fontWeight = FontWeight.SemiBold,
-            color = if (count > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+            color = if (count > 0) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface
         )
-        Text(title, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(title, style = MiuixTheme.textStyles.footnote2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
     }
 }

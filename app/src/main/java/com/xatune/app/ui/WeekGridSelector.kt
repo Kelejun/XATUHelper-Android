@@ -13,9 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +26,8 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * 通用的 5 列点选式教学周网格选择器，供个人课表添加/修改/移除与外校手动课表共用。
@@ -54,7 +53,6 @@ fun WeekGridSelector(
     }
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        // 快捷预设栏
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -92,7 +90,6 @@ fun WeekGridSelector(
             }
         }
 
-        // 5 列点选式教学周网格
         val rows = remember(displayedWeeks) { displayedWeeks.chunked(5) }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             rows.forEach { rowWeeks ->
@@ -105,10 +102,10 @@ fun WeekGridSelector(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(
-                                    if (on) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.surfaceContainerHighest
+                                    if (on) MiuixTheme.colorScheme.primary
+                                    else MiuixTheme.colorScheme.secondaryVariant
                                 )
                                 .clickable {
                                     onSelectionChange(if (on) selectedWeeks - week else selectedWeeks + week)
@@ -122,9 +119,9 @@ fun WeekGridSelector(
                         ) {
                             Text(
                                 text = "$week",
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MiuixTheme.textStyles.body2,
                                 fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                                color = if (on) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSurface
                             )
                         }
                     }
@@ -136,8 +133,8 @@ fun WeekGridSelector(
         }
 
         if (availableWeeks == null && !showExtendedWeeks && (selectedWeeks.maxOrNull() ?: 0) <= 20) {
-            TextButton(onClick = { showExtendedWeeks = true }) {
-                Text("展开至第 30 周")
+            AppTextActionButton(onClick = { showExtendedWeeks = true }) {
+                Text("展开至第 30 周", color = MiuixTheme.colorScheme.primary)
             }
         }
     }
@@ -148,15 +145,15 @@ private fun WeekPresetChip(title: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .background(MiuixTheme.colorScheme.secondaryVariant)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.labelMedium,
+            style = MiuixTheme.textStyles.footnote1,
             fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface
+            color = MiuixTheme.colorScheme.onSecondaryVariant
         )
     }
 }

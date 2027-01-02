@@ -36,9 +36,9 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.EventNote
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
+import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -223,16 +223,17 @@ fun ScheduleScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text(
                                 headerMonthText,
-                                style = MaterialTheme.typography.titleLarge,
+                                style = MiuixTheme.textStyles.title4,
                                 fontWeight = FontWeight.Bold,
+                                color = MiuixTheme.colorScheme.onSurface,
                                 maxLines = 1
                             )
                             headerWeek?.let { wk ->
                                 Text(
                                     "第 $wk 周",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MiuixTheme.textStyles.footnote2,
                                     fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                 )
                             }
                         }
@@ -244,14 +245,14 @@ fun ScheduleScreen(
                             Surface(
                                 onClick = { jumpToDate(today) },
                                 shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                                color = MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)
                             ) {
                                 Text(
                                     "今天",
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MiuixTheme.textStyles.footnote2,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = MiuixTheme.colorScheme.primary
                                 )
                             }
                         }
@@ -261,8 +262,9 @@ fun ScheduleScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(1.dp), modifier = Modifier.weight(1f)) {
                         Text(
                             "待办",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
+                            style = MiuixTheme.textStyles.title4,
+                            fontWeight = FontWeight.Bold,
+                            color = MiuixTheme.colorScheme.onSurface
                         )
                         val subtitle = when {
                             overdue > 0 -> "已逾期 $overdue 项 · 共 $total 项"
@@ -271,9 +273,9 @@ fun ScheduleScreen(
                         }
                         Text(
                             subtitle,
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MiuixTheme.textStyles.footnote2,
                             fontWeight = FontWeight.Medium,
-                            color = if (overdue > 0) overdueColor else MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (overdue > 0) overdueColor else MiuixTheme.colorScheme.onSurfaceVariantSummary
                         )
                     }
                 }
@@ -306,14 +308,14 @@ fun ScheduleScreen(
                         if (!state.demo) {
                             ChaoxingToolbarButton(chaoxing = chaoxing, onClick = onOpenChaoxingSync)
                         }
-                        FilledTonalIconButton(
+                        AppTonalIconButton(
                             onClick = {
                                 val kind = if (displayMode == ScheduleDisplayMode.DEADLINES) ScheduleItemKind.HOMEWORK else ScheduleItemKind.EVENT
                                 onEditItem(null, kind, schoolToday())
                             },
                             modifier = Modifier.testTag("scheduleAddButton")
                         ) {
-                            Icon(Icons.Default.Add, "新建")
+                            Icon(Icons.Default.Add, "新建", tint = MiuixTheme.colorScheme.onSecondaryVariant)
                         }
                     }
                 }
@@ -414,7 +416,7 @@ fun SlidingSegmentedToggle(
             .width(totalWidth)
             .height(height)
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .background(MiuixTheme.colorScheme.surfaceContainerHighest)
             .padding(3.dp)
     ) {
         Box(
@@ -423,13 +425,13 @@ fun SlidingSegmentedToggle(
                 .width(itemWidth)
                 .fillMaxHeight()
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surface)
+                .background(MiuixTheme.colorScheme.surface)
         )
         Row(modifier = Modifier.fillMaxSize()) {
             options.forEachIndexed { idx, option ->
                 val isSelected = idx == safeIndex
                 val textColor by animateColorAsState(
-                    targetValue = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    targetValue = if (isSelected) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     animationSpec = tween(160),
                     label = "segmentedLabelColor"
                 )
@@ -457,7 +459,7 @@ fun SlidingSegmentedToggle(
                     ) {
                         Text(
                             text = option.label,
-                            style = MaterialTheme.typography.labelLarge,
+                            style = MiuixTheme.textStyles.body2,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                             color = textColor,
                             maxLines = 1
@@ -488,7 +490,7 @@ fun ChaoxingToolbarButton(
     IconButton(onClick = onClick, modifier = Modifier.testTag("chaoxingToolbarButton")) {
         when {
             chaoxing.isSyncing -> CircularProgressIndicator(
-                modifier = Modifier.size(20.dp),
+                size = 20.dp,
                 strokeWidth = 2.dp
             )
             chaoxing.authExpired -> Icon(
@@ -503,7 +505,8 @@ fun ChaoxingToolbarButton(
             )
             else -> Icon(
                 Icons.Default.CloudQueue,
-                contentDescription = "连接学习通"
+                contentDescription = "连接学习通",
+                tint = MiuixTheme.colorScheme.onSurface
             )
         }
     }
@@ -547,16 +550,16 @@ private fun ChaoxingStatusBanner(
             Text(
                 bannerText,
                 modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.bodySmall,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
-            Text("查看", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = bannerTint)
+            Text("查看", style = MiuixTheme.textStyles.footnote1, fontWeight = FontWeight.SemiBold, color = bannerTint)
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ScheduleDayModeContent(
     dataIndex: ScheduleDataIndex,
@@ -629,8 +632,8 @@ private fun ScheduleDayModeContent(
                     ) {
                         Text(
                             weekdayLabelFor(day.dayOfWeek.value),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = if (isToday) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary
                         )
                         Box(
                             modifier = Modifier
@@ -638,8 +641,8 @@ private fun ScheduleDayModeContent(
                                 .clip(CircleShape)
                                 .background(
                                     when {
-                                        isSelected -> MaterialTheme.colorScheme.primary
-                                        isToday -> MaterialTheme.colorScheme.primaryContainer
+                                        isSelected -> MiuixTheme.colorScheme.primary
+                                        isToday -> MiuixTheme.colorScheme.tertiaryContainer
                                         else -> Color.Transparent
                                     }
                                 ),
@@ -647,12 +650,12 @@ private fun ScheduleDayModeContent(
                         ) {
                             Text(
                                 day.dayOfMonth.toString(),
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MiuixTheme.textStyles.body2,
                                 fontWeight = if (isSelected || isToday) FontWeight.SemiBold else FontWeight.Normal,
                                 color = when {
-                                    isSelected -> MaterialTheme.colorScheme.onPrimary
-                                    isToday -> MaterialTheme.colorScheme.onPrimaryContainer
-                                    else -> MaterialTheme.colorScheme.onSurface
+                                    isSelected -> MiuixTheme.colorScheme.onPrimary
+                                    isToday -> MiuixTheme.colorScheme.onTertiaryContainer
+                                    else -> MiuixTheme.colorScheme.onSurface
                                 }
                             )
                         }
@@ -662,7 +665,7 @@ private fun ScheduleDayModeContent(
                                 .clip(CircleShape)
                                 .background(
                                     if (hasActivity) {
-                                        if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                                        if (isSelected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.primary.copy(alpha = 0.5f)
                                     } else Color.Transparent
                                 )
                         )
@@ -671,9 +674,9 @@ private fun ScheduleDayModeContent(
             }
         }
 
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.5f))
 
-        PullToRefreshBox(
+        AppPullToRefresh(
             isRefreshing = isRefreshing,
             onRefresh = { if (canRefresh) onRefresh() },
             modifier = Modifier.weight(1f).fillMaxWidth()
@@ -762,28 +765,28 @@ private fun ScheduleDayCard(
                     if (relLabel != null) {
                         Text(
                             relLabel,
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MiuixTheme.textStyles.title4,
                             fontWeight = FontWeight.Bold,
-                            color = if (relLabel == "今天") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            color = if (relLabel == "今天") MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface
                         )
                         Text(
                             fullDateHeader,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             maxLines = 1,
                             modifier = Modifier.padding(bottom = 2.dp)
                         )
                     } else {
                         Text(
                             dateHeader,
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MiuixTheme.textStyles.title4,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MiuixTheme.colorScheme.onSurface
                         )
                         Text(
                             weekdayText,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             maxLines = 1,
                             modifier = Modifier.padding(bottom = 2.dp)
                         )
@@ -791,19 +794,19 @@ private fun ScheduleDayCard(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     weekNumber?.let {
-                        Text("第 $it 周", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("第 $it 周", style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                     }
                     Surface(
                         onClick = onAddForDay,
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                        color = MiuixTheme.colorScheme.primary.copy(alpha = 0.12f),
                         modifier = Modifier.size(28.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 Icons.Default.Add,
                                 "在该日添加日程",
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = MiuixTheme.colorScheme.primary,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -831,7 +834,7 @@ private fun ScheduleDayCard(
                     }
                 }
                 if (summary.timelineEntries.isNotEmpty()) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                    HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.4f))
                 }
             }
 
@@ -873,7 +876,7 @@ private fun ScheduleDayCard(
                                 accent = examAccent,
                                 title = entry.exam.course.ifBlank { entry.exam.name },
                                 subtitle = buildAnnotatedString {
-                                    withStyle(SpanStyle(color = if (isMuted) MaterialTheme.colorScheme.onSurfaceVariant else examAccent, fontWeight = FontWeight.Medium)) {
+                                    withStyle(SpanStyle(color = if (isMuted) MiuixTheme.colorScheme.onSurfaceVariantSummary else examAccent, fontWeight = FontWeight.Medium)) {
                                         append("考试")
                                     }
                                     if (loc.isNotBlank()) {
@@ -942,17 +945,17 @@ private fun TimelineBasicRow(
             Column(Modifier.width(48.dp), horizontalAlignment = Alignment.Start) {
                 Text(
                     timeTop,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MiuixTheme.textStyles.body2,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
-                    color = if (isMuted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+                    color = if (isMuted) MiuixTheme.colorScheme.onSurfaceVariantSummary else MiuixTheme.colorScheme.onSurface
                 )
                 timeBottom?.let {
                     Text(
                         it,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MiuixTheme.textStyles.footnote2,
                         maxLines = 1,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                     )
                 }
             }
@@ -964,8 +967,9 @@ private fun TimelineBasicRow(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         title,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MiuixTheme.textStyles.body2,
                         fontWeight = FontWeight.SemiBold,
+                        color = MiuixTheme.colorScheme.onSurface,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -975,7 +979,7 @@ private fun TimelineBasicRow(
                     }
                 }
                 if (subtitle.text.isNotBlank()) {
-                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(subtitle, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -1010,7 +1014,7 @@ private fun ScheduleItemTimelineRow(
     val onlineStudyColor = rememberHarmonizedSemantic(CampusSemanticColors.onlineStudy(dark))
     var menuOpen by remember { mutableStateOf(false) }
     val showChecked = item.isCompleted || isOptimisticChecked
-    val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val mutedColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
     val isAwaitingReview = item.remoteStatusText == "待批阅"
     val extraMeta = listOfNotNull(
         item.courseName.takeIf { it.isNotBlank() && it != item.title },
@@ -1058,15 +1062,15 @@ private fun ScheduleItemTimelineRow(
                 Column(Modifier.width(48.dp), horizontalAlignment = Alignment.Start) {
                     Text(
                         timeTop,
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MiuixTheme.textStyles.body2,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
-                        color = if (isMuted) mutedColor else MaterialTheme.colorScheme.onSurface
+                        color = if (isMuted) mutedColor else MiuixTheme.colorScheme.onSurface
                     )
                     timeBottom?.let {
                         Text(
                             it,
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MiuixTheme.textStyles.footnote2,
                             maxLines = 1,
                             color = mutedColor
                         )
@@ -1080,8 +1084,9 @@ private fun ScheduleItemTimelineRow(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
                             item.title,
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MiuixTheme.textStyles.body2,
                             fontWeight = FontWeight.SemiBold,
+                            color = MiuixTheme.colorScheme.onSurface,
                             textDecoration = if (showChecked) TextDecoration.LineThrough else TextDecoration.None,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
@@ -1091,7 +1096,7 @@ private fun ScheduleItemTimelineRow(
                             StatusPill(text = it, color = accent)
                         }
                     }
-                    Text(metaLine, style = MaterialTheme.typography.bodySmall, color = mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(metaLine, style = MiuixTheme.textStyles.footnote1, color = mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (item.kind.supportsCompletion) {
                     DeadlineCheckCircle(
@@ -1125,28 +1130,28 @@ private fun ScheduleItemContextMenu(
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+    AppDropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         if (item.kind.supportsCompletion) {
-            DropdownMenuItem(
-                text = { Text(if (item.isCompleted) "标记为未完成" else "标记为已完成") },
+            AppDropdownMenuItem(
+                text = if (item.isCompleted) "标记为未完成" else "标记为已完成",
                 onClick = onToggleCheck
             )
         }
         if (item.kind.isDeadlineBased && !item.isCompleted) {
-            DropdownMenuItem(
-                text = { Text("截止时间推迟 1 天") },
+            AppDropdownMenuItem(
+                text = "截止时间推迟 1 天",
                 onClick = onPostpone
             )
         }
-        DropdownMenuItem(text = { Text("编辑") }, onClick = onEdit)
-        DropdownMenuItem(
-            text = { Text("删除", color = MaterialTheme.colorScheme.error) },
+        AppDropdownMenuItem(text = "编辑", onClick = onEdit)
+        AppDropdownMenuItem(
+            text = "删除",
+            textColor = MiuixTheme.colorScheme.error,
             onClick = onDelete
         )
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ScheduleDeadlineBoardContent(
     items: List<ScheduleItem>,
@@ -1194,7 +1199,7 @@ private fun ScheduleDeadlineBoardContent(
                         n.kind.isDeadlineBased && !n.isCompleted && (option == null || n.kind == option)
                     }
                 }
-                val pillTint = if (option == null) MaterialTheme.colorScheme.primary else scheduleKindAccent(option)
+                val pillTint = if (option == null) MiuixTheme.colorScheme.primary else scheduleKindAccent(option)
                 SemanticFilterPill(
                     label = option?.label ?: "全部",
                     selected = filter == option,
@@ -1207,7 +1212,7 @@ private fun ScheduleDeadlineBoardContent(
             }
         }
 
-        PullToRefreshBox(
+        AppPullToRefresh(
             isRefreshing = isRefreshing,
             onRefresh = { if (canRefresh) onRefresh() },
             modifier = Modifier.weight(1f).fillMaxWidth()
@@ -1267,7 +1272,7 @@ private fun ScheduleDeadlineBoardContent(
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text("已完成（${completed.size}）", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                            Text("已完成（${completed.size}）", style = MiuixTheme.textStyles.subtitle, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
                                             ExpressiveChevron(expanded = showCompleted)
                                         }
                                     }
@@ -1322,7 +1327,7 @@ private fun DdlBoardRow(
     Box {
         Surface(
             shape = shape,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            color = MiuixTheme.colorScheme.surfaceContainer,
             modifier = Modifier
                 .fillMaxWidth()
                 .alpha(if (showChecked) 0.6f else 1f)
@@ -1344,19 +1349,20 @@ private fun DdlBoardRow(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             item.title,
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = MiuixTheme.textStyles.body1,
                             fontWeight = FontWeight.Medium,
+                            color = MiuixTheme.colorScheme.onSurface,
                             textDecoration = if (showChecked) TextDecoration.LineThrough else TextDecoration.None,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
                         if (!showChecked && item.resolvedDeadlineMillis != null) {
-                            val badgeColor = countdown.second ?: MaterialTheme.colorScheme.onSurfaceVariant
+                            val badgeColor = countdown.second ?: MiuixTheme.colorScheme.onSurfaceVariantSummary
                             StatusPill(text = countdown.first, color = badgeColor)
                         }
                     }
-                    val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    val mutedColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
                     val isAwaitingReview = item.remoteStatusText == "待批阅"
                     val meta = buildAnnotatedString {
                         withStyle(SpanStyle(color = if (showChecked) mutedColor else accent, fontWeight = FontWeight.Medium)) {
@@ -1378,13 +1384,13 @@ private fun DdlBoardRow(
                             }
                         }
                     }
-                    Text(meta, style = MaterialTheme.typography.bodySmall, color = mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(meta, style = MiuixTheme.textStyles.footnote1, color = mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val deadlineText = item.resolvedDeadlineMillis?.let { ddl ->
                         val dateText = Instant.ofEpochMilli(ddl).atZone(SchoolZone)
                             .format(DateTimeFormatter.ofPattern("M/d HH:mm"))
                         "$dateText 截止"
                     } ?: "未设截止时间"
-                    Text(deadlineText, style = MaterialTheme.typography.bodySmall, color = mutedColor)
+                    Text(deadlineText, style = MiuixTheme.textStyles.footnote1, color = mutedColor)
                 }
             }
         }

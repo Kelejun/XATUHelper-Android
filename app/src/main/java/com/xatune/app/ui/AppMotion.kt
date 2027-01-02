@@ -16,11 +16,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,59 +34,70 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
+import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** Finite Compose animations inherit Android's animator duration scale, including zero. */
 object AppMotion {
-    const val EnterMillis = 280
+    const val EnterMillis = 260
     const val ExitMillis = 140
     val Easing = CubicBezierEasing(.2f, 0f, 0f, 1f)
+    val FastSpatialFloat: FiniteAnimationSpec<Float> = spring(dampingRatio = 0.86f, stiffness = 520f)
+    val DefaultSpatialFloat: FiniteAnimationSpec<Float> = spring(dampingRatio = 0.88f, stiffness = 380f)
+    val DefaultSpatialIntSize: FiniteAnimationSpec<IntSize> = spring(dampingRatio = 0.9f, stiffness = 380f)
+    val DefaultEffectsFloat: FiniteAnimationSpec<Float> = tween(180, easing = Easing)
+    val FastEffectsFloat: FiniteAnimationSpec<Float> = tween(120, easing = Easing)
 }
 
 /**
  * Animate only the entering page. The previous page is disposed immediately, so WebViews,
  * location/file callbacks and back handlers are never duplicated during navigation.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable internal fun <T> ScreenTransition(target: T, modifier: Modifier = Modifier, direction: Int = 1, content: @Composable (T) -> Unit) {
+@Composable
+internal fun <T> ScreenTransition(
+    target: T,
+    modifier: Modifier = Modifier,
+    direction: Int = 1,
+    content: @Composable (T) -> Unit
+) {
     key(target) {
         val slideProgress = remember { Animatable(0f) }
         val alphaProgress = remember { Animatable(0f) }
-        val spatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
-        val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
         LaunchedEffect(Unit) {
             withFrameNanos { }
-            slideProgress.animateTo(1f, spatialSpec)
+            slideProgress.animateTo(1f, AppMotion.DefaultSpatialFloat)
         }
         LaunchedEffect(Unit) {
             withFrameNanos { }
-            alphaProgress.animateTo(1f, effectsSpec)
+            alphaProgress.animateTo(1f, AppMotion.DefaultEffectsFloat)
         }
-        Box(modifier.fillMaxSize().graphicsLayer {
-            alpha = alphaProgress.value.coerceIn(0f, 1f)
-            translationX = direction * 24.dp.toPx() * (1f - slideProgress.value)
-        }) { content(target) }
+        Box(
+            modifier.fillMaxSize().graphicsLayer {
+                alpha = alphaProgress.value.coerceIn(0f, 1f)
+                translationX = direction * 24.dp.toPx() * (1f - slideProgress.value)
+            }
+        ) { content(target) }
     }
 }
 
 /**
- * Material 3 Expressive fade-through transition for primary tabs and in-screen segmented tabs.
+ * Smooth fade-through transition for primary tabs and in-screen segmented tabs.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable internal fun <T> ExpressiveTabContent(
+@Composable
+internal fun <T> ExpressiveTabContent(
     targetState: T,
     modifier: Modifier = Modifier,
     label: String = "expressiveTabContent",
     content: @Composable (T) -> Unit
 ) {
-    val enterFade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-    val enterScale = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
-    val exitFade = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     AnimatedContent(
         targetState = targetState,
         modifier = modifier,
         transitionSpec = {
-            (fadeIn(enterFade) + scaleIn(initialScale = 0.985f, animationSpec = enterScale)) togetherWith
-                fadeOut(exitFade)
+            (fadeIn(AppMotion.DefaultEffectsFloat) + scaleIn(initialScale = 0.985f, animationSpec = AppMotion.FastSpatialFloat)) togetherWith
+                fadeOut(AppMotion.FastEffectsFloat)
         },
         label = label
     ) { state ->
@@ -104,7 +110,8 @@ object AppMotion {
  * and synchronizes edge-to-edge transparent system bars and icon polarity so the status bar
  * never flickers when full-screen dialogs open or close.
  */
-@Composable internal fun ApplyDialogTransition(darkSystemIcons: Boolean? = null) {
+@Composable
+internal fun ApplyDialogTransition(darkSystemIcons: Boolean? = null) {
     val view = LocalView.current
     val resolvedDarkIcons = darkSystemIcons ?: !isSystemInDarkTheme()
     SideEffect {
@@ -127,43 +134,43 @@ object AppMotion {
 }
 
 /** Used inside finite-height columns; outgoing progress/content collapses smoothly. */
-@Composable internal fun Reveal(visible: Boolean, content: @Composable () -> Unit) {
-    AnimatedVisibility(visible,
+@Composable
+internal fun Reveal(visible: Boolean, content: @Composable () -> Unit) {
+    AnimatedVisibility(
+        visible,
         enter = fadeIn(tween(AppMotion.EnterMillis)) + expandVertically(tween(AppMotion.EnterMillis, easing = AppMotion.Easing)),
-        exit = fadeOut(tween(AppMotion.ExitMillis)) + shrinkVertically(tween(AppMotion.EnterMillis, easing = AppMotion.Easing))) {
+        exit = fadeOut(tween(AppMotion.ExitMillis)) + shrinkVertically(tween(AppMotion.EnterMillis, easing = AppMotion.Easing))
+    ) {
         Column { content() }
     }
 }
 
-/** MD3E spatial expand/collapse transition for inline detail sections. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable internal fun ExpressiveExpandVisibility(
+/** Spatial expand/collapse transition for inline detail sections. */
+@Composable
+internal fun ExpressiveExpandVisibility(
     visible: Boolean,
     modifier: Modifier = Modifier,
     content: @Composable AnimatedVisibilityScope.() -> Unit
 ) {
-    val spatial = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
-    val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-    val fastEffects = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
-        enter = expandVertically(animationSpec = spatial) + fadeIn(animationSpec = effects),
-        exit = shrinkVertically(animationSpec = spatial) + fadeOut(animationSpec = fastEffects),
+        enter = expandVertically(animationSpec = AppMotion.DefaultSpatialIntSize) + fadeIn(animationSpec = AppMotion.DefaultEffectsFloat),
+        exit = shrinkVertically(animationSpec = AppMotion.DefaultSpatialIntSize) + fadeOut(animationSpec = AppMotion.FastEffectsFloat),
         content = content
     )
 }
 
-/** Rotating disclosure chevron driven by MD3E fast spatial spring. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable internal fun ExpressiveChevron(
+/** Rotating disclosure chevron driven by spring motion. */
+@Composable
+internal fun ExpressiveChevron(
     expanded: Boolean,
     modifier: Modifier = Modifier,
-    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant
+    tint: Color = MiuixTheme.colorScheme.onSurfaceVariantSummary
 ) {
     val rotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        animationSpec = AppMotion.FastSpatialFloat,
         label = "expressiveChevronRotation"
     )
     Icon(
@@ -180,8 +187,8 @@ object AppMotion {
  * Circular completion control with spring bounce and subtle haptic feedback.
  * Visual circle is 24dp inside a 36dp minimum touch target.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable internal fun ExpressiveCheckCircle(
+@Composable
+internal fun ExpressiveCheckCircle(
     checked: Boolean,
     tint: Color,
     onToggle: () -> Unit,
@@ -193,22 +200,22 @@ object AppMotion {
     val resolvedTint = rememberHarmonizedSemantic(tint)
     val bgColor by animateColorAsState(
         targetValue = if (checked) resolvedTint else Color.Transparent,
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        animationSpec = tween(140, easing = AppMotion.Easing),
         label = "checkCircleBg"
     )
     val borderColor by animateColorAsState(
         targetValue = if (checked) resolvedTint else resolvedTint.copy(alpha = 0.65f),
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        animationSpec = tween(140, easing = AppMotion.Easing),
         label = "checkCircleBorder"
     )
     val scale by animateFloatAsState(
         targetValue = if (checked) 1.0f else 0.94f,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        animationSpec = AppMotion.FastSpatialFloat,
         label = "checkCircleScale"
     )
     val checkAlpha by animateFloatAsState(
         targetValue = if (checked) 1f else 0f,
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        animationSpec = AppMotion.FastEffectsFloat,
         label = "checkIconAlpha"
     )
     Box(
@@ -250,15 +257,19 @@ object AppMotion {
     }
 }
 
-@Composable internal fun LoadingProgress(visible: Boolean) {
-    Reveal(visible) { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+@Composable
+internal fun LoadingProgress(visible: Boolean) {
+    Reveal(visible) {
+        LinearProgressIndicator(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+            height = 4.dp
+        )
+    }
 }
 
 /**
- * Subtle spring press-scale feedback using Material 3 Expressive fast spatial motion.
- * Intended to complement standard Material ripples rather than replace them.
+ * Subtle spring press-scale feedback for interactive cards and pills.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal fun Modifier.expressivePressScale(
     interactionSource: MutableInteractionSource,
     enabled: Boolean = true,
@@ -267,7 +278,7 @@ internal fun Modifier.expressivePressScale(
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (enabled && pressed) pressedScale else 1f,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        animationSpec = AppMotion.FastSpatialFloat,
         label = "expressivePressScale"
     )
     this.graphicsLayer {
@@ -277,20 +288,22 @@ internal fun Modifier.expressivePressScale(
 }
 
 /**
- * Expressive wavy determinate linear progress bar (e.g. for active focus course cards).
+ * Miuix determinate linear progress bar.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ExpressiveLinearProgress(
     progress: () -> Float,
     modifier: Modifier = Modifier,
-    color: Color = MaterialTheme.colorScheme.primary,
+    color: Color = MiuixTheme.colorScheme.primary,
     trackColor: Color = color.copy(alpha = 0.16f)
 ) {
-    LinearWavyProgressIndicator(
-        progress = progress,
+    LinearProgressIndicator(
+        progress = progress().coerceIn(0f, 1f),
         modifier = modifier,
-        color = color,
-        trackColor = trackColor
+        colors = ProgressIndicatorDefaults.progressIndicatorColors(
+            foregroundColor = color,
+            backgroundColor = trackColor
+        ),
+        height = 4.dp
     )
 }

@@ -10,9 +10,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,12 +29,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.xatune.app.model.HomeCardKind
 import com.xatune.app.model.HomeCardLayoutConfig
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun HomeCardSettingsScreen(
     isStandalone: Boolean,
@@ -97,17 +96,12 @@ internal fun HomeCardSettingsScreen(
         }
     }
 
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = MiuixScrollBehavior()
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(
-                title = { Text("首页卡片", fontWeight = FontWeight.SemiBold) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                },
+            TopAppBar(
+                title = "首页卡片",
+                navigationIcon = { AppBackIconButton(onClick = onBack) },
                 scrollBehavior = scrollBehavior
             )
         }
@@ -120,29 +114,25 @@ internal fun HomeCardSettingsScreen(
         ) {
             LazyColumn(
                 state = lazyListState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 item(key = "header") {
-                    Text(
+                    SmallTitle(
                         text = "显示与排序",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(start = 6.dp, top = 4.dp, bottom = 6.dp)
+                        insideMargin = PaddingValues(start = 12.dp, top = 4.dp, bottom = 4.dp)
                     )
                 }
 
                 itemsIndexed(visibleCards, key = { _, card -> card.wireId }) { index, card ->
                     ReorderableItem(reorderableState, key = card.wireId) { isDragging ->
                         val isEnabled = card !in hiddenSet
-                        val shape = groupedItemShape(index, visibleCards.size)
                         val bgColor by animateColorAsState(
                             targetValue = if (isDragging) {
-                                MaterialTheme.colorScheme.surfaceContainerHigh
+                                MiuixTheme.colorScheme.surfaceContainerHighest
                             } else {
-                                MaterialTheme.colorScheme.surfaceContainerLow
+                                MiuixTheme.colorScheme.surfaceContainer
                             },
                             label = "homeCardRowBg"
                         )
@@ -158,13 +148,13 @@ internal fun HomeCardSettingsScreen(
                                     scaleX = scale
                                     scaleY = scale
                                 },
-                            shape = shape,
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                             color = bgColor
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
@@ -187,7 +177,7 @@ internal fun HomeCardSettingsScreen(
                                     Icon(
                                         imageVector = Icons.Default.DragHandle,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -206,17 +196,17 @@ internal fun HomeCardSettingsScreen(
                                             tint = homeCardTint(card, dark),
                                             size = 36.dp,
                                             iconSize = 20.dp,
-                                            cornerRadius = 12.dp,
+                                            cornerRadius = 10.dp,
                                             modifier = Modifier.graphicsLayer { alpha = if (isEnabled) 1f else 0.45f }
                                         )
                                         Text(
                                             text = card.title,
-                                            style = MaterialTheme.typography.bodyLarge,
+                                            style = MiuixTheme.textStyles.headline1,
                                             fontWeight = FontWeight.Medium,
                                             color = if (isEnabled) {
-                                                MaterialTheme.colorScheme.onSurface
+                                                MiuixTheme.colorScheme.onSurface
                                             } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                                MiuixTheme.colorScheme.onSurfaceVariantSummary
                                             },
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -240,8 +230,8 @@ internal fun HomeCardSettingsScreen(
                                     ) {
                                         Text(
                                             text = card.subtitle,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = MiuixTheme.textStyles.footnote1,
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f)
@@ -267,7 +257,7 @@ internal fun HomeCardSettingsScreen(
                                                 Icon(
                                                     imageVector = Icons.Default.KeyboardArrowUp,
                                                     contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (canUp) 1f else 0.32f),
+                                                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = if (canUp) 1f else 0.32f),
                                                     modifier = Modifier.size(20.dp)
                                                 )
                                             }
@@ -286,7 +276,7 @@ internal fun HomeCardSettingsScreen(
                                                 Icon(
                                                     imageVector = Icons.Default.KeyboardArrowDown,
                                                     contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (canDown) 1f else 0.32f),
+                                                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = if (canDown) 1f else 0.32f),
                                                     modifier = Modifier.size(20.dp)
                                                 )
                                             }
@@ -301,18 +291,18 @@ internal fun HomeCardSettingsScreen(
                 item(key = "footer") {
                     Text(
                         text = "可拖动把手或使用上下箭头调整顺序，关闭后对应内容将从首页隐藏。关闭「当前 / 下一节课」时，对应课程仍会在日程卡片中显示。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 8.dp)
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp)
                     )
                 }
 
                 if (isCustomized) {
                     item(key = "reset") {
-                        Spacer(Modifier.height(14.dp))
+                        Spacer(Modifier.height(10.dp))
                         ContentCard(
                             modifier = Modifier.fillMaxWidth(),
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = MiuixTheme.colorScheme.primary,
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onReset()
@@ -328,15 +318,15 @@ internal fun HomeCardSettingsScreen(
                                 Icon(
                                     imageVector = Icons.Default.RestartAlt,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    tint = MiuixTheme.colorScheme.primary,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 Text(
                                     text = "恢复默认",
-                                    style = MaterialTheme.typography.labelLarge,
+                                    style = MiuixTheme.textStyles.body2,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = MiuixTheme.colorScheme.primary
                                 )
                             }
                         }

@@ -15,7 +15,8 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.OpenInNew
-import androidx.compose.material3.*
+import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -46,7 +47,6 @@ object CampusLinks {
         "ehall" to ("一网通办" to "https://ywtb.xatu.edu.cn/")
     )
 }
-@OptIn(ExperimentalMaterial3Api::class)
 @SuppressLint("SetJavaScriptEnabled")
 @Composable fun CampusWeb(page: String, onClose: () -> Unit, sessionRepository: TimetableRepository? = null, onSessionExpired: () -> Unit = {}) {
     val context = LocalContext.current
@@ -60,7 +60,6 @@ object CampusLinks {
     }, onSessionExpired)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @SuppressLint("SetJavaScriptEnabled")
 @Composable private fun CampusWebContent(page: String, onClose: () -> Unit, repository: TimetableRepository, onManual: () -> Unit, onSessionExpired: () -> Unit) {
     val (title, url) = CampusLinks.pages.getValue(page)
@@ -145,7 +144,37 @@ object CampusLinks {
         locationBridge?.close(); locationBridge = null
         web?.apply { stopLoading(); webChromeClient = null; webViewClient = WebViewClient(); removeAllViews(); destroy() }; web = null
     } }
-    Scaffold(modifier = backModifier, topBar = { TopAppBar(title = { Text(title) }, navigationIcon = { IconButton(onClick = { if (canGoBack) web?.goBack() else onClose() }) { Icon(if (canGoBack) Icons.AutoMirrored.Filled.ArrowBack else Icons.Default.Close, if (canGoBack) "返回上一页" else "关闭网页") } }, actions = { if (canGoBack) { IconButton(onClick = onClose) { Icon(Icons.Default.Close, "关闭网页") } }; WebDiagnosticExport { diagnostics?.capture("export") }; IconButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(web?.url ?: url))) }.onFailure { error = "没有可打开网页的浏览器" } }) { Icon(Icons.AutoMirrored.Filled.OpenInNew, "在浏览器中打开") }; IconButton(onClick = { if (authFailure) web?.let { restore(it, explicit = true) } else { error = null; web?.reload() } }) { Icon(Icons.Default.Refresh, "重新加载网页") } }) }) { padding ->
+    Scaffold(
+        modifier = backModifier,
+        topBar = {
+            SmallTopAppBar(
+                title = title,
+                navigationIcon = {
+                    IconButton(onClick = { if (canGoBack) web?.goBack() else onClose() }) {
+                        Icon(
+                            imageVector = if (canGoBack) Icons.AutoMirrored.Filled.ArrowBack else Icons.Default.Close,
+                            contentDescription = if (canGoBack) "返回上一页" else "关闭网页",
+                            tint = MiuixTheme.colorScheme.onSurface
+                        )
+                    }
+                },
+                actions = {
+                    if (canGoBack) {
+                        IconButton(onClick = onClose) {
+                            Icon(Icons.Default.Close, "关闭网页", tint = MiuixTheme.colorScheme.onSurface)
+                        }
+                    }
+                    WebDiagnosticExport { diagnostics?.capture("export") }
+                    IconButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(web?.url ?: url))) }.onFailure { error = "没有可打开网页的浏览器" } }) {
+                        Icon(Icons.AutoMirrored.Filled.OpenInNew, "在浏览器中打开", tint = MiuixTheme.colorScheme.onSurface)
+                    }
+                    IconButton(onClick = { if (authFailure) web?.let { restore(it, explicit = true) } else { error = null; web?.reload() } }) {
+                        Icon(Icons.Default.Refresh, "重新加载网页", tint = MiuixTheme.colorScheme.onSurface)
+                    }
+                }
+            )
+        }
+    ) { padding ->
         Column(Modifier.padding(padding).consumeWindowInsets(padding).imePadding().fillMaxSize()) {
             LoadingProgress(loading)
             if (page == "checkin") Box(Modifier.padding(12.dp)) {
@@ -154,11 +183,15 @@ object CampusLinks {
                     else "当前系统 WebView 版本不支持签到测试，请更新 Android System WebView 后重试；本次不会提供实际定位。"
                 } else "定位仅用于当前学校签到网页，需你授权后提供。")
             }
-            error?.let { Text(it, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error) }
+            error?.let { Text(it, Modifier.padding(16.dp), color = MiuixTheme.colorScheme.error) }
             if (recovering) Text("正在恢复网页登录…", Modifier.padding(16.dp))
             if (authFailure) Row(Modifier.padding(horizontal = 16.dp)) {
-                TextButton(onClick = { web?.let { restore(it, explicit = true) } }) { Text("重试") }
-                TextButton(onClick = onManual) { Text("重新登录网页") }
+                AppTextActionButton(onClick = { web?.let { restore(it, explicit = true) } }) {
+                    Text("重试", color = MiuixTheme.colorScheme.primary)
+                }
+                AppTextActionButton(onClick = onManual) {
+                    Text("重新登录网页", color = MiuixTheme.colorScheme.primary)
+                }
             }
             AndroidView(modifier = Modifier.weight(1f).fillMaxWidth(), factory = { ctx -> WebView(ctx).apply {
                 web = this

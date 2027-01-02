@@ -1,23 +1,19 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.xatune.app.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -26,6 +22,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.xatune.app.data.UniversalImportCatalog
+import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 fun OpenSourceLicensesScreen(onBack: () -> Unit) {
@@ -62,30 +60,37 @@ fun OpenSourceLicensesScreen(onBack: () -> Unit) {
         return
     }
 
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = MiuixScrollBehavior()
 
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(
-                title = { Text("开源许可与致谢", fontWeight = FontWeight.SemiBold) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
-                    }
-                },
+            TopAppBar(
+                title = "开源许可与致谢",
+                navigationIcon = { AppBackIconButton(onClick = onBack) },
                 scrollBehavior = scrollBehavior
             )
         }
     ) { padding ->
         ResponsiveWidthBox(modifier = Modifier.padding(padding).fillMaxSize()) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize().testTag("openSourceLicenses"),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection).testTag("openSourceLicenses"),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 item {
                     GroupedSection(title = "开源项目与许可") {
+                        item { shape ->
+                            GroupedNavigationRow(
+                                shape = shape,
+                                title = "compose-miuix-ui/miuix",
+                                subtitle = "HyperOS 风格 Compose 组件库",
+                                value = "Apache-2.0",
+                                icon = Icons.Default.Palette,
+                                onClick = {
+                                    uriHandler.openUri("https://github.com/compose-miuix-ui/miuix")
+                                }
+                            )
+                        }
                         item { shape ->
                             GroupedNavigationRow(
                                 shape = shape,
@@ -140,13 +145,13 @@ fun OpenSourceLicensesScreen(onBack: () -> Unit) {
                             item { shape ->
                                 Surface(
                                     shape = shape,
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    color = Color.Transparent,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(
                                         "没有匹配的贡献者记录",
                                         modifier = Modifier.padding(20.dp),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                     )
                                 }
                             }
@@ -155,7 +160,7 @@ fun OpenSourceLicensesScreen(onBack: () -> Unit) {
                                 item { shape ->
                                     Surface(
                                         shape = shape,
-                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        color = Color.Transparent,
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Column(
@@ -169,19 +174,20 @@ fun OpenSourceLicensesScreen(onBack: () -> Unit) {
                                             ) {
                                                 Text(
                                                     contributor.name,
-                                                    style = MaterialTheme.typography.bodyLarge,
-                                                    fontWeight = FontWeight.Medium
+                                                    style = MiuixTheme.textStyles.headline1,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = MiuixTheme.colorScheme.onSurface
                                                 )
                                                 Text(
                                                     "${contributor.adapterCount} 项",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    style = MiuixTheme.textStyles.footnote1,
+                                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                                 )
                                             }
                                             Text(
                                                 contributor.schools.joinToString("、"),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                style = MiuixTheme.textStyles.footnote1,
+                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                             )
                                         }
                                     }
@@ -194,9 +200,9 @@ fun OpenSourceLicensesScreen(onBack: () -> Unit) {
                 item {
                     Text(
                         "名单由内置高校索引自动聚合生成，感谢所有为高校教务适配做出贡献的开发者。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                     )
                 }
             }
@@ -209,18 +215,11 @@ private fun UpstreamLicenseDetailScreen(
     licenseText: String,
     onBack: () -> Unit
 ) {
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            TopAppBar(
-                title = { Text("MIT 许可证", fontWeight = FontWeight.SemiBold) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
-                    }
-                },
-                scrollBehavior = scrollBehavior
+            SmallTopAppBar(
+                title = "MIT 许可证",
+                navigationIcon = { AppBackIconButton(onClick = onBack) }
             )
         }
     ) { padding ->
@@ -228,7 +227,8 @@ private fun UpstreamLicenseDetailScreen(
             SelectionContainer {
                 Text(
                     text = licenseText.ifBlank { "暂时无法读取许可证内容。" },
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    style = MiuixTheme.textStyles.footnote1.copy(fontFamily = FontFamily.Monospace),
+                    color = MiuixTheme.colorScheme.onSurface,
                     modifier = Modifier
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())

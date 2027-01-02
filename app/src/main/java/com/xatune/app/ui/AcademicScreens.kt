@@ -1,5 +1,6 @@
 package com.xatune.app.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -10,7 +11,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
+import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -33,7 +35,6 @@ import java.util.Locale
 private fun number(value: Double): String = String.format(Locale.CHINA, "%.2f", value).trimEnd('0').trimEnd('.')
 private fun updated(at: Long): String = java.time.Instant.ofEpochMilli(at).atZone(SchoolZone).format(DateTimeFormatter.ofPattern("MM-dd HH:mm"))
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AcademicScreen(
     kind: AcademicKind,
@@ -63,7 +64,7 @@ fun AcademicScreen(
     val selectionLoading = reading.loading || kind == AcademicKind.GRADES && state.academic.any { (key, value) -> key.startsWith("GRADES:") && value.loading }
     val semesterName = state.semesters.firstOrNull { it.id == semester }?.name ?: "当前学期"
     val canPickSemester = supportsOfficialExams && !isGraduateGrades && kind != AcademicKind.PLAN && state.semesters.isNotEmpty() && (!allGrades || isExams)
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = MiuixScrollBehavior()
 
     LaunchedEffect(kind, scope, supportsOfficialExams, chaoxing.isConnected) {
         if (supportsOfficialExams) {
@@ -74,26 +75,28 @@ fun AcademicScreen(
     }
 
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(
-                title = { Text(kind.title, fontWeight = FontWeight.SemiBold) },
+            TopAppBar(
+                title = kind.title,
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
+                    AppBackIconButton(onClick = onBack)
                 },
                 actions = {
                     if (supportsOfficialExams && kind != AcademicKind.PLAN && !isGraduateGrades) {
                         Box {
-                            TextButton(
+                            val pickerEnabled = !selectionLoading && canPickSemester
+                            val pickerColor = if (pickerEnabled) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.disabledOnSurface
+                            AppTextActionButton(
                                 onClick = { semesterMenu = true },
-                                enabled = !selectionLoading && canPickSemester
+                                enabled = pickerEnabled
                             ) {
                                 Text(
                                     if (kind == AcademicKind.GRADES && allGrades) "全部学期" else semesterName,
+                                    color = pickerColor,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                if (canPickSemester) Icon(Icons.Default.ArrowDropDown, "切换学期", Modifier.size(18.dp))
+                                if (canPickSemester) Icon(Icons.Default.ArrowDropDown, "切换学期", Modifier.size(18.dp), tint = pickerColor)
                             }
                             SemesterSplitMenu(
                                 expanded = semesterMenu,
@@ -117,12 +120,16 @@ fun AcademicScreen(
                             onClick = { onEditExam(null) },
                             modifier = Modifier.testTag("addExamButton")
                         ) {
-                            Icon(Icons.Default.Add, "添加考试")
+                            Icon(Icons.Default.Add, "添加考试", tint = MiuixTheme.colorScheme.onSurface)
                         }
                     }
                     if (supportsOfficialExams) {
                         IconButton(onClick = { model.loadAcademic(kind, scope, true) }, enabled = !reading.loading) {
-                            Icon(Icons.Default.Refresh, "刷新${kind.title}")
+                            Icon(
+                                Icons.Default.Refresh,
+                                "刷新${kind.title}",
+                                tint = if (!reading.loading) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.disabledOnSurface
+                            )
                         }
                     }
                 },
@@ -131,44 +138,74 @@ fun AcademicScreen(
         }
     ) { padding ->
         val isRefreshing = if (supportsOfficialExams) reading.loading else (isExams && chaoxing.isSyncing)
-        androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+        AppPullToRefresh(
             isRefreshing = isRefreshing,
             onRefresh = {
                 if (supportsOfficialExams) model.loadAcademic(kind, scope, true)
                 else if (isExams && !state.demo && chaoxing.isConnected) model.syncChaoxing(force = true)
             },
+            topAppBarScrollBehavior = scrollBehavior,
             modifier = Modifier.padding(padding).fillMaxSize().testTag("academicRefresh")
         ) {
-            ResponsiveWidthBox(modifier = Modifier.fillMaxSize()) {
+            ResponsiveWidthBox(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+            ) {
                 Column(Modifier.fillMaxSize()) {
                     LoadingProgress(isRefreshing)
                     if (state.demo) {
                         Text(
                             "示例数据 · 未连接学校账号",
                             Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                         )
                     }
                     if (kind == AcademicKind.GRADES && !isGraduateGrades) {
-                        SingleChoiceSegmentedButtonRow(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 8.dp)
+                                .height(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MiuixTheme.colorScheme.secondaryVariant)
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            SegmentedButton(
-                                selected = !allGrades,
+                            val termSelected = !allGrades
+                            Surface(
                                 onClick = { if (!selectionLoading && allGrades) model.gradeScope(false) },
                                 enabled = !selectionLoading,
-                                shape = SegmentedButtonDefaults.itemShape(0, 2),
-                                label = { Text("学期成绩") }
-                            )
-                            SegmentedButton(
-                                selected = allGrades,
+                                shape = RoundedCornerShape(9.dp),
+                                color = if (termSelected) MiuixTheme.colorScheme.surfaceContainer else Color.Transparent,
+                                modifier = Modifier.weight(1f).fillMaxHeight()
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        "学期成绩",
+                                        style = MiuixTheme.textStyles.body2,
+                                        fontWeight = if (termSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (termSelected) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                    )
+                                }
+                            }
+                            Surface(
                                 onClick = { if (!selectionLoading && !allGrades) model.gradeScope(true) },
                                 enabled = !selectionLoading,
-                                shape = SegmentedButtonDefaults.itemShape(1, 2),
-                                modifier = Modifier.testTag("allGradesScope"),
-                                label = { Text("所有学期") }
-                            )
+                                shape = RoundedCornerShape(9.dp),
+                                color = if (allGrades) MiuixTheme.colorScheme.surfaceContainer else Color.Transparent,
+                                modifier = Modifier.weight(1f).fillMaxHeight().testTag("allGradesScope")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        "所有学期",
+                                        style = MiuixTheme.textStyles.body2,
+                                        fontWeight = if (allGrades) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (allGrades) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                    )
+                                }
+                            }
                         }
                     }
                     if (isExams && !supportsOfficialExams && !state.demo && onOpenChaoxingSync != null) {
@@ -199,8 +236,8 @@ fun AcademicScreen(
                                         null,
                                         tint = bannerTint
                                     )
-                                    Text(msg, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                                    Text("查看", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = bannerTint)
+                                    Text(msg, modifier = Modifier.weight(1f), style = MiuixTheme.textStyles.footnote1)
+                                    Text("查看", style = MiuixTheme.textStyles.footnote1, fontWeight = FontWeight.SemiBold, color = bannerTint)
                                 }
                             }
                         }
@@ -209,17 +246,17 @@ fun AcademicScreen(
                         Surface(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
                             shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.errorContainer
+                            color = MiuixTheme.colorScheme.errorContainer
                         ) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(message, color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodyMedium)
-                                if (reading.data != null) Text("正在显示上次保存的数据。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f))
+                                Text(message, color = MiuixTheme.colorScheme.onErrorContainer, style = MiuixTheme.textStyles.body2)
+                                if (reading.data != null) Text("正在显示上次保存的数据。", style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f))
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    val btnColors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer)
-                                    if (reading.needsLogin) TextButton(onClick = onRelogin, colors = btnColors) { Text("重新登录") }
-                                    else TextButton(onClick = { model.loadAcademic(kind, scope, true) }, enabled = !reading.loading, colors = btnColors) { Text("重试") }
+                                    val btnColor = MiuixTheme.colorScheme.onErrorContainer
+                                    if (reading.needsLogin) AppTextActionButton(onClick = onRelogin, contentColor = btnColor) { Text("重新登录", color = btnColor) }
+                                    else AppTextActionButton(onClick = { model.loadAcademic(kind, scope, true) }, enabled = !reading.loading, contentColor = btnColor) { Text("重试", color = if (!reading.loading) btnColor else btnColor.copy(alpha = 0.45f)) }
                                     if (!state.isGraduate) {
-                                        TextButton(onClick = onWeb, colors = btnColors) { Text("在教务网页中查看") }
+                                        AppTextActionButton(onClick = onWeb, contentColor = btnColor) { Text("在教务网页中查看", color = btnColor) }
                                     }
                                 }
                             }
@@ -341,8 +378,8 @@ private fun ExamList(
                         )
                         Text(
                             text = "该批次暂未排定或教务模板异常，其余批次与已保存缓存不受影响。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                         )
                     }
                 }
@@ -391,7 +428,7 @@ private fun ExamList(
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Icon(Icons.Default.Description, null, tint = examTint, modifier = Modifier.size(16.dp))
-                                    Text("下一场考试", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("下一场考试", style = MiuixTheme.textStyles.subtitle, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                                     if (item.isCustom) {
                                         ExamTypeBadge(isOnline = item.isOnline)
                                     }
@@ -405,17 +442,17 @@ private fun ExamList(
                                     )
                                 }
                             }
-                            Text(exam.course.ifBlank { exam.name.ifBlank { "考试" } }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                            Text(exam.time.ifEmpty { "考试时间待公布" }, style = MaterialTheme.typography.bodyMedium)
+                            Text(exam.course.ifBlank { exam.name.ifBlank { "考试" } }, style = MiuixTheme.textStyles.title3, fontWeight = FontWeight.SemiBold)
+                            Text(exam.time.ifEmpty { "考试时间待公布" }, style = MiuixTheme.textStyles.body2)
                             val placePrefix = if (item.isOnline) "平台：" else "考场："
                             val seatSuffix = if (!item.isOnline && exam.seat.isNotBlank()) " · 座位 ${exam.seat}" else ""
                             Text(
                                 "$placePrefix${exam.room.ifEmpty { "待公布" }}$seatSuffix",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                             )
-                            if (exam.name.isNotBlank()) Text(exam.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (exam.note.isNotBlank()) Text(exam.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (exam.name.isNotBlank()) Text(exam.name, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                            if (exam.note.isNotBlank()) Text(exam.note, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                         }
                     }
                 }
@@ -465,7 +502,7 @@ private fun ExamList(
                         item { shape ->
                             Surface(
                                 shape = shape,
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                color = MiuixTheme.colorScheme.surfaceContainer,
                                 modifier = Modifier.fillMaxWidth().clip(shape).clickable { showCompleted = !showCompleted }
                             ) {
                                 Row(
@@ -473,7 +510,7 @@ private fun ExamList(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Text("已结束 (${completedExams.size} 场)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+                                    Text("已结束 (${completedExams.size} 场)", style = MiuixTheme.textStyles.subtitle, fontWeight = FontWeight.Medium)
                                     ExpressiveChevron(expanded = showCompleted)
                                 }
                             }
@@ -501,8 +538,8 @@ private fun ExamList(
             item {
                 Text(
                     "更新于 ${updated(fetchedAt)} · 可离线查看",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
                 )
             }
@@ -535,7 +572,7 @@ private fun ExamRow(
     val exam = item.exam
     Surface(
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = MiuixTheme.colorScheme.surfaceContainer,
         modifier = Modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clip(shape).clickable(onClick = onClick) else Modifier)
@@ -550,10 +587,10 @@ private fun ExamRow(
                     Text(
                         exam.course.ifBlank { exam.name.ifBlank { "考试" } },
                         Modifier.weight(1f, fill = false),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MiuixTheme.textStyles.headline1,
                         fontWeight = FontWeight.Medium,
                         textDecoration = if (item.isCompleted) TextDecoration.LineThrough else TextDecoration.None,
-                        color = if (muted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+                        color = if (muted) MiuixTheme.colorScheme.onSurfaceVariantSummary else MiuixTheme.colorScheme.onSurface
                     )
                     if (item.isCustom) {
                         ExamTypeBadge(isOnline = item.isOnline)
@@ -564,22 +601,22 @@ private fun ExamRow(
                         Text(
                             remaining,
                             modifier = Modifier.testTag("examCountdown:${exam.id}"),
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MiuixTheme.textStyles.footnote1,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (muted) MaterialTheme.colorScheme.onSurfaceVariant else examTint
+                            color = if (muted) MiuixTheme.colorScheme.onSurfaceVariantSummary else examTint
                         )
                     }
                 }
-                Text(exam.time.ifEmpty { "考试时间待公布" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(exam.time.ifEmpty { "考试时间待公布" }, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                 val placePrefix = if (item.isOnline) "平台：" else "考场："
                 val seatSuffix = if (!item.isOnline && exam.seat.isNotBlank()) " · 座位 ${exam.seat}" else ""
                 Text(
                     "$placePrefix${exam.room.ifEmpty { "待公布" }}$seatSuffix",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                 )
-                if (exam.name.isNotBlank()) Text(exam.name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (exam.note.isNotBlank()) Text(exam.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (exam.name.isNotBlank()) Text(exam.name, style = MiuixTheme.textStyles.footnote2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                if (exam.note.isNotBlank()) Text(exam.note, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
             }
             if (onToggleOnlineCompleted != null) {
                 DeadlineCheckCircle(
@@ -631,28 +668,28 @@ private fun GradeList(page: GradePage, scope: String, fetchedAt: Long, isGraduat
                             if (isGraduate) {
                                 val totalCredits = page.summary.credits ?: page.grades.sumOf { it.credit.toDoubleOrNull() ?: 0.0 }
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(number(totalCredits), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
-                                    Text("数据取自研究生管理信息系统", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(number(totalCredits), style = MiuixTheme.textStyles.title1, fontWeight = FontWeight.Bold)
+                                    Text("数据取自研究生管理信息系统", style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                                 }
                                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text("${page.summary.count ?: page.grades.size} 门", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                                    Text("已出成绩课程", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("${page.summary.count ?: page.grades.size} 门", style = MiuixTheme.textStyles.title4, fontWeight = FontWeight.SemiBold)
+                                    Text("已出成绩课程", style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                                 }
                             } else {
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(gpa?.let(::number) ?: "—", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+                                    Text(gpa?.let(::number) ?: "—", style = MiuixTheme.textStyles.title1, fontWeight = FontWeight.Bold)
                                     Text(
                                         if (page.summary.gpa != null) "来自教务系统汇总" else "按学分加权计算",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        style = MiuixTheme.textStyles.footnote1,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                     )
                                 }
                                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text("${page.summary.count ?: page.grades.size} 门", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                                    Text("${page.summary.count ?: page.grades.size} 门", style = MiuixTheme.textStyles.title4, fontWeight = FontWeight.SemiBold)
                                     Text(
                                         "${number(page.summary.credits ?: page.grades.sumOf { it.credit.toDoubleOrNull() ?: 0.0 })} 学分",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        style = MiuixTheme.textStyles.footnote1,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                     )
                                 }
                             }
@@ -680,7 +717,7 @@ private fun GradeList(page: GradePage, scope: String, fetchedAt: Long, isGraduat
                             val clickableMod = if (grade.parts.isNotEmpty()) Modifier.clip(shape).clickable { expanded = !expanded } else Modifier
                             Surface(
                                 shape = shape,
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                color = MiuixTheme.colorScheme.surfaceContainer,
                                 modifier = Modifier.fillMaxWidth().then(clickableMod)
                             ) {
                                 Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -690,7 +727,7 @@ private fun GradeList(page: GradePage, scope: String, fetchedAt: Long, isGraduat
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                            Text(grade.course, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                                            Text(grade.course, style = MiuixTheme.textStyles.headline1, fontWeight = FontWeight.Medium)
                                             val meta = if (isGraduate) {
                                                 listOf(
                                                     grade.term,
@@ -705,18 +742,18 @@ private fun GradeList(page: GradePage, scope: String, fetchedAt: Long, isGraduat
                                                 ).filter(String::isNotBlank).joinToString(" · ")
                                             }
                                             if (meta.isNotBlank()) {
-                                                Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text(meta, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                                             }
                                         }
                                         Column(horizontalAlignment = Alignment.End) {
                                             Text(
                                                 grade.score.ifEmpty { "未公布" },
-                                                style = MaterialTheme.typography.titleLarge,
+                                                style = MiuixTheme.textStyles.title4,
                                                 color = rememberHarmonizedSemantic(gradeTint),
                                                 fontWeight = FontWeight.SemiBold
                                             )
                                             if (grade.gpa.isNotBlank()) {
-                                                Text("绩点 ${grade.gpa}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text("绩点 ${grade.gpa}", style = MiuixTheme.textStyles.footnote2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                                             }
                                         }
                                     }
@@ -724,7 +761,7 @@ private fun GradeList(page: GradePage, scope: String, fetchedAt: Long, isGraduat
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                             Text(
                                                 if (expanded) "收起分项成绩" else "分项成绩",
-                                                style = MaterialTheme.typography.labelMedium,
+                                                style = MiuixTheme.textStyles.footnote1,
                                                 color = rememberHarmonizedSemantic(gradeTint)
                                             )
                                             ExpressiveChevron(
@@ -737,8 +774,8 @@ private fun GradeList(page: GradePage, scope: String, fetchedAt: Long, isGraduat
                                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                                 grade.parts.forEach { part ->
                                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                                        Text(part.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                        Text(part.score, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                                                        Text(part.name, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                                                        Text(part.score, style = MiuixTheme.textStyles.footnote1, fontWeight = FontWeight.Medium)
                                                     }
                                                 }
                                             }
@@ -754,8 +791,8 @@ private fun GradeList(page: GradePage, scope: String, fetchedAt: Long, isGraduat
         item {
             Text(
                 "更新于 ${updated(fetchedAt)} · 可离线查看",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
             )
         }
@@ -793,7 +830,7 @@ private fun PlanList(plan: StudyPlan, catalog: List<CourseInfo>, warning: String
                         icon = Icons.Default.School,
                         tint = planTint
                     )
-                    Text("${number(plan.earned)} / ${number(plan.required)}", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+                    Text("${number(plan.earned)} / ${number(plan.required)}", style = MiuixTheme.textStyles.title1, fontWeight = FontWeight.Bold)
                     ExpressiveLinearProgress(
                         progress = { if (plan.required > 0) (plan.earned / plan.required).toFloat().coerceIn(0f, 1f) else 0f },
                         modifier = Modifier.fillMaxWidth(),
@@ -802,10 +839,10 @@ private fun PlanList(plan: StudyPlan, catalog: List<CourseInfo>, warning: String
                     )
                     Text(
                         "还差 ${number((plan.required - plan.earned).coerceAtLeast(0.0))} 学分${if (plan.gpa.isNotBlank()) " · GPA ${plan.gpa}" else ""}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                     )
-                    if (plan.major.isNotBlank()) Text(plan.major, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (plan.major.isNotBlank()) Text(plan.major, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                 }
             }
         }
@@ -826,9 +863,9 @@ private fun PlanList(plan: StudyPlan, catalog: List<CourseInfo>, warning: String
                         leadingIcon = Icons.Default.ArrowDropDown,
                         onClick = { termMenu = true }
                     )
-                    DropdownMenu(termMenu, { termMenu = false }) {
-                        DropdownMenuItem(text = { Text("全部开课学期") }, onClick = { term = ""; termMenu = false })
-                        terms.forEach { value -> DropdownMenuItem(text = { Text("开课学期 $value") }, onClick = { term = value; termMenu = false }) }
+                    AppDropdownMenu(termMenu, { termMenu = false }) {
+                        AppDropdownMenuItem(text = "全部开课学期", selected = term.isBlank(), onClick = { term = ""; termMenu = false })
+                        terms.forEach { value -> AppDropdownMenuItem(text = "开课学期 $value", selected = term == value, onClick = { term = value; termMenu = false }) }
                     }
                 }
             }
@@ -847,8 +884,8 @@ private fun PlanList(plan: StudyPlan, catalog: List<CourseInfo>, warning: String
         item {
             Text(
                 "更新于 ${updated(fetchedAt)} · 可离线查看",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
             )
         }
@@ -864,10 +901,10 @@ private fun PlanModule(section: PlanSection, byCode: Map<String, CourseInfo>, by
         ContentCard(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(section.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                    Text(section.title, Modifier.weight(1f), style = MiuixTheme.textStyles.headline1, fontWeight = FontWeight.Medium)
                     ExpressiveChevron(expanded = expanded)
                 }
-                Text("${number(section.earned)} / ${number(section.required)} 学分 · ${section.allCourses().size} 门课程", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${number(section.earned)} / ${number(section.required)} 学分 · ${section.allCourses().size} 门课程", style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                 ExpressiveLinearProgress(
                     progress = { if (section.required > 0) (section.earned / section.required).toFloat().coerceIn(0f, 1f) else 0f },
                     modifier = Modifier.fillMaxWidth(),
@@ -895,30 +932,30 @@ private fun PlanModule(section: PlanSection, byCode: Map<String, CourseInfo>, by
 private fun PlanCourseRow(course: PlanCourse, info: CourseInfo?, shape: androidx.compose.ui.graphics.Shape) {
     val dark = isSystemInDarkTheme()
     val harmonizedPlan = rememberHarmonizedSemantic(CampusSemanticColors.plan(dark))
-    Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = shape, color = MiuixTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(course.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                Text(course.name, style = MiuixTheme.textStyles.body1, fontWeight = FontWeight.Medium)
                 val meta = listOf(
                     info?.nature.orEmpty(),
                     info?.hours?.takeIf(String::isNotBlank)?.let { "$it 学时" }.orEmpty(),
                     info?.term?.takeIf(String::isNotBlank)?.let { "第${it}学期" }.orEmpty(),
                     course.code
                 ).filter(String::isNotBlank).joinToString(" · ")
-                if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (meta.isNotBlank()) Text(meta, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
             }
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     if (course.score.isNotBlank()) course.score else if (course.passed) "已通过" else "未完成",
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MiuixTheme.textStyles.subtitle,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (course.passed) harmonizedPlan else MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (course.passed) harmonizedPlan else MiuixTheme.colorScheme.onSurfaceVariantSummary
                 )
-                Text("${number(course.earned)}/${number(course.required)} 学分", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${number(course.earned)}/${number(course.required)} 学分", style = MiuixTheme.textStyles.footnote2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
             }
         }
     }

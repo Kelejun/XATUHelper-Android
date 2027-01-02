@@ -2,6 +2,7 @@ package com.xatune.app.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -18,8 +19,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -39,7 +40,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -70,7 +70,7 @@ private enum class FreeTimePickerTarget {
     END
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FreeClassroomScreen(
     state: UiState,
@@ -272,16 +272,13 @@ fun FreeClassroomScreen(
         }
     }
 
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = MiuixScrollBehavior()
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(
-                title = { Text("空教室", fontWeight = FontWeight.SemiBold) },
+            TopAppBar(
+                title = "空教室",
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
+                    AppBackIconButton(onClick = onBack)
                 },
                 actions = {
                     IconButton(onClick = { showFilterSheet = true }) {
@@ -289,9 +286,9 @@ fun FreeClassroomScreen(
                             imageVector = Icons.Default.Tune,
                             contentDescription = "排序与筛选",
                             tint = if (hasActiveMenuFilter) {
-                                MaterialTheme.colorScheme.primary
+                                MiuixTheme.colorScheme.primary
                             } else {
-                                LocalContentColor.current
+                                MiuixTheme.colorScheme.onSurface
                             }
                         )
                     }
@@ -301,11 +298,15 @@ fun FreeClassroomScreen(
                     ) {
                         if (isLoading) {
                             CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
+                                size = 20.dp,
                                 strokeWidth = 2.dp
                             )
                         } else {
-                            Icon(Icons.Default.Refresh, contentDescription = "刷新")
+                            Icon(
+                                Icons.Default.Refresh,
+                                contentDescription = "刷新",
+                                tint = MiuixTheme.colorScheme.onSurface
+                            )
                         }
                     }
                 },
@@ -359,10 +360,12 @@ fun FreeClassroomScreen(
                         )
                     }
                     item(key = "campus_date_divider") {
-                        VerticalDivider(
+                        Box(
                             modifier = Modifier
-                                .height(18.dp)
                                 .padding(horizontal = 2.dp)
+                                .width(1.dp)
+                                .height(18.dp)
+                                .background(MiuixTheme.colorScheme.dividerLine)
                         )
                     }
                     item(key = "date_today") {
@@ -504,9 +507,10 @@ fun FreeClassroomScreen(
                     }
                 }
 
-                PullToRefreshBox(
+                AppPullToRefresh(
                     isRefreshing = isLoading && result != null,
                     onRefresh = { triggerSearch() },
+                    topAppBarScrollBehavior = scrollBehavior,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
@@ -525,8 +529,8 @@ fun FreeClassroomScreen(
                                     CircularProgressIndicator()
                                     Text(
                                         text = "正在查询空教室…",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        style = MiuixTheme.textStyles.body2,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                     )
                                 }
                             }
@@ -534,7 +538,9 @@ fun FreeClassroomScreen(
 
                         !isLoading && errorMessage == null && filteredItems.isEmpty() && currentResult != null -> {
                             LazyColumn(
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .nestedScroll(scrollBehavior.nestedScrollConnection),
                                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
@@ -576,7 +582,9 @@ fun FreeClassroomScreen(
 
                         else -> {
                             LazyColumn(
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .nestedScroll(scrollBehavior.nestedScrollConnection),
                                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
@@ -674,25 +682,25 @@ fun FreeClassroomScreen(
             ) {
                 Text(
                     text = "排序与筛选",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MiuixTheme.textStyles.headline1,
                     fontWeight = FontWeight.SemiBold
                 )
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "排序方式",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.primary
                     )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         FreeClassroomSortOrder.entries.forEach { order ->
-                            FilterChip(
+                            AppFilterChip(
                                 selected = sortOrder == order,
                                 onClick = { sortOrder = order },
-                                label = { Text(order.title) }
+                                label = order.title
                             )
                         }
                     }
@@ -701,8 +709,8 @@ fun FreeClassroomScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "最少座位数",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.primary
                     )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -715,10 +723,10 @@ fun FreeClassroomScreen(
                             100 to "至少 100 座",
                             150 to "至少 150 座"
                         ).forEach { (seats, label) ->
-                            FilterChip(
+                            AppFilterChip(
                                 selected = minSeats == seats,
                                 onClick = { minSeats = seats },
-                                label = { Text(label) }
+                                label = label
                             )
                         }
                     }
@@ -728,23 +736,23 @@ fun FreeClassroomScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             text = "教室类型",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.primary
                         )
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            FilterChip(
+                            AppFilterChip(
                                 selected = selectedType.isEmpty(),
                                 onClick = { selectedType = "" },
-                                label = { Text("全部类型") }
+                                label = "全部类型"
                             )
                             availableTypes.forEach { typeName ->
-                                FilterChip(
+                                AppFilterChip(
                                     selected = selectedType == typeName,
                                     onClick = { selectedType = typeName },
-                                    label = { Text(typeName) }
+                                    label = typeName
                                 )
                             }
                         }
@@ -755,57 +763,32 @@ fun FreeClassroomScreen(
     }
 
     if (showDatePicker) {
-        val initialMillis = remember(selectedDate) {
-            selectedDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-        }
-        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
-        DatePickerDialog(
+        AppDatePickerDialog(
+            initialDate = selectedDate,
             onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        datePickerState.selectedDateMillis?.let { millis ->
-                            selectedDate = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
-                            triggerSearch()
-                        }
-                        showDatePicker = false
-                    }
-                ) { Text("确定") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("取消") }
+            onConfirm = { picked ->
+                selectedDate = picked
+                triggerSearch()
+                showDatePicker = false
             }
-        ) {
-            DatePicker(state = datePickerState)
-        }
+        )
     }
 
     timePickerTarget?.let { target ->
         val initialMinutes = if (target == FreeTimePickerTarget.START) startTimeMinutes else endTimeMinutes
-        val pickerState = rememberTimePickerState(
+        AppTimePickerDialog(
             initialHour = (initialMinutes / 60).coerceIn(0, 23),
             initialMinute = (initialMinutes % 60).coerceIn(0, 59),
-            is24Hour = true
-        )
-        AlertDialog(
+            title = if (target == FreeTimePickerTarget.START) "开始时间" else "结束时间",
             onDismissRequest = { timePickerTarget = null },
-            title = { Text(if (target == FreeTimePickerTarget.START) "开始时间" else "结束时间") },
-            text = { TimeInput(state = pickerState) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val minutes = pickerState.hour * 60 + pickerState.minute
-                        if (target == FreeTimePickerTarget.START) {
-                            startTimeMinutes = minutes
-                        } else {
-                            endTimeMinutes = minutes
-                        }
-                        timePickerTarget = null
-                    }
-                ) { Text("确定") }
-            },
-            dismissButton = {
-                TextButton(onClick = { timePickerTarget = null }) { Text("取消") }
+            onConfirm = { hour, minute ->
+                val minutes = hour * 60 + minute
+                if (target == FreeTimePickerTarget.START) {
+                    startTimeMinutes = minutes
+                } else {
+                    endTimeMinutes = minutes
+                }
+                timePickerTarget = null
             }
         )
     }
@@ -819,7 +802,7 @@ private fun FreeClassroomChip(
     onClick: () -> Unit
 ) {
     val dark = isSystemInDarkTheme()
-    val tint = if (title == "全部楼栋") MaterialTheme.colorScheme.primary else CampusSemanticColors.freeClassroom(dark)
+    val tint = if (title == "全部楼栋") MiuixTheme.colorScheme.primary else CampusSemanticColors.freeClassroom(dark)
     SemanticFilterPill(
         label = title,
         selected = selected,
@@ -829,7 +812,6 @@ private fun FreeClassroomChip(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CustomTimePanel(
     queryMode: FreeClassroomQueryMode,
@@ -850,7 +832,7 @@ private fun CustomTimePanel(
 
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = MiuixTheme.colorScheme.surfaceContainer,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 6.dp)
@@ -859,20 +841,12 @@ private fun CustomTimePanel(
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                FreeClassroomQueryMode.entries.forEachIndexed { index, mode ->
-                    SegmentedButton(
-                        selected = queryMode == mode,
-                        onClick = { onSelectMode(mode) },
-                        shape = SegmentedButtonDefaults.itemShape(
-                            index = index,
-                            count = FreeClassroomQueryMode.entries.size
-                        )
-                    ) {
-                        Text(mode.title)
-                    }
-                }
-            }
+            AppSegmentedBar(
+                options = FreeClassroomQueryMode.entries.map { it.title },
+                selectedIndex = FreeClassroomQueryMode.entries.indexOf(queryMode),
+                onSelect = { onSelectMode(FreeClassroomQueryMode.entries[it]) },
+                modifier = Modifier.fillMaxWidth()
+            )
 
             if (queryMode == FreeClassroomQueryMode.PERIOD) {
                 Row(
@@ -885,16 +859,17 @@ private fun CustomTimePanel(
                             text = "第${startPeriod}节",
                             onClick = { showStartMenu = true }
                         )
-                        DropdownMenu(
+                        AppDropdownMenu(
                             expanded = showStartMenu,
                             onDismissRequest = { showStartMenu = false }
                         ) {
                             (1..12).forEach { period ->
-                                DropdownMenuItem(
-                                    text = { Text("第${period}节") },
+                                AppDropdownMenuItem(
+                                    text = "第${period}节",
+                                    selected = startPeriod == period,
                                     trailingIcon = {
                                         if (startPeriod == period) {
-                                            Icon(Icons.Default.Check, contentDescription = null)
+                                            Icon(Icons.Default.Check, contentDescription = null, tint = MiuixTheme.colorScheme.primary)
                                         }
                                     },
                                     onClick = {
@@ -908,8 +883,8 @@ private fun CustomTimePanel(
 
                     Text(
                         text = "至",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                     )
 
                     Box {
@@ -917,16 +892,17 @@ private fun CustomTimePanel(
                             text = "第${endPeriod}节",
                             onClick = { showEndMenu = true }
                         )
-                        DropdownMenu(
+                        AppDropdownMenu(
                             expanded = showEndMenu,
                             onDismissRequest = { showEndMenu = false }
                         ) {
                             (startPeriod..12).forEach { period ->
-                                DropdownMenuItem(
-                                    text = { Text("第${period}节") },
+                                AppDropdownMenuItem(
+                                    text = "第${period}节",
+                                    selected = endPeriod == period,
                                     trailingIcon = {
                                         if (endPeriod == period) {
-                                            Icon(Icons.Default.Check, contentDescription = null)
+                                            Icon(Icons.Default.Check, contentDescription = null, tint = MiuixTheme.colorScheme.primary)
                                         }
                                     },
                                     onClick = {
@@ -942,8 +918,8 @@ private fun CustomTimePanel(
 
                     Text(
                         text = Periods.range(startPeriod, endPeriod, periodSchedule),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -960,19 +936,19 @@ private fun CustomTimePanel(
                     )
                     Text(
                         text = "至",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                     )
                     PeriodDropdownChip(
                         text = PeriodScheduleConfig.formatMinutes(endTimeMinutes),
                         onClick = onPickEndTime
                     )
                     Spacer(Modifier.weight(1f))
-                    Button(
+                    AppPrimaryButton(
                         onClick = onSearchByTime,
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
                     ) {
-                        Text("查询")
+                        Text("查询", color = MiuixTheme.colorScheme.onPrimary)
                     }
                 }
             }
@@ -1000,7 +976,7 @@ private fun PeriodDropdownChip(
         ) {
             Text(
                 text = text,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MiuixTheme.textStyles.body2,
                 fontWeight = FontWeight.Medium,
                 color = freeTint
             )
@@ -1024,7 +1000,7 @@ private fun FreeClassroomErrorBanner(
 ) {
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.errorContainer,
+        color = MiuixTheme.colorScheme.errorContainer,
         modifier = modifier.fillMaxWidth()
     ) {
         Row(
@@ -1035,23 +1011,23 @@ private fun FreeClassroomErrorBanner(
             Icon(
                 imageVector = Icons.Default.Warning,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onErrorContainer,
+                tint = MiuixTheme.colorScheme.onErrorContainer,
                 modifier = Modifier.size(18.dp)
             )
             Text(
                 text = message,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onErrorContainer,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onErrorContainer,
                 modifier = Modifier.weight(1f)
             )
-            val btnColors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer)
+            val btnColor = MiuixTheme.colorScheme.onErrorContainer
             if (needsLogin) {
-                TextButton(onClick = onRelogin, colors = btnColors) {
-                    Text("重新登录")
+                AppTextActionButton(onClick = onRelogin, contentColor = btnColor) {
+                    Text("重新登录", color = btnColor)
                 }
             } else {
-                TextButton(onClick = onRetry, colors = btnColors) {
-                    Text("重试")
+                AppTextActionButton(onClick = onRetry, contentColor = btnColor) {
+                    Text("重试", color = btnColor)
                 }
             }
         }
@@ -1094,8 +1070,8 @@ private fun FreeClassroomSummaryCard(
             )
             Text(
                 text = activeTimeSummary,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1118,8 +1094,8 @@ private fun FreeClassroomSummaryCard(
             } else {
                 Text(
                     text = "共涉及 $buildingCount 栋楼 · 更新于 ${formatBeijingTime(fetchedAtMillis)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                 )
             }
         }
@@ -1147,7 +1123,7 @@ private fun ActiveFilterPill(
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.labelSmall,
+                style = MiuixTheme.textStyles.footnote2,
                 fontWeight = FontWeight.Medium,
                 color = freeTint
             )
@@ -1175,15 +1151,15 @@ private fun BuildingSectionHeader(
     ) {
         Text(
             text = building,
-            style = MaterialTheme.typography.titleSmall,
+            style = MiuixTheme.textStyles.subtitle,
             fontWeight = FontWeight.SemiBold,
             color = freeTint,
             modifier = Modifier.weight(1f)
         )
         Text(
             text = "$count 间",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            style = MiuixTheme.textStyles.footnote2,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
         )
     }
 }
@@ -1196,7 +1172,7 @@ private fun FreeClassroomRow(
 ) {
     Surface(
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = MiuixTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -1212,7 +1188,7 @@ private fun FreeClassroomRow(
             ) {
                 Text(
                     text = room.name,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MiuixTheme.textStyles.body1,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1224,8 +1200,8 @@ private fun FreeClassroomRow(
                 if (details.isNotEmpty()) {
                     Text(
                         text = details.joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1235,12 +1211,12 @@ private fun FreeClassroomRow(
             if (room.capacity > 0) {
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest
+                    color = MiuixTheme.colorScheme.surfaceContainerHighest
                 ) {
                     Text(
                         text = "${room.capacity} 座",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }

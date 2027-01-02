@@ -2,25 +2,23 @@ package com.xatune.app.ui
 
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xatune.app.data.XgYjService
@@ -28,8 +26,10 @@ import com.xatune.app.model.XgYjActivityDetail
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import okhttp3.Request
 import okhttp3.OkHttpClient
+import okhttp3.Request
+import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.util.concurrent.TimeUnit
 
 private val coverClient by lazy {
@@ -39,7 +39,6 @@ private val coverClient by lazy {
         .build()
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun XgYjActivityDetailScreen(
     service: XgYjService,
@@ -78,23 +77,22 @@ fun XgYjActivityDetailScreen(
     val webUrl = currentDetail?.webRoute ?: "https://win.9xueqi.com/#/ActivityShow/$activityId"
     val pageTitle = currentDetail?.name ?: initialTitle
 
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val scrollBehavior = MiuixScrollBehavior()
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            TopAppBar(
-                title = { Text(pageTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
-                    }
-                },
+            SmallTopAppBar(
+                title = pageTitle,
+                navigationIcon = { AppBackIconButton(onClick = onBack) },
                 actions = {
                     IconButton(onClick = { load() }, enabled = !isLoading) {
-                        Icon(Icons.Default.Refresh, "刷新")
+                        Icon(
+                            Icons.Default.Refresh,
+                            "刷新",
+                            tint = if (!isLoading) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.disabledOnSurface
+                        )
                     }
                     IconButton(onClick = { onOpenWeb(pageTitle, webUrl) }) {
-                        Icon(Icons.Default.Language, "在网页中打开")
+                        Icon(Icons.Default.Language, "在网页中打开", tint = MiuixTheme.colorScheme.onSurface)
                     }
                 },
                 scrollBehavior = scrollBehavior
@@ -112,18 +110,34 @@ fun XgYjActivityDetailScreen(
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             CircularProgressIndicator()
-                            Text("正在加载活动详情…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                "正在加载活动详情…",
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            )
                         }
                     }
                 }
                 errorMessage != null && currentDetail == null -> {
                     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("加载失败", style = MaterialTheme.typography.titleMedium)
-                            Text(errorMessage.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                "加载失败",
+                                style = MiuixTheme.textStyles.headline1,
+                                color = MiuixTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                errorMessage.orEmpty(),
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            )
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Button(onClick = { load() }) { Text("重试") }
-                                OutlinedButton(onClick = { onOpenWeb(pageTitle, webUrl) }) { Text("在网页中打开") }
+                                AppPrimaryButton(onClick = { load() }) {
+                                    Text("重试", color = MiuixTheme.colorScheme.onPrimary)
+                                }
+                                AppOutlinedButton(onClick = { onOpenWeb(pageTitle, webUrl) }) {
+                                    Text("在网页中打开", color = MiuixTheme.colorScheme.onSurface)
+                                }
                             }
                         }
                     }
@@ -132,12 +146,12 @@ fun XgYjActivityDetailScreen(
                     val d = currentDetail
                     val hourUnit = auth.userInfo?.effectiveHourUnit ?: "学时"
                     LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
                         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         item {
-                            val dark = androidx.compose.foundation.isSystemInDarkTheme()
+                            val dark = isSystemInDarkTheme()
                             val xgyjTint = rememberHarmonizedSemantic(CampusSemanticColors.xgyj(dark))
                             val hoursTint = rememberHarmonizedSemantic(CampusSemanticColors.electricity(dark))
                             val successTint = rememberHarmonizedSemantic(CampusSemanticColors.success(dark))
@@ -149,7 +163,12 @@ fun XgYjActivityDetailScreen(
                                     if (d.logo.startsWith("http")) {
                                         ActivityCoverImage(d.logo)
                                     }
-                                    Text(d.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        d.name,
+                                        style = MiuixTheme.textStyles.title4,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MiuixTheme.colorScheme.onSurface
+                                    )
                                     @OptIn(ExperimentalLayoutApi::class)
                                     FlowRow(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -175,7 +194,7 @@ fun XgYjActivityDetailScreen(
                                     modifier = Modifier.fillMaxWidth().padding(16.dp),
                                     verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Text("活动信息", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                                    Text("活动信息", style = MiuixTheme.textStyles.subtitle, color = MiuixTheme.colorScheme.primary)
                                     if (d.startTime.isNotEmpty() || d.endTime.isNotEmpty()) {
                                         DetailInfoRow("活动时间", formatTimeRange(d.startTime, d.endTime))
                                     }
@@ -210,11 +229,11 @@ fun XgYjActivityDetailScreen(
                                         modifier = Modifier.fillMaxWidth().padding(16.dp),
                                         verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Text("活动简介", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                                        Text("活动简介", style = MiuixTheme.textStyles.subtitle, color = MiuixTheme.colorScheme.primary)
                                         Text(
                                             d.plainIntroduce,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            style = MiuixTheme.textStyles.body2,
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                         )
                                     }
                                 }
@@ -228,38 +247,43 @@ fun XgYjActivityDetailScreen(
                             ) {
                                 when {
                                     d.applyStatus != null -> {
-                                        Button(
+                                        AppPrimaryButton(
                                             onClick = { onOpenWeb(d.name, d.webRoute) },
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
-                                            Text("在网页中查看 / 签到")
+                                            Text("在网页中查看 / 签到", color = MiuixTheme.colorScheme.onPrimary)
                                         }
-                                        OutlinedButton(
+                                        AppOutlinedButton(
                                             onClick = {
                                                 cancelReason = ""
                                                 showCancelPrompt = true
                                             },
                                             enabled = !actionInFlight,
-                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                                            borderColor = MiuixTheme.colorScheme.error.copy(alpha = 0.6f),
+                                            contentColor = MiuixTheme.colorScheme.error,
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
                                             if (actionInFlight) {
-                                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                                CircularProgressIndicator(
+                                                    size = 18.dp,
+                                                    strokeWidth = 2.dp,
+                                                    colors = ProgressIndicatorDefaults.progressIndicatorColors(foregroundColor = MiuixTheme.colorScheme.error)
+                                                )
                                             } else {
-                                                Text("取消报名")
+                                                Text("取消报名", color = MiuixTheme.colorScheme.error)
                                             }
                                         }
                                     }
                                     d.enrollMaterial == 1 -> {
-                                        Button(
+                                        AppPrimaryButton(
                                             onClick = { onOpenWeb(d.name, d.webRoute) },
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
-                                            Text("需提交材料，前往网页报名")
+                                            Text("需提交材料，前往网页报名", color = MiuixTheme.colorScheme.onPrimary)
                                         }
                                     }
                                     else -> {
-                                        Button(
+                                        AppPrimaryButton(
                                             onClick = {
                                                 scope.launch {
                                                     actionInFlight = true
@@ -278,9 +302,13 @@ fun XgYjActivityDetailScreen(
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
                                             if (actionInFlight) {
-                                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                                CircularProgressIndicator(
+                                                    size = 18.dp,
+                                                    strokeWidth = 2.dp,
+                                                    colors = ProgressIndicatorDefaults.progressIndicatorColors(foregroundColor = MiuixTheme.colorScheme.onPrimary)
+                                                )
                                             } else {
-                                                Text("立即报名")
+                                                Text("立即报名", color = MiuixTheme.colorScheme.onPrimary)
                                             }
                                         }
                                     }
@@ -294,64 +322,53 @@ fun XgYjActivityDetailScreen(
     }
 
     actionFeedback?.let { msg ->
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { actionFeedback = null },
-            title = { Text("提示") },
-            text = { Text(msg) },
-            confirmButton = {
-                TextButton(onClick = { actionFeedback = null }) { Text("好") }
-            }
+            title = "提示",
+            summary = msg,
+            confirmText = "好",
+            onConfirm = { actionFeedback = null },
+            dismissText = null
         )
     }
 
     if (showCancelPrompt) {
         val needsReason = currentDetail?.applyStatus == 2
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showCancelPrompt = false },
-            title = { Text("取消报名") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        if (needsReason) "当前活动需要审核或说明原因，确认取消报名吗？"
-                        else "确认取消本次活动报名吗？"
-                    )
-                    if (needsReason) {
-                        OutlinedTextField(
-                            value = cancelReason,
-                            onValueChange = { cancelReason = it },
-                            label = { Text("请填写取消原因") },
-                            singleLine = false,
-                            maxLines = 3,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showCancelPrompt = false
-                        scope.launch {
-                            actionInFlight = true
-                            runCatching { service.cancelActivity(activityId, cancelReason) }
-                                .onSuccess {
-                                    actionFeedback = "已取消报名"
-                                    load()
-                                }
-                                .onFailure {
-                                    actionFeedback = it.message ?: "取消报名失败"
-                                }
-                            actionInFlight = false
+            title = "取消报名",
+            summary = if (needsReason) "当前活动需要审核或说明原因，确认取消报名吗？"
+            else "确认取消本次活动报名吗？",
+            confirmText = "确认取消",
+            confirmDestructive = true,
+            onConfirm = {
+                showCancelPrompt = false
+                scope.launch {
+                    actionInFlight = true
+                    runCatching { service.cancelActivity(activityId, cancelReason) }
+                        .onSuccess {
+                            actionFeedback = "已取消报名"
+                            load()
                         }
-                    }
-                ) {
-                    Text("确认取消", color = MaterialTheme.colorScheme.error)
+                        .onFailure {
+                            actionFeedback = it.message ?: "取消报名失败"
+                        }
+                    actionInFlight = false
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { showCancelPrompt = false }) { Text("再想想") }
+            dismissText = "再想想",
+            onDismissButton = { showCancelPrompt = false }
+        ) {
+            if (needsReason) {
+                AppTextField(
+                    value = cancelReason,
+                    onValueChange = { cancelReason = it },
+                    label = "请填写取消原因",
+                    singleLine = false,
+                    maxLines = 3
+                )
             }
-        )
+        }
     }
 }
 

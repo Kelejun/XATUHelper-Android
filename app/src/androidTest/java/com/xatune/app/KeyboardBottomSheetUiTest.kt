@@ -6,11 +6,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -27,9 +22,16 @@ import androidx.compose.ui.test.performClick
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.xatune.app.ui.AppTextField
 import com.xatune.app.ui.GraduateCASBindSheet
 import com.xatune.app.ui.HelperTheme
 import com.xatune.app.ui.KeyboardAwareBottomSheet
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -127,19 +129,20 @@ class KeyboardBottomSheetUiTest {
                     footer = { sheet ->
                         Button(
                             onClick = sheet.dismiss,
+                            colors = ButtonDefaults.buttonColorsPrimary(),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .onGloballyPositioned { footerBottom = it.boundsInWindow().bottom }
                                 .testTag("testSheetSave")
                         ) {
-                            Text("保存并查询")
+                            Text("保存并查询", color = MiuixTheme.colorScheme.onPrimary)
                         }
                     }
                 ) {
-                    OutlinedTextField(
+                    AppTextField(
                         value = text,
                         onValueChange = { text = it },
-                        label = { Text("筛选房间") },
+                        label = "筛选房间",
                         modifier = Modifier.fillMaxWidth().testTag("testSheetInput")
                     )
                 }

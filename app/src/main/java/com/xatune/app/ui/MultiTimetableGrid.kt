@@ -21,10 +21,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -142,13 +142,13 @@ fun DualWeekGrid(
                     .align(Alignment.TopCenter)
                     .padding(top = 64.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.95f))
+                    .background(MiuixTheme.colorScheme.surface.copy(alpha = 0.95f))
                     .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
                 Text(
                     text = "${first.name}和${second.name}在本周暂无课程安排",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                 )
             }
         }
@@ -298,7 +298,7 @@ private fun DualItemCard(
                             if (primary.teacher.isNotEmpty() && item.span >= 2) {
                                 Text(
                                     text = primary.teacher,
-                                    style = TextStyle(fontSize = 8.5.sp, lineHeight = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, platformStyle = compactText),
+                                    style = TextStyle(fontSize = 8.5.sp, lineHeight = 10.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, platformStyle = compactText),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -374,7 +374,7 @@ fun GroupWeekGrid(
                 Surface(
                     onClick = { onSelect(run) },
                     shape = RoundedCornerShape(7.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = if (allBusy) 0.92f else 0.65f),
+                    color = MiuixTheme.colorScheme.surfaceContainerHighest.copy(alpha = if (allBusy) 0.92f else 0.65f),
                     modifier = Modifier
                         .offset(x = xOffset, y = yOffset)
                         .width(width)
@@ -395,7 +395,7 @@ fun GroupWeekGrid(
                             style = TextStyle(
                                 fontSize = if (width >= 60.dp) 10.sp else 9.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (allBusy) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
+                                color = if (allBusy) MiuixTheme.colorScheme.onSurfaceVariantSummary else MiuixTheme.colorScheme.onSurface.copy(alpha = 0.85f),
                                 platformStyle = compactText
                             ),
                             maxLines = 1,
@@ -419,7 +419,7 @@ fun GroupWeekGrid(
                                     style = TextStyle(
                                         fontSize = 8.sp,
                                         fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                         platformStyle = compactText
                                     )
                                 )
@@ -444,10 +444,10 @@ private fun MultiWeekGridScaffold(
     val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     val header = (40 * fontScale).dp
     val gutter = 30.dp
-    val lineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .45f)
-    val todayTint = MaterialTheme.colorScheme.primary.copy(alpha = 0.045f)
-    val weekendTint = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.45f)
-    val axisBg = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.55f)
+    val lineColor = MiuixTheme.colorScheme.dividerLine.copy(alpha = .55f)
+    val todayTint = MiuixTheme.colorScheme.primary.copy(alpha = 0.045f)
+    val weekendTint = MiuixTheme.colorScheme.surfaceContainer.copy(alpha = 0.45f)
+    val axisBg = MiuixTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f)
     val compactText = remember { PlatformTextStyle(includeFontPadding = false) }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -476,12 +476,12 @@ private fun MultiWeekGridScaffold(
                             Text(
                                 "${monday.monthValue}",
                                 style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, platformStyle = compactText),
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MiuixTheme.colorScheme.onSurface
                             )
                             Text(
                                 "月",
                                 style = TextStyle(fontSize = 9.5.sp, fontWeight = FontWeight.Normal, platformStyle = compactText),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                             )
                         }
                     }
@@ -499,7 +499,7 @@ private fun MultiWeekGridScaffold(
                         Text(
                             "一二三四五六日"[day].toString(),
                             style = TextStyle(fontSize = 11.sp, fontWeight = if (today) FontWeight.SemiBold else FontWeight.Normal, platformStyle = compactText),
-                            color = if (today) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (today) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary
                         )
                         if (date != null) {
                             Spacer(Modifier.height(1.dp))
@@ -516,7 +516,7 @@ private fun MultiWeekGridScaffold(
                                 ),
                                 maxLines = 1,
                                 softWrap = false,
-                                color = if (today) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                color = if (today) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface
                             )
                         }
                     }
@@ -560,11 +560,11 @@ private fun MultiWeekGridScaffold(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            Text("${index + 1}", style = TextStyle(fontSize = 11.5.sp, fontWeight = FontWeight.Medium, platformStyle = compactText))
+                            Text("${index + 1}", style = TextStyle(fontSize = 11.5.sp, fontWeight = FontWeight.Medium, platformStyle = compactText), color = MiuixTheme.colorScheme.onSurface)
                             Text(
                                 startLabel.replace("/", "/\n"),
                                 style = TextStyle(fontSize = 7.5.sp, lineHeight = 9.sp, platformStyle = compactText),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.fillMaxWidth()
                             )

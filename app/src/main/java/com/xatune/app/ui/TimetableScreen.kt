@@ -11,7 +11,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.NavigateBefore
 import androidx.compose.material.icons.automirrored.filled.NavigateNext
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
+import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,16 +72,23 @@ import java.time.format.DateTimeFormatter
         ) {
             Surface(
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = androidx.compose.foundation.BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                color = MiuixTheme.colorScheme.surfaceContainer,
+                border = androidx.compose.foundation.BorderStroke(0.5.dp, MiuixTheme.colorScheme.dividerLine)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
                         onClick = { model.changeWeek(state.week - 1) },
                         enabled = state.week > 1,
+                        minWidth = 34.dp,
+                        minHeight = 34.dp,
                         modifier = Modifier.size(34.dp).testTag("previousWeek")
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.NavigateBefore, "上一周", Modifier.size(18.dp))
+                        Icon(
+                            Icons.AutoMirrored.Filled.NavigateBefore,
+                            "上一周",
+                            Modifier.size(18.dp),
+                            tint = if (state.week > 1) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.disabledOnSurface
+                        )
                     }
                     Box {
                         Row(
@@ -91,14 +99,15 @@ import java.time.format.DateTimeFormatter
                                 .testTag("week"),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("第 ${state.week} 周", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                            Icon(Icons.Default.ArrowDropDown, "选择周次", Modifier.size(16.dp))
+                            Text("第 ${state.week} 周", style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
+                            Icon(Icons.Default.ArrowDropDown, "选择周次", Modifier.size(16.dp), tint = MiuixTheme.colorScheme.onSurface)
                         }
-                        DropdownMenu(weeksOpen, { weeksOpen = false }) {
+                        AppDropdownMenu(expanded = weeksOpen, onDismissRequest = { weeksOpen = false }, alignment = PopupPositionProvider.Align.Start) {
                             (1..30).forEach { week ->
-                                DropdownMenuItem(
-                                    text = { Text(if (isCurrentSemester && week == currentWeekNumber) "第 $week 周 · 本周" else "第 $week 周") },
-                                    trailingIcon = if (week == state.week) ({ Icon(Icons.Default.Check, null, Modifier.size(18.dp)) }) else null,
+                                AppDropdownMenuItem(
+                                    text = if (isCurrentSemester && week == currentWeekNumber) "第 $week 周 · 本周" else "第 $week 周",
+                                    selected = week == state.week,
+                                    trailingIcon = if (week == state.week) ({ Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.primary) }) else null,
                                     onClick = { weeksOpen = false; model.changeWeek(week) }
                                 )
                             }
@@ -107,28 +116,35 @@ import java.time.format.DateTimeFormatter
                     IconButton(
                         onClick = { model.changeWeek(state.week + 1) },
                         enabled = state.week < 30,
+                        minWidth = 34.dp,
+                        minHeight = 34.dp,
                         modifier = Modifier.size(34.dp).testTag("nextWeek")
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.NavigateNext, "下一周", Modifier.size(18.dp))
+                        Icon(
+                            Icons.AutoMirrored.Filled.NavigateNext,
+                            "下一周",
+                            Modifier.size(18.dp),
+                            tint = if (state.week < 30) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.disabledOnSurface
+                        )
                     }
                 }
             }
             Spacer(Modifier.weight(1f))
             if (isCurrentStudent && currentWeekNumber != null && state.week != currentWeekNumber) {
-                TextButton(
+                AppTextActionButton(
                     onClick = { model.changeWeek(currentWeekNumber) },
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                     modifier = Modifier.height(32.dp)
                 ) {
-                    Text(if (state.peerTimetables.isEmpty()) "回到本周" else "本周", style = MaterialTheme.typography.labelLarge)
+                    Text(if (state.peerTimetables.isEmpty()) "回到本周" else "本周", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
                 }
             } else if (!isCurrentStudent && (state.currentSemester.isNotBlank() || (!state.isStandalone && !state.isGraduate && state.kind != TableKind.STUDENT))) {
-                TextButton(
+                AppTextActionButton(
                     onClick = { model.returnToCurrentStudent() },
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                     modifier = Modifier.height(32.dp)
                 ) {
-                    Text(if (state.peerTimetables.isEmpty()) "回到现在" else "现在", style = MaterialTheme.typography.labelLarge)
+                    Text(if (state.peerTimetables.isEmpty()) "回到现在" else "现在", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
                 }
             }
 
@@ -156,7 +172,7 @@ import java.time.format.DateTimeFormatter
                         modifier = Modifier
                             .size(width = 36.dp, height = 34.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                            .background(MiuixTheme.colorScheme.surfaceContainerHighest)
                             .clickable(onClick = onOpenPeerSelector)
                             .testTag("peerSelector")
                             .semantics { contentDescription = "多人课表" },
@@ -165,7 +181,7 @@ import java.time.format.DateTimeFormatter
                         Icon(
                             Icons.Default.Groups,
                             null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -174,7 +190,7 @@ import java.time.format.DateTimeFormatter
                         modifier = Modifier
                             .height(34.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                            .background(MiuixTheme.colorScheme.surfaceContainerHighest)
                             .clickable(onClick = onOpenPeerSelector)
                             .padding(horizontal = 10.dp)
                             .testTag("peerSelector")
@@ -188,7 +204,7 @@ import java.time.format.DateTimeFormatter
                                     modifier = Modifier
                                         .size(9.dp)
                                         .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.surface)
+                                        .background(MiuixTheme.colorScheme.surface)
                                         .padding(1.dp)
                                         .clip(CircleShape)
                                         .background(PeerPalette.color(colorIdx))
@@ -197,26 +213,27 @@ import java.time.format.DateTimeFormatter
                         }
                         Text(
                             text = peerButtonTitle,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MiuixTheme.textStyles.footnote1,
                             fontWeight = FontWeight.SemiBold,
+                            color = MiuixTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Icon(
                             Icons.Default.ArrowDropDown,
                             null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             modifier = Modifier.size(15.dp)
                         )
                     }
                 }
             }
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
         val isViewingOnlySelf = state.selectedParticipantIds.size == 1 && state.selectedParticipantIds.first() == TimetableMemberID.SELF_ID
         if (state.table == null && state.peerTimetables.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text(if (state.busy) "正在获取课表…" else "此学期尚无离线课表，请刷新或校准周次。", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (state.busy) "正在获取课表…" else "此学期尚无离线课表，请刷新或校准周次。", Modifier.padding(24.dp), color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
             }
         } else if (state.isStandalone && isViewingOnlySelf && state.table?.courses.isNullOrEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
@@ -233,21 +250,21 @@ import java.time.format.DateTimeFormatter
                             iconSize = 24.dp,
                             cornerRadius = 16.dp
                         )
-                        Text("当前学期还没有课程", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text("当前学期还没有课程", style = MiuixTheme.textStyles.headline1, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
                         Text(
                             "可从学校教务网页直接导入课表，或手动添加课程。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center
                         )
                         onImportTimetable?.let { importAction ->
-                            Button(onClick = importAction, modifier = Modifier.fillMaxWidth()) {
-                                Text("从教务系统导入")
+                            AppPrimaryButton(onClick = importAction, modifier = Modifier.fillMaxWidth()) {
+                                Text("从教务系统导入", color = MiuixTheme.colorScheme.onPrimary, fontWeight = FontWeight.Medium)
                             }
                         }
                         onAddCourse?.let { addAction ->
-                            OutlinedButton(onClick = addAction, modifier = Modifier.fillMaxWidth()) {
-                                Text("手动添加课程")
+                            AppOutlinedButton(onClick = addAction, modifier = Modifier.fillMaxWidth()) {
+                                Text("手动添加课程", color = MiuixTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
                             }
                         }
                     }
@@ -339,10 +356,10 @@ import java.time.format.DateTimeFormatter
     val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     val header = (40 * fontScale).dp
     val gutter = 30.dp
-    val lineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .45f)
-    val todayTint = MaterialTheme.colorScheme.primary.copy(alpha = 0.045f)
-    val weekendTint = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.45f)
-    val axisBg = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.55f)
+    val lineColor = MiuixTheme.colorScheme.dividerLine.copy(alpha = .55f)
+    val todayTint = MiuixTheme.colorScheme.primary.copy(alpha = 0.045f)
+    val weekendTint = MiuixTheme.colorScheme.surfaceContainer.copy(alpha = 0.45f)
+    val axisBg = MiuixTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f)
     val dark = isSystemInDarkTheme()
     val visibleBlocks = remember(blocks, days) { blocks.filter { it.day <= days } }
     val blockGroups = remember(visibleBlocks) { groupOverlappingBlocks(visibleBlocks) }
@@ -375,12 +392,12 @@ import java.time.format.DateTimeFormatter
                             Text(
                                 "${monday.monthValue}",
                                 style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, platformStyle = compactText),
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MiuixTheme.colorScheme.onSurface
                             )
                             Text(
                                 "月",
                                 style = TextStyle(fontSize = 9.5.sp, fontWeight = FontWeight.Normal, platformStyle = compactText),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                             )
                         }
                     }
@@ -398,7 +415,7 @@ import java.time.format.DateTimeFormatter
                         Text(
                             "一二三四五六日"[day].toString(),
                             style = TextStyle(fontSize = 11.sp, fontWeight = if (today) FontWeight.SemiBold else FontWeight.Normal, platformStyle = compactText),
-                            color = if (today) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (today) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary
                         )
                         if (date != null) {
                             Spacer(Modifier.height(1.dp))
@@ -415,7 +432,7 @@ import java.time.format.DateTimeFormatter
                                 ),
                                 maxLines = 1,
                                 softWrap = false,
-                                color = if (today) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                color = if (today) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface
                             )
                         }
                     }
@@ -462,11 +479,11 @@ import java.time.format.DateTimeFormatter
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            Text("${index + 1}", style = TextStyle(fontSize = 11.5.sp, fontWeight = FontWeight.Medium, platformStyle = compactText))
+                            Text("${index + 1}", style = TextStyle(fontSize = 11.5.sp, fontWeight = FontWeight.Medium, platformStyle = compactText), color = MiuixTheme.colorScheme.onSurface)
                             Text(
                                 startLabel.replace("/", "/\n"),
                                 style = TextStyle(fontSize = 7.5.sp, lineHeight = 9.sp, platformStyle = compactText),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                 modifier = Modifier.fillMaxWidth().testTag("periodStart${index + 1}").semantics { contentDescription = startLabel }
                             )
@@ -477,7 +494,7 @@ import java.time.format.DateTimeFormatter
                             val warnTint = CampusSemanticColors.warning(dark)
                             val conflictBg = warnTint.copy(alpha = if (dark) 0.24f else 0.16f)
                             val conflictAccent = warnTint
-                            val conflictContent = MaterialTheme.colorScheme.onSurface
+                            val conflictContent = MiuixTheme.colorScheme.onSurface
                             Surface(
                                 onClick = { onCourses(group.blocks) },
                                 shape = RoundedCornerShape(12.dp),
@@ -562,9 +579,9 @@ import java.time.format.DateTimeFormatter
                                 .align(Alignment.TopCenter)
                                 .padding(top = 64.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.surface.copy(alpha = .95f))
+                                .background(MiuixTheme.colorScheme.surface.copy(alpha = .95f))
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                         )
                     }
                 }

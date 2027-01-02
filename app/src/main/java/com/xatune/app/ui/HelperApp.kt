@@ -18,7 +18,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.NavigateBefore
 import androidx.compose.material.icons.automirrored.filled.NavigateNext
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -50,9 +49,9 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.xatune.app.BuildConfig
 import com.xatune.app.data.GraduateLoginSession
 import com.xatune.app.data.SchedulePreferences
@@ -144,74 +143,68 @@ import kotlinx.coroutines.withContext
     fun openLink(target: String) {
         runCatching { uriHandler.openUri(target) }.onSuccess { onDismiss() }.onFailure { linkError = true }
     }
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(titleText) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    if (apiUrl != null) "确认后将在浏览器中打开对应下载链接，由你完成安装。"
-                    else "确认后将在浏览器中打开 GitHub Release 页面，由你下载并安装新版本。",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                if (notes.isNotBlank()) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier = Modifier.fillMaxWidth().testTag("updateChangelog")
-                    ) {
-                        Column(
-                            Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                "更新日志",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Column(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(max = 240.dp)
-                                    .verticalScroll(rememberScrollState())
-                            ) {
-                                Text(
-                                    notes,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    lineHeight = 20.sp
-                                )
-                            }
-                        }
-                    }
-                }
-                if (linkError) {
+        title = titleText,
+        summary = if (apiUrl != null) "确认后将在浏览器中打开对应下载链接，由你完成安装。"
+        else "确认后将在浏览器中打开 GitHub Release 页面，由你下载并安装新版本。",
+        confirmText = if (apiUrl == null) "前往 GitHub 下载" else null,
+        onConfirm = if (apiUrl == null) ({ openLink(release.url) }) else null,
+        dismissText = "稍后",
+        onDismissButton = onDismiss
+    ) {
+        if (notes.isNotBlank()) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MiuixTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
+                modifier = Modifier.fillMaxWidth().testTag("updateChangelog")
+            ) {
+                Column(
+                    Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     Text(
-                        "没有可打开下载链接的浏览器，请安装浏览器后重试。",
-                        color = MaterialTheme.colorScheme.error
+                        "更新日志",
+                        style = MiuixTheme.textStyles.footnote1,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MiuixTheme.colorScheme.primary
                     )
-                }
-                if (apiUrl != null) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = { openLink(release.url) },
-                            modifier = Modifier.fillMaxWidth().testTag("updateDownloadGithub")
-                        ) { Text("前往 GitHub 下载") }
-                        OutlinedButton(
-                            onClick = { openLink(apiUrl) },
-                            modifier = Modifier.fillMaxWidth().testTag("updateDownloadApi")
-                        ) { Text("国内服务器下载") }
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 240.dp)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        Text(
+                            notes,
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurface,
+                            lineHeight = 20.sp
+                        )
                     }
                 }
             }
-        },
-        confirmButton = {
-            if (apiUrl == null) {
-                TextButton(onClick = { openLink(release.url) }) { Text("前往 GitHub 下载") }
+        }
+        if (linkError) {
+            Text(
+                "没有可打开下载链接的浏览器，请安装浏览器后重试。",
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.error
+            )
+        }
+        if (apiUrl != null) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppPrimaryButton(
+                    onClick = { openLink(release.url) },
+                    modifier = Modifier.fillMaxWidth().testTag("updateDownloadGithub")
+                ) { Text("前往 GitHub 下载", color = MiuixTheme.colorScheme.onPrimary) }
+                AppOutlinedButton(
+                    onClick = { openLink(apiUrl) },
+                    modifier = Modifier.fillMaxWidth().testTag("updateDownloadApi")
+                ) { Text("国内服务器下载", color = MiuixTheme.colorScheme.onSurface) }
             }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("稍后") } }
-    )
+        }
+    }
 }
 
 @Composable internal fun LoginScreen(
@@ -301,7 +294,7 @@ import kotlinx.coroutines.withContext
                 ) {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
+                        color = MiuixTheme.colorScheme.tertiaryContainer,
                         modifier = Modifier.size(64.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -309,43 +302,38 @@ import kotlinx.coroutines.withContext
                                 androidx.compose.ui.res.painterResource(com.xatune.app.R.drawable.ic_xatune_mark),
                                 null,
                                 Modifier.size(34.dp),
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                tint = MiuixTheme.colorScheme.onTertiaryContainer
                             )
                         }
                     }
-                    Text("XATune", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                    Text("XATune", style = MiuixTheme.textStyles.title1, fontWeight = FontWeight.Bold, color = MiuixTheme.colorScheme.onSurface)
                     Text(
                         if (selectedIdentity == CampusIdentity.GRADUATE) "使用研究生管理信息系统登录" else "使用校园统一身份认证登录",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                     )
                 }
                 Spacer(Modifier.height(2.dp))
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    CampusIdentity.entries.forEachIndexed { index, identity ->
-                        SegmentedButton(
-                            selected = selectedIdentity == identity,
-                            onClick = { if (!state.busy) selectedIdentity = identity },
-                            enabled = !state.busy,
-                            shape = SegmentedButtonDefaults.itemShape(index, CampusIdentity.entries.size),
-                            modifier = Modifier.testTag(if (identity == CampusIdentity.GRADUATE) "identityGraduate" else "identityUndergraduate"),
-                            label = { Text(identity.title) }
-                        )
-                    }
-                }
+                AppSegmentedBar(
+                    options = CampusIdentity.entries.map { it.title },
+                    selectedIndex = CampusIdentity.entries.indexOf(selectedIdentity).coerceAtLeast(0),
+                    onSelect = { idx ->
+                        if (!state.busy) selectedIdentity = CampusIdentity.entries[idx]
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
                 ContentCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        OutlinedTextField(
+                        AppTextField(
                             value = account,
                             onValueChange = { account = it.trim() },
-                            label = { Text("学号") },
-                            leadingIcon = { Icon(Icons.Default.Person, null) },
+                            label = "学号",
+                            leadingIcon = { Icon(Icons.Default.Person, null, Modifier.padding(start = 12.dp).size(20.dp), tint = MiuixTheme.colorScheme.onSurfaceVariantSummary) },
                             singleLine = true,
                             enabled = !state.busy,
-                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth().testTag("account"),
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Ascii,
@@ -355,16 +343,23 @@ import kotlinx.coroutines.withContext
                             ),
                             keyboardActions = KeyboardActions(onNext = { runCatching { passwordFocus.requestFocus() } })
                         )
-                        OutlinedTextField(
+                        AppTextField(
                             value = password,
                             onValueChange = { password = it },
-                            label = { Text(if (selectedIdentity == CampusIdentity.GRADUATE) "研究生系统密码" else "统一认证密码") },
-                            leadingIcon = { Icon(Icons.Default.Lock, null) },
+                            label = if (selectedIdentity == CampusIdentity.GRADUATE) "研究生系统密码" else "统一认证密码",
+                            leadingIcon = { Icon(Icons.Default.Lock, null, Modifier.padding(start = 12.dp).size(20.dp), tint = MiuixTheme.colorScheme.onSurfaceVariantSummary) },
                             singleLine = true,
                             enabled = !state.busy,
-                            shape = RoundedCornerShape(12.dp),
                             visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
-                            trailingIcon = { IconButton(onClick = { visible = !visible }) { Icon(if (visible) Icons.Default.VisibilityOff else Icons.Default.Visibility, if (visible) "隐藏密码" else "显示密码") } },
+                            trailingIcon = {
+                                IconButton(onClick = { visible = !visible }, minWidth = 40.dp, minHeight = 40.dp) {
+                                    Icon(
+                                        if (visible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                        if (visible) "隐藏密码" else "显示密码",
+                                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                    )
+                                }
+                            },
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Password,
                                 imeAction = if (selectedIdentity == CampusIdentity.GRADUATE) ImeAction.Next else ImeAction.Go
@@ -381,27 +376,28 @@ import kotlinx.coroutines.withContext
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                OutlinedTextField(
-                                    value = captcha,
-                                    onValueChange = { captcha = it },
-                                    label = { Text("验证码") },
-                                    leadingIcon = { Icon(Icons.Default.Security, null) },
-                                    singleLine = true,
-                                    enabled = !state.busy,
-                                    shape = RoundedCornerShape(12.dp),
-                                    keyboardOptions = KeyboardOptions(
-                                        keyboardType = KeyboardType.Ascii,
-                                        autoCorrectEnabled = false,
-                                        imeAction = ImeAction.Go
-                                    ),
-                                    keyboardActions = KeyboardActions(onGo = { submitLogin() }),
-                                    modifier = Modifier.weight(1f).focusRequester(captchaFocus).testTag("graduateCaptcha")
-                                )
+                                Box(Modifier.weight(1f)) {
+                                    AppTextField(
+                                        value = captcha,
+                                        onValueChange = { captcha = it },
+                                        label = "验证码",
+                                        leadingIcon = { Icon(Icons.Default.Security, null, Modifier.padding(start = 12.dp).size(20.dp), tint = MiuixTheme.colorScheme.onSurfaceVariantSummary) },
+                                        singleLine = true,
+                                        enabled = !state.busy,
+                                        keyboardOptions = KeyboardOptions(
+                                            keyboardType = KeyboardType.Ascii,
+                                            autoCorrectEnabled = false,
+                                            imeAction = ImeAction.Go
+                                        ),
+                                        keyboardActions = KeyboardActions(onGo = { submitLogin() }),
+                                        modifier = Modifier.fillMaxWidth().focusRequester(captchaFocus).testTag("graduateCaptcha")
+                                    )
+                                }
                                 Box(
                                     modifier = Modifier
                                         .size(width = 96.dp, height = 46.dp)
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                                        .background(MiuixTheme.colorScheme.surfaceContainerHighest)
                                         .clickable(enabled = !captchaLoading && !state.busy) {
                                             scope.launch { reloadCaptcha() }
                                         }
@@ -416,11 +412,11 @@ import kotlinx.coroutines.withContext
                                             filterQuality = FilterQuality.None,
                                             modifier = Modifier.fillMaxSize().padding(4.dp)
                                         )
-                                        captchaLoading -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                        captchaLoading -> CircularProgressIndicator(size = 18.dp, strokeWidth = 2.dp)
                                         else -> Text(
                                             if (captchaFailed) "点击重试" else "加载中",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            style = MiuixTheme.textStyles.footnote2,
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                         )
                                     }
                                 }
@@ -429,13 +425,17 @@ import kotlinx.coroutines.withContext
                         Reveal(state.error != null) { state.error?.let { ErrorCard(it) } }
                         val canSubmit = !state.busy && account.trim().isNotEmpty() && password.isNotEmpty() &&
                             (selectedIdentity != CampusIdentity.GRADUATE || (graduateSession != null && captcha.trim().isNotEmpty()))
-                        Button(
+                        AppPrimaryButton(
                             onClick = ::submitLogin,
                             enabled = canSubmit,
-                            shape = RoundedCornerShape(16.dp),
+                            cornerRadius = 16.dp,
                             modifier = Modifier.fillMaxWidth().height(52.dp).testTag("login")
                         ) {
-                            if (state.busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary) else Text("登录")
+                            if (state.busy) CircularProgressIndicator(
+                                size = 22.dp,
+                                strokeWidth = 2.dp,
+                                colors = ProgressIndicatorDefaults.progressIndicatorColors(foregroundColor = MiuixTheme.colorScheme.onPrimary)
+                            ) else Text("登录", color = MiuixTheme.colorScheme.onPrimary, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -455,13 +455,13 @@ import kotlinx.coroutines.withContext
                             tint = CampusSemanticColors.course(dark),
                             size = 36.dp,
                             iconSize = 20.dp,
-                            cornerRadius = 12.dp
+                            cornerRadius = 10.dp
                         )
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("其他高校 · 仅用课表", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            Text("免登录，支持自定义作息与本地排课", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("其他高校 · 仅用课表", style = MiuixTheme.textStyles.headline1, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
+                            Text("免登录，支持自定义作息与本地排课", style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                         }
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MiuixTheme.colorScheme.onSurfaceVariantActions)
                     }
                 }
                 if (BuildConfig.DEMO_ENABLED) onDemo?.let { demo ->
@@ -476,16 +476,16 @@ import kotlinx.coroutines.withContext
                         ) {
                             SemanticIconBadge(
                                 icon = Icons.Default.School,
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = MiuixTheme.colorScheme.primary,
                                 size = 36.dp,
                                 iconSize = 20.dp,
-                                cornerRadius = 12.dp
+                                cornerRadius = 10.dp
                             )
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("体验校园助手 · 调试版", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                Text("使用模拟数据预览全部界面与功能", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("体验校园助手 · 调试版", style = MiuixTheme.textStyles.headline1, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
+                                Text("使用模拟数据预览全部界面与功能", style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                             }
-                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MiuixTheme.colorScheme.onSurfaceVariantActions)
                         }
                     }
                 }
@@ -495,15 +495,15 @@ import kotlinx.coroutines.withContext
                         onDismissRequest = { openSourceLicenses = false },
                         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
                     ) {
-        ApplyDialogTransition()
+                        ApplyDialogTransition()
                         OpenSourceLicensesScreen(onBack = { openSourceLicenses = false })
                     }
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                    TextButton(onClick = { privacy = true }) { Text("隐私政策") }
-                    TextButton(onClick = { openSourceLicenses = true }) { Text("开源许可与致谢") }
+                    AppTextActionButton(onClick = { privacy = true }) { Text("隐私政策", color = MiuixTheme.colorScheme.primary) }
+                    AppTextActionButton(onClick = { openSourceLicenses = true }) { Text("开源许可与致谢", color = MiuixTheme.colorScheme.primary) }
                 }
-                onBack?.let { TextButton(onClick = it, modifier = Modifier.fillMaxWidth()) { Text("返回离线课表") } }
+                onBack?.let { AppTextActionButton(onClick = it, modifier = Modifier.fillMaxWidth()) { Text("返回离线课表", color = MiuixTheme.colorScheme.primary) } }
             }
         }
     }
@@ -584,7 +584,6 @@ private data class ScheduleEditorRequest(
     val allowedKinds: List<ScheduleItemKind> = ScheduleItemKind.entries
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun MainShell(state: UiState, model: HelperViewModel, onRelogin: () -> Unit, announcements: AnnouncementViewModel?) {
     var selectedAnnouncement by remember { mutableStateOf<com.xatune.app.data.ReceivedAnnouncement?>(null) }
     val whatsNewContext = LocalContext.current
@@ -930,8 +929,8 @@ private data class ScheduleEditorRequest(
                             NavigationBarItem(
                                 selected = tab == index,
                                 onClick = { tab = index },
-                                icon = { Icon(icons[index], null) },
-                                label = { Text(title) },
+                                icon = icons[index],
+                                label = title,
                                 modifier = Modifier.testTag("tab$index")
                             )
                         }
@@ -946,20 +945,24 @@ private data class ScheduleEditorRequest(
                     when (activeTab) {
                         0 -> Column(Modifier.fillMaxSize().statusBarsPadding()) {
                             LoadingProgress(state.busy)
-                            if (state.demo) Text("示例数据 · 未连接学校账号", Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 20.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium)
+                            if (state.demo) Text(
+                                "示例数据 · 未连接学校账号",
+                                Modifier.fillMaxWidth().background(MiuixTheme.colorScheme.secondaryVariant).padding(horizontal = 20.dp, vertical = 6.dp),
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.onSecondaryVariant
+                            )
                             Reveal(state.error != null) { state.error?.let { error ->
                                 Surface(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
-                                    shape = RoundedCornerShape(20.dp),
-                                    color = MaterialTheme.colorScheme.errorContainer
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = MiuixTheme.colorScheme.errorContainer
                                 ) {
                                     Column(Modifier.padding(14.dp)) {
-                                        Text(error, color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodySmall)
+                                        Text(error, color = MiuixTheme.colorScheme.onErrorContainer, style = MiuixTheme.textStyles.footnote1)
                                         Row {
-                                            val btnColors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer)
-                                            if (state.needsLogin) TextButton(onClick = onRelogin, colors = btnColors) { Text("重新登录") }
-                                            else if (!state.isStandalone) TextButton(onClick = model::refresh, enabled = !state.busy, colors = btnColors) { Text("重试") }
-                                            TextButton(onClick = model::clearError, colors = btnColors) { Text("收起") }
+                                            if (state.needsLogin) AppTextActionButton(onClick = onRelogin, contentColor = MiuixTheme.colorScheme.onErrorContainer) { Text("重新登录") }
+                                            else if (!state.isStandalone) AppTextActionButton(onClick = model::refresh, enabled = !state.busy, contentColor = MiuixTheme.colorScheme.onErrorContainer) { Text("重试") }
+                                            AppTextActionButton(onClick = model::clearError, contentColor = MiuixTheme.colorScheme.onErrorContainer) { Text("收起") }
                                         }
                                     }
                                 }
@@ -990,7 +993,7 @@ private data class ScheduleEditorRequest(
                                     )
                                 }
                             } else {
-                                androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+                                AppPullToRefresh(
                                     isRefreshing = state.busy,
                                     onRefresh = model::refreshHome,
                                     modifier = Modifier.weight(1f).fillMaxWidth()
@@ -1016,170 +1019,188 @@ private data class ScheduleEditorRequest(
                             }
                         }
                         1 -> Column(Modifier.fillMaxSize()) {
-                            CenterAlignedTopAppBar(
-                                title = {
-                                    SlidingSegmentedToggle(
-                                        options = listOf(
-                                            SegmentedToggleOption(SchedulePreferences.SEGMENT_TIMETABLE, "课表", "hubSegmentTimetable"),
-                                            SegmentedToggleOption(SchedulePreferences.SEGMENT_SCHEDULE, "日程", "hubSegmentSchedule")
-                                        ),
-                                        selectedIndex = if (hubSegment == SchedulePreferences.SEGMENT_SCHEDULE) 1 else 0,
-                                        onSelect = { idx ->
-                                            val key = if (idx == 1) SchedulePreferences.SEGMENT_SCHEDULE else SchedulePreferences.SEGMENT_TIMETABLE
-                                            model.setTimetableHubSegment(key)
-                                        },
-                                        itemWidth = 64.dp,
-                                        height = 36.dp
-                                    )
-                                },
-                                navigationIcon = {
-                                    if (hubSegment == SchedulePreferences.SEGMENT_TIMETABLE) {
-                                        val isNonDefaultSemester = !state.isStandalone && !state.demo &&
-                                            (state.selectedSemester != state.currentSemester || (!state.isGraduate && state.kind != TableKind.STUDENT))
-                                        Box {
-                                            IconButton(
-                                                onClick = { timetableTitleMenu = true },
-                                                enabled = !state.busy && (state.semesters.isNotEmpty() || !state.demo)
-                                            ) {
-                                                BadgedBox(badge = { if (isNonDefaultSemester) Badge() }) {
-                                                    Icon(Icons.Default.DateRange, "切换学期")
-                                                }
-                                            }
-                                            if (state.isStandalone) {
-                                                DropdownMenu(
-                                                    expanded = timetableTitleMenu,
-                                                    onDismissRequest = { timetableTitleMenu = false }
+                            Surface(
+                                color = MiuixTheme.colorScheme.surface,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .statusBarsPadding()
+                                        .height(56.dp)
+                                        .padding(horizontal = 8.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.align(Alignment.CenterStart),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        if (hubSegment == SchedulePreferences.SEGMENT_TIMETABLE) {
+                                            val isNonDefaultSemester = !state.isStandalone && !state.demo &&
+                                                (state.selectedSemester != state.currentSemester || (!state.isGraduate && state.kind != TableKind.STUDENT))
+                                            Box {
+                                                IconButton(
+                                                    onClick = { timetableTitleMenu = true },
+                                                    enabled = !state.busy && (state.semesters.isNotEmpty() || !state.demo)
                                                 ) {
-                                                    state.semesters.forEach { semester ->
-                                                        DropdownMenuItem(
-                                                            text = { Text(semester.name) },
-                                                            enabled = !state.busy,
-                                                            trailingIcon = if (semester.id == state.selectedSemester) ({ Icon(Icons.Default.Check, null, Modifier.size(18.dp)) }) else null,
+                                                    AppBadgeDot(visible = isNonDefaultSemester) {
+                                                        Icon(Icons.Default.DateRange, "切换学期", tint = MiuixTheme.colorScheme.onSurface)
+                                                    }
+                                                }
+                                                if (state.isStandalone) {
+                                                    AppDropdownMenu(
+                                                        expanded = timetableTitleMenu,
+                                                        onDismissRequest = { timetableTitleMenu = false },
+                                                        alignment = PopupPositionProvider.Align.Start
+                                                    ) {
+                                                        state.semesters.forEach { semester ->
+                                                            val selected = semester.id == state.selectedSemester
+                                                            AppDropdownMenuItem(
+                                                                text = semester.name,
+                                                                enabled = !state.busy,
+                                                                selected = selected,
+                                                                trailingIcon = if (selected) ({ Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.primary) }) else null,
+                                                                onClick = {
+                                                                    timetableTitleMenu = false
+                                                                    model.selectStandaloneSemester(semester.id)
+                                                                }
+                                                            )
+                                                        }
+                                                        HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
+                                                        AppDropdownMenuItem(
+                                                            text = "从教务系统导入",
+                                                            leadingIcon = { Icon(Icons.Default.Download, null, Modifier.size(20.dp), tint = MiuixTheme.colorScheme.onSurface) },
                                                             onClick = {
                                                                 timetableTitleMenu = false
-                                                                model.selectStandaloneSemester(semester.id)
+                                                                showUniversalImport = true
+                                                            }
+                                                        )
+                                                        AppDropdownMenuItem(
+                                                            text = "管理学期…",
+                                                            leadingIcon = { Icon(Icons.Default.EditCalendar, null, Modifier.size(20.dp), tint = MiuixTheme.colorScheme.onSurface) },
+                                                            onClick = {
+                                                                timetableTitleMenu = false
+                                                                timetableSettingsReturn = null
+                                                                page = "standaloneSemesters"
                                                             }
                                                         )
                                                     }
-                                                    HorizontalDivider()
-                                                    DropdownMenuItem(
-                                                        text = { Text("从教务系统导入") },
-                                                        leadingIcon = { Icon(Icons.Default.Download, null, Modifier.size(20.dp)) },
-                                                        onClick = {
-                                                            timetableTitleMenu = false
-                                                            showUniversalImport = true
-                                                        }
-                                                    )
-                                                    DropdownMenuItem(
-                                                        text = { Text("管理学期…") },
-                                                        leadingIcon = { Icon(Icons.Default.EditCalendar, null, Modifier.size(20.dp)) },
-                                                        onClick = {
-                                                            timetableTitleMenu = false
-                                                            timetableSettingsReturn = null
-                                                            page = "standaloneSemesters"
-                                                        }
+                                                } else {
+                                                    SemesterSplitMenu(
+                                                        expanded = timetableTitleMenu,
+                                                        onDismiss = { timetableTitleMenu = false },
+                                                        semesters = state.semesters,
+                                                        selectedId = state.selectedSemester,
+                                                        enabled = !state.busy,
+                                                        onSelect = { semester -> model.select(semester.id, state.kind) },
+                                                        selectedKind = if (!state.demo && !state.isGraduate) state.kind else null,
+                                                        showReturnCurrent = !state.demo && (state.selectedSemester != state.currentSemester || (!state.isGraduate && state.kind != TableKind.STUDENT)),
+                                                        onReturnCurrent = { model.returnToCurrentStudent() },
+                                                        onSelectKind = if (state.isGraduate) null else ({ kind -> model.select(state.selectedSemester, kind) })
                                                     )
                                                 }
-                                            } else {
-                                                SemesterSplitMenu(
-                                                    expanded = timetableTitleMenu,
-                                                    onDismiss = { timetableTitleMenu = false },
-                                                    semesters = state.semesters,
-                                                    selectedId = state.selectedSemester,
-                                                    enabled = !state.busy,
-                                                    onSelect = { semester -> model.select(semester.id, state.kind) },
-                                                    selectedKind = if (!state.demo && !state.isGraduate) state.kind else null,
-                                                    showReturnCurrent = !state.demo && (state.selectedSemester != state.currentSemester || (!state.isGraduate && state.kind != TableKind.STUDENT)),
-                                                    onReturnCurrent = { model.returnToCurrentStudent() },
-                                                    onSelectKind = if (state.isGraduate) null else ({ kind -> model.select(state.selectedSemester, kind) })
-                                                )
                                             }
                                         }
                                     }
-                                },
-                                actions = {
-                                    if (hubSegment == SchedulePreferences.SEGMENT_SCHEDULE) {
-                                        if (!state.demo) {
-                                            ChaoxingToolbarButton(
-                                                chaoxing = chaoxingState,
-                                                onClick = { openChaoxingSyncPage(null) }
-                                            )
-                                        }
-                                        IconButton(
-                                            onClick = {
-                                                val kind = if (scheduleDisplayMode == ScheduleDisplayMode.DEADLINES) {
-                                                    ScheduleItemKind.HOMEWORK
-                                                } else {
-                                                    ScheduleItemKind.EVENT
-                                                }
-                                                scheduleEditor = ScheduleEditorRequest(
-                                                    editingItem = null,
-                                                    initialKind = kind,
-                                                    initialDate = schoolToday()
-                                                )
+                                    Box(modifier = Modifier.align(Alignment.Center)) {
+                                        SlidingSegmentedToggle(
+                                            options = listOf(
+                                                SegmentedToggleOption(SchedulePreferences.SEGMENT_TIMETABLE, "课表", "hubSegmentTimetable"),
+                                                SegmentedToggleOption(SchedulePreferences.SEGMENT_SCHEDULE, "日程", "hubSegmentSchedule")
+                                            ),
+                                            selectedIndex = if (hubSegment == SchedulePreferences.SEGMENT_SCHEDULE) 1 else 0,
+                                            onSelect = { idx ->
+                                                val key = if (idx == 1) SchedulePreferences.SEGMENT_SCHEDULE else SchedulePreferences.SEGMENT_TIMETABLE
+                                                model.setTimetableHubSegment(key)
                                             },
-                                            modifier = Modifier.testTag("scheduleAddButton")
-                                        ) {
-                                            Icon(Icons.Default.Add, "新建")
-                                        }
-                                    } else {
-                                        if (state.isStandalone && isViewingOnlySelf) {
-                                            IconButton(onClick = { showUniversalImport = true }) {
-                                                Icon(Icons.Default.Download, "从教务系统导入")
-                                            }
-                                        }
-                                        if (isViewingOnlySelf && canEdit) {
-                                            IconButton(onClick = { editRequest = CourseEditRequest(EditKind.ADD) }) {
-                                                Icon(Icons.Default.Add, "添加课程")
-                                            }
-                                        } else if (soleSelectedManualPeer != null) {
-                                            IconButton(onClick = { addingManualCoursePeerId = soleSelectedManualPeer.id }) {
-                                                Icon(Icons.Default.Add, "添加课程")
-                                            }
-                                        }
-                                        Box {
-                                            IconButton(onClick = { timetableOverflow = true }) {
-                                                BadgedBox(badge = { if (canEdit && state.pendingEdits.isNotEmpty()) Badge() }) {
-                                                    Icon(Icons.Default.MoreVert, "更多选项")
-                                                }
-                                            }
-                                            DropdownMenu(expanded = timetableOverflow, onDismissRequest = { timetableOverflow = false }) {
-                                                DropdownMenuItem(
-                                                    text = { Text("多人课表") },
-                                                    leadingIcon = { Icon(Icons.Default.Groups, null, Modifier.size(20.dp)) },
-                                                    onClick = { timetableOverflow = false; showPeerSelector = true }
+                                            itemWidth = 64.dp,
+                                            height = 36.dp
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier.align(Alignment.CenterEnd),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        if (hubSegment == SchedulePreferences.SEGMENT_SCHEDULE) {
+                                            if (!state.demo) {
+                                                ChaoxingToolbarButton(
+                                                    chaoxing = chaoxingState,
+                                                    onClick = { openChaoxingSyncPage(null) }
                                                 )
-                                                if (canEdit) {
-                                                    DropdownMenuItem(
-                                                        text = {
-                                                            Text(if (state.pendingEdits.isEmpty()) "我的课表修改" else "我的课表修改 (${state.pendingEdits.size})")
-                                                        },
-                                                        leadingIcon = { Icon(Icons.Default.History, null, Modifier.size(20.dp)) },
-                                                        onClick = { timetableOverflow = false; history = true }
-                                                    )
-                                                }
-                                                if (!state.demo && !state.isStandalone && TimetableMemberID.SELF_ID in state.selectedParticipantIds) {
-                                                    DropdownMenuItem(
-                                                        text = { Text("刷新课表") },
-                                                        leadingIcon = { Icon(Icons.Default.Refresh, null, Modifier.size(20.dp)) },
-                                                        enabled = !state.busy,
-                                                        onClick = { timetableOverflow = false; model.refresh() }
-                                                    )
-                                                }
-                                                DropdownMenuItem(
-                                                    text = { Text("课程表设置") },
-                                                    leadingIcon = { Icon(Icons.Default.Settings, null, Modifier.size(20.dp)) },
-                                                    onClick = {
-                                                        timetableOverflow = false
-                                                        timetableSettingsReturn = null
-                                                        page = "timetableSettings"
+                                            }
+                                            IconButton(
+                                                onClick = {
+                                                    val kind = if (scheduleDisplayMode == ScheduleDisplayMode.DEADLINES) {
+                                                        ScheduleItemKind.HOMEWORK
+                                                    } else {
+                                                        ScheduleItemKind.EVENT
                                                     }
-                                                )
+                                                    scheduleEditor = ScheduleEditorRequest(
+                                                        editingItem = null,
+                                                        initialKind = kind,
+                                                        initialDate = schoolToday()
+                                                    )
+                                                },
+                                                modifier = Modifier.testTag("scheduleAddButton")
+                                            ) {
+                                                Icon(Icons.Default.Add, "新建", tint = MiuixTheme.colorScheme.onSurface)
+                                            }
+                                        } else {
+                                            if (state.isStandalone && isViewingOnlySelf) {
+                                                IconButton(onClick = { showUniversalImport = true }) {
+                                                    Icon(Icons.Default.Download, "从教务系统导入", tint = MiuixTheme.colorScheme.onSurface)
+                                                }
+                                            }
+                                            if (isViewingOnlySelf && canEdit) {
+                                                IconButton(onClick = { editRequest = CourseEditRequest(EditKind.ADD) }) {
+                                                    Icon(Icons.Default.Add, "添加课程", tint = MiuixTheme.colorScheme.onSurface)
+                                                }
+                                            } else if (soleSelectedManualPeer != null) {
+                                                IconButton(onClick = { addingManualCoursePeerId = soleSelectedManualPeer.id }) {
+                                                    Icon(Icons.Default.Add, "添加课程", tint = MiuixTheme.colorScheme.onSurface)
+                                                }
+                                            }
+                                            Box {
+                                                IconButton(onClick = { timetableOverflow = true }) {
+                                                    AppBadgeDot(visible = canEdit && state.pendingEdits.isNotEmpty()) {
+                                                        Icon(Icons.Default.MoreVert, "更多选项", tint = MiuixTheme.colorScheme.onSurface)
+                                                    }
+                                                }
+                                                AppDropdownMenu(expanded = timetableOverflow, onDismissRequest = { timetableOverflow = false }) {
+                                                    AppDropdownMenuItem(
+                                                        text = "多人课表",
+                                                        leadingIcon = { Icon(Icons.Default.Groups, null, Modifier.size(20.dp), tint = MiuixTheme.colorScheme.onSurface) },
+                                                        onClick = { timetableOverflow = false; showPeerSelector = true }
+                                                    )
+                                                    if (canEdit) {
+                                                        AppDropdownMenuItem(
+                                                            text = if (state.pendingEdits.isEmpty()) "我的课表修改" else "我的课表修改 (${state.pendingEdits.size})",
+                                                            leadingIcon = { Icon(Icons.Default.History, null, Modifier.size(20.dp), tint = MiuixTheme.colorScheme.onSurface) },
+                                                            onClick = { timetableOverflow = false; history = true }
+                                                        )
+                                                    }
+                                                    if (!state.demo && !state.isStandalone && TimetableMemberID.SELF_ID in state.selectedParticipantIds) {
+                                                        AppDropdownMenuItem(
+                                                            text = "刷新课表",
+                                                            leadingIcon = { Icon(Icons.Default.Refresh, null, Modifier.size(20.dp), tint = MiuixTheme.colorScheme.onSurface) },
+                                                            enabled = !state.busy,
+                                                            onClick = { timetableOverflow = false; model.refresh() }
+                                                        )
+                                                    }
+                                                    AppDropdownMenuItem(
+                                                        text = "课程表设置",
+                                                        leadingIcon = { Icon(Icons.Default.Settings, null, Modifier.size(20.dp), tint = MiuixTheme.colorScheme.onSurface) },
+                                                        onClick = {
+                                                            timetableOverflow = false
+                                                            timetableSettingsReturn = null
+                                                            page = "timetableSettings"
+                                                        }
+                                                    )
+                                                }
                                             }
                                         }
                                     }
                                 }
-                            )
+                            }
                             if (hubSegment == SchedulePreferences.SEGMENT_SCHEDULE) {
                                 Box(Modifier.weight(1f).fillMaxWidth()) {
                                     ScheduleScreen(
@@ -1199,58 +1220,62 @@ private data class ScheduleEditorRequest(
                                     )
                                 }
                             } else {
-                            LoadingProgress(state.busy)
-                            if (state.demo) Text("示例数据 · 未连接学校账号", Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 20.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium)
-                            Reveal(state.error != null) { state.error?.let { error ->
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
-                                    shape = RoundedCornerShape(20.dp),
-                                    color = MaterialTheme.colorScheme.errorContainer
-                                ) {
-                                    Column(Modifier.padding(14.dp)) {
-                                        Text(error, color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodySmall)
-                                        Row {
-                                            val btnColors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer)
-                                            if (state.needsLogin) TextButton(onClick = onRelogin, colors = btnColors) { Text("重新登录") }
-                                            else if (!state.isStandalone) TextButton(onClick = model::refresh, enabled = !state.busy, colors = btnColors) { Text("重试") }
-                                            TextButton(onClick = model::clearError, colors = btnColors) { Text("收起") }
+                                LoadingProgress(state.busy)
+                                if (state.demo) Text(
+                                    "示例数据 · 未连接学校账号",
+                                    Modifier.fillMaxWidth().background(MiuixTheme.colorScheme.secondaryVariant).padding(horizontal = 20.dp, vertical = 6.dp),
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = MiuixTheme.colorScheme.onSecondaryVariant
+                                )
+                                Reveal(state.error != null) { state.error?.let { error ->
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = MiuixTheme.colorScheme.errorContainer
+                                    ) {
+                                        Column(Modifier.padding(14.dp)) {
+                                            Text(error, color = MiuixTheme.colorScheme.onErrorContainer, style = MiuixTheme.textStyles.footnote1)
+                                            Row {
+                                                if (state.needsLogin) AppTextActionButton(onClick = onRelogin, contentColor = MiuixTheme.colorScheme.onErrorContainer) { Text("重新登录") }
+                                                else if (!state.isStandalone) AppTextActionButton(onClick = model::refresh, enabled = !state.busy, contentColor = MiuixTheme.colorScheme.onErrorContainer) { Text("重试") }
+                                                AppTextActionButton(onClick = model::clearError, contentColor = MiuixTheme.colorScheme.onErrorContainer) { Text("收起") }
+                                            }
                                         }
                                     }
+                                } }
+                                if (state.isStandalone) {
+                                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                                        TimetableScreen(
+                                            state = state,
+                                            model = model,
+                                            onCourse = { courseDetail = it },
+                                            onDualSelect = { dualSelection = it },
+                                            onGroupSelect = { groupSelection = it },
+                                            onOpenPeerSelector = { showPeerSelector = true },
+                                            onOpenCommonFree = { showCommonFree = true },
+                                            onImportTimetable = { showUniversalImport = true },
+                                            onAddCourse = { editRequest = CourseEditRequest(EditKind.ADD) }
+                                        )
+                                    }
+                                } else {
+                                    AppPullToRefresh(
+                                        isRefreshing = state.busy,
+                                        onRefresh = model::refresh,
+                                        modifier = Modifier.weight(1f).fillMaxWidth()
+                                    ) {
+                                        TimetableScreen(
+                                            state = state,
+                                            model = model,
+                                            onCourse = { courseDetail = it },
+                                            onDualSelect = { dualSelection = it },
+                                            onGroupSelect = { groupSelection = it },
+                                            onOpenPeerSelector = { showPeerSelector = true },
+                                            onOpenCommonFree = { showCommonFree = true },
+                                            onImportTimetable = { showUniversalImport = true },
+                                            onAddCourse = { editRequest = CourseEditRequest(EditKind.ADD) }
+                                        )
+                                    }
                                 }
-                            } }
-                            if (state.isStandalone) {
-                                Box(Modifier.weight(1f).fillMaxWidth()) {
-                                    TimetableScreen(
-                                        state = state,
-                                        model = model,
-                                        onCourse = { courseDetail = it },
-                                        onDualSelect = { dualSelection = it },
-                                        onGroupSelect = { groupSelection = it },
-                                        onOpenPeerSelector = { showPeerSelector = true },
-                                        onOpenCommonFree = { showCommonFree = true },
-                                        onImportTimetable = { showUniversalImport = true },
-                                        onAddCourse = { editRequest = CourseEditRequest(EditKind.ADD) }
-                                    )
-                                }
-                            } else {
-                                androidx.compose.material3.pulltorefresh.PullToRefreshBox(
-                                    isRefreshing = state.busy,
-                                    onRefresh = model::refresh,
-                                    modifier = Modifier.weight(1f).fillMaxWidth()
-                                ) {
-                                    TimetableScreen(
-                                        state = state,
-                                        model = model,
-                                        onCourse = { courseDetail = it },
-                                        onDualSelect = { dualSelection = it },
-                                        onGroupSelect = { groupSelection = it },
-                                        onOpenPeerSelector = { showPeerSelector = true },
-                                        onOpenCommonFree = { showCommonFree = true },
-                                        onImportTimetable = { showUniversalImport = true },
-                                        onAddCourse = { editRequest = CourseEditRequest(EditKind.ADD) }
-                                    )
-                                }
-                            }
                             }
                         }
                         else -> {
@@ -1319,58 +1344,59 @@ private data class ScheduleEditorRequest(
         var draft by remember(campusState.account, offerClasses, offerExams) { mutableStateOf(campusState.reminders) }
         var leadMenu by remember(campusState.account, offerClasses, offerExams) { mutableStateOf(false) }
         val leadOptions = listOf(5, 10, 15, 20, 30, 45, 60)
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { model.campus?.acknowledgeReminders(offerClasses, enable = false) },
-            title = { Text(if (offerClasses) "上课提醒" else "考试提醒") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (offerClasses) {
-                        Text("使用当前学期的学生课表缓存安排课前通知，可在提醒设置中随时调整。")
-                        Box {
-                            OutlinedButton(onClick = { leadMenu = true }) { Text("上课前 ${draft.classLead} 分钟") }
-                            DropdownMenu(expanded = leadMenu, onDismissRequest = { leadMenu = false }) {
-                                leadOptions.forEach { minutes ->
-                                    DropdownMenuItem(text = { Text("$minutes 分钟") }, onClick = {
-                                        leadMenu = false
-                                        draft = draft.copy(classLead = minutes)
-                                    })
-                                }
+            title = if (offerClasses) "上课提醒" else "考试提醒",
+            confirmText = "开启提醒",
+            onConfirm = {
+                model.campus?.acknowledgeReminders(offerClasses, enable = true, draft = draft)
+                if (android.os.Build.VERSION.SDK_INT >= 33 && !com.xatune.app.platform.SystemCoordinator.notificationsAllowed(reminderContext))
+                    reminderPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            },
+            dismissText = "先不用",
+            onDismissButton = { model.campus?.acknowledgeReminders(offerClasses, enable = false) }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (offerClasses) {
+                    Text("使用当前学期的学生课表缓存安排课前通知，可在提醒设置中随时调整。", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                    Box {
+                        AppOutlinedButton(onClick = { leadMenu = true }) { Text("上课前 ${draft.classLead} 分钟", color = MiuixTheme.colorScheme.onSurface) }
+                        AppDropdownMenu(expanded = leadMenu, onDismissRequest = { leadMenu = false }, alignment = PopupPositionProvider.Align.Start) {
+                            leadOptions.forEach { minutes ->
+                                AppDropdownMenuItem(text = "$minutes 分钟", selected = minutes == draft.classLead, onClick = {
+                                    leadMenu = false
+                                    draft = draft.copy(classLead = minutes)
+                                })
                             }
                         }
-                    } else {
-                        Text("根据当前学期的考试安排发送考前通知，可在提醒设置中随时调整。")
-                        GroupedSection {
-                            item { shape ->
-                                GroupedToggleRow(shape, "前一天提醒", "${"%02d:%02d".format(draft.eveMinutes / 60, draft.eveMinutes % 60)}", draft.eve, { draft = draft.copy(eve = it) })
-                            }
-                            item { shape ->
-                                GroupedToggleRow(shape, "当天早晨提醒", "${"%02d:%02d".format(draft.morningMinutes / 60, draft.morningMinutes % 60)}", draft.morning, { draft = draft.copy(morning = it) })
-                            }
-                            item { shape ->
-                                GroupedToggleRow(shape, "考前提醒", "开考前 ${draft.examLead} 分钟", draft.before, { draft = draft.copy(before = it) })
-                            }
+                    }
+                } else {
+                    Text("根据当前学期的考试安排发送考前通知，可在提醒设置中随时调整。", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                    GroupedSection {
+                        item { shape ->
+                            GroupedToggleRow(shape, "前一天提醒", "${"%02d:%02d".format(draft.eveMinutes / 60, draft.eveMinutes % 60)}", draft.eve, { draft = draft.copy(eve = it) })
                         }
-                        if (draft.before) Box {
-                            OutlinedButton(onClick = { leadMenu = true }) { Text("开考前 ${draft.examLead} 分钟") }
-                            DropdownMenu(expanded = leadMenu, onDismissRequest = { leadMenu = false }) {
-                                leadOptions.forEach { minutes ->
-                                    DropdownMenuItem(text = { Text("$minutes 分钟") }, onClick = {
-                                        leadMenu = false
-                                        draft = draft.copy(examLead = minutes)
-                                    })
-                                }
+                        item { shape ->
+                            GroupedToggleRow(shape, "当天早晨提醒", "${"%02d:%02d".format(draft.morningMinutes / 60, draft.morningMinutes % 60)}", draft.morning, { draft = draft.copy(morning = it) })
+                        }
+                        item { shape ->
+                            GroupedToggleRow(shape, "考前提醒", "开考前 ${draft.examLead} 分钟", draft.before, { draft = draft.copy(before = it) })
+                        }
+                    }
+                    if (draft.before) Box {
+                        AppOutlinedButton(onClick = { leadMenu = true }) { Text("开考前 ${draft.examLead} 分钟", color = MiuixTheme.colorScheme.onSurface) }
+                        AppDropdownMenu(expanded = leadMenu, onDismissRequest = { leadMenu = false }, alignment = PopupPositionProvider.Align.Start) {
+                            leadOptions.forEach { minutes ->
+                                AppDropdownMenuItem(text = "$minutes 分钟", selected = minutes == draft.examLead, onClick = {
+                                    leadMenu = false
+                                    draft = draft.copy(examLead = minutes)
+                                })
                             }
                         }
                     }
                 }
-            },
-            confirmButton = { TextButton(onClick = {
-                model.campus?.acknowledgeReminders(offerClasses, enable = true, draft = draft)
-                if (android.os.Build.VERSION.SDK_INT >= 33 && !com.xatune.app.platform.SystemCoordinator.notificationsAllowed(reminderContext))
-                    reminderPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-            }) { Text("开启提醒") } },
-            dismissButton = { TextButton(onClick = { model.campus?.acknowledgeReminders(offerClasses, enable = false) }) { Text("先不用") } }
-        )
+            }
+        }
     }
     LaunchedEffect(
         whatsNewBlocking,
@@ -1451,7 +1477,7 @@ private data class ScheduleEditorRequest(
                 )
                 val ownerTint = manualPeer?.let { PeerPalette.color(it.colorIndex) }
                     ?: detail.ownerName?.let { name -> state.peerTimetables.firstOrNull { it.nickname == name }?.let { PeerPalette.color(it.colorIndex) } }
-                    ?: MaterialTheme.colorScheme.onSurfaceVariant
+                    ?: MiuixTheme.colorScheme.onSurfaceVariantSummary
                 ContentCard(
                     modifier = Modifier.fillMaxWidth(),
                     tint = courseTint
@@ -1478,21 +1504,22 @@ private data class ScheduleEditorRequest(
                                 StatusPill(text = owner, color = ownerTint)
                             }
                             if (selected.weeksText.isNotBlank()) {
-                                StatusPill(text = selected.weeksText, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                StatusPill(text = selected.weeksText, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                             }
                         }
                         Text(
                             selected.name,
-                            style = if (isConflictItem) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold
+                            style = if (isConflictItem) MiuixTheme.textStyles.title4 else MiuixTheme.textStyles.title3,
+                            fontWeight = FontWeight.Bold,
+                            color = MiuixTheme.colorScheme.onSurface
                         )
                         Text(
                             "周${weekdayLabelFor(selected.day)} · ${Periods.range(selected, state.periodSchedule)} · ${selected.room.ifEmpty { "未提供教室" }}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                         )
                         if (!detail.readOnly) {
-                            FilledTonalButton(
+                            Button(
                                 onClick = {
                                     dismiss()
                                     scheduleEditor = ScheduleEditorRequest(
@@ -1500,16 +1527,16 @@ private data class ScheduleEditorRequest(
                                         initialCourseName = selected.name
                                     )
                                 },
-                                shape = CircleShape,
-                                colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = courseTint.copy(alpha = if (dark) 0.22f else 0.14f),
+                                cornerRadius = 24.dp,
+                                colors = ButtonDefaults.buttonColors(
+                                    color = courseTint.copy(alpha = if (dark) 0.22f else 0.14f),
                                     contentColor = courseTint
                                 ),
                                 modifier = Modifier.fillMaxWidth().height(44.dp).testTag("courseAddHomeworkButton")
                             ) {
-                                Icon(Icons.Default.Checklist, null, Modifier.size(18.dp))
+                                Icon(Icons.Default.Checklist, null, Modifier.size(18.dp), tint = courseTint)
                                 Spacer(Modifier.width(8.dp))
-                                Text("为此课程添加作业 / 待办", fontWeight = FontWeight.SemiBold)
+                                Text("为此课程添加作业 / 待办", fontWeight = FontWeight.SemiBold, color = courseTint)
                             }
                         }
                     }
@@ -1520,7 +1547,7 @@ private data class ScheduleEditorRequest(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         CardHeader(title = "详细信息", icon = Icons.Default.Info, tint = courseTint)
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
                         detail.ownerName?.let { owner ->
                             DetailInfoRow(label = "成员", value = owner, icon = Icons.Default.People)
                         }
@@ -1554,29 +1581,29 @@ private data class ScheduleEditorRequest(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        FilledTonalButton(
+                        AppSecondaryButton(
                             onClick = {
                                 editRequest = CourseEditRequest(EditKind.MOVE, selected)
                                 dismiss()
                             },
-                            shape = CircleShape,
+                            cornerRadius = 24.dp,
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("修改课程")
+                            Text("修改课程", color = MiuixTheme.colorScheme.onSecondaryVariant)
                         }
-                        FilledTonalButton(
+                        Button(
                             onClick = {
                                 editRequest = CourseEditRequest(EditKind.REMOVE, selected)
                                 dismiss()
                             },
-                            shape = CircleShape,
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
-                                contentColor = MaterialTheme.colorScheme.error
+                            cornerRadius = 24.dp,
+                            colors = ButtonDefaults.buttonColors(
+                                color = MiuixTheme.colorScheme.errorContainer,
+                                contentColor = MiuixTheme.colorScheme.error
                             ),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("移除课程")
+                            Text("移除课程", color = MiuixTheme.colorScheme.error)
                         }
                     }
                 } else if (detail.readOnly && manualPeer != null) {
@@ -1584,29 +1611,29 @@ private data class ScheduleEditorRequest(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        FilledTonalButton(
+                        AppSecondaryButton(
                             onClick = {
                                 editingManualCourse = manualPeer.id to selected
                                 dismiss()
                             },
-                            shape = CircleShape,
+                            cornerRadius = 24.dp,
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("编辑课程")
+                            Text("编辑课程", color = MiuixTheme.colorScheme.onSecondaryVariant)
                         }
-                        FilledTonalButton(
+                        Button(
                             onClick = {
                                 model.removeManualPeerCourse(manualPeer.id, selected.occurrenceIds)
                                 dismiss()
                             },
-                            shape = CircleShape,
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
-                                contentColor = MaterialTheme.colorScheme.error
+                            cornerRadius = 24.dp,
+                            colors = ButtonDefaults.buttonColors(
+                                color = MiuixTheme.colorScheme.errorContainer,
+                                contentColor = MiuixTheme.colorScheme.error
                             ),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("删除课程")
+                            Text("删除课程", color = MiuixTheme.colorScheme.error)
                         }
                     }
                 }
@@ -1639,7 +1666,7 @@ private data class ScheduleEditorRequest(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("课程冲突", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                        Text("课程冲突", style = MiuixTheme.textStyles.title3, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
                         StatusPill(text = "共 ${resolvedBlocks.size} 门重叠", color = rememberHarmonizedSemantic(CampusSemanticColors.warning(dark)))
                     }
                     resolvedBlocks.forEach { selected ->
@@ -1877,21 +1904,17 @@ private data class ScheduleEditorRequest(
     }
 
     crossSemesterSavedPeer?.let { savedPeer ->
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { crossSemesterSavedPeer = null },
-            title = { Text("已归档到对应学期") },
-            text = { Text("「${savedPeer.nickname}」的课表属于 ${savedPeer.semesterName}，已自动归档到该学期。") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        crossSemesterSavedPeer = null
-                        model.selectSemesterAndPeer(savedPeer.semesterId, savedPeer.id)
-                    }
-                ) { Text("切换查看") }
+            title = "已归档到对应学期",
+            summary = "「${savedPeer.nickname}」的课表属于 ${savedPeer.semesterName}，已自动归档到该学期。",
+            confirmText = "切换查看",
+            onConfirm = {
+                crossSemesterSavedPeer = null
+                model.selectSemesterAndPeer(savedPeer.semesterId, savedPeer.id)
             },
-            dismissButton = {
-                TextButton(onClick = { crossSemesterSavedPeer = null }) { Text("稍后") }
-            }
+            dismissText = "稍后",
+            onDismissButton = { crossSemesterSavedPeer = null }
         )
     }
 
@@ -1946,58 +1969,66 @@ private data class ScheduleEditorRequest(
             skipPartiallyExpanded = true,
             footer = { sheet ->
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(onClick = sheet.dismiss, shape = CircleShape, modifier = Modifier.weight(1f)) { Text("取消") }
-                    Button(
+                    AppOutlinedButton(onClick = sheet.dismiss, cornerRadius = 24.dp, modifier = Modifier.weight(1f)) { Text("取消", color = MiuixTheme.colorScheme.onSurface) }
+                    AppPrimaryButton(
                         onClick = {
                             sheet.hideKeyboard()
                             model.calibrate(date)
                             sheet.dismiss()
                         },
-                        shape = CircleShape,
+                        cornerRadius = 24.dp,
                         modifier = Modifier.weight(1f)
-                    ) { Text("保存日期") }
+                    ) { Text("保存日期", color = MiuixTheme.colorScheme.onPrimary) }
                 }
             }
         ) { sheet ->
             ContentCard(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box {
-                        OutlinedButton(onClick = { weekMenu = true }, shape = CircleShape, modifier = Modifier.fillMaxWidth().testTag("actualWeek")) {
-                            Text("现在实际是第 $actualWeek 周")
+                        AppOutlinedButton(onClick = { weekMenu = true }, cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth().testTag("actualWeek")) {
+                            Text("现在实际是第 $actualWeek 周", color = MiuixTheme.colorScheme.onSurface)
                             Spacer(Modifier.width(4.dp))
-                            Icon(Icons.Default.ArrowDropDown, null)
+                            Icon(Icons.Default.ArrowDropDown, null, tint = MiuixTheme.colorScheme.onSurface)
                         }
-                        DropdownMenu(weekMenu, { weekMenu = false }) {
+                        AppDropdownMenu(weekMenu, { weekMenu = false }, alignment = PopupPositionProvider.Align.Start) {
                             (1..30).forEach { value ->
-                                DropdownMenuItem(text = { Text("第 $value 周") }, onClick = {
-                                    actualWeek = value
-                                    date = mondayForWeek(value).toString()
-                                    weekMenu = false
-                                })
+                                AppDropdownMenuItem(
+                                    text = "第 $value 周",
+                                    selected = value == actualWeek,
+                                    onClick = {
+                                        actualWeek = value
+                                        date = mondayForWeek(value).toString()
+                                        weekMenu = false
+                                    }
+                                )
                             }
                         }
                     }
-                    FilledTonalButton(
+                    AppSecondaryButton(
                         onClick = {
                             model.calibrateWeek(actualWeek)
                             sheet.dismiss()
                         },
-                        shape = CircleShape,
+                        cornerRadius = 24.dp,
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("按这个周次校正") }
+                    ) { Text("按这个周次校正", color = MiuixTheme.colorScheme.onSecondaryVariant) }
                 }
             }
-            OutlinedTextField(
+            AppTextField(
                 value = date,
                 onValueChange = { date = it },
-                label = { Text("第一周周一") },
-                supportingText = { Text("日期格式 yyyy-MM-dd；仅修改本地周次。") },
+                label = "第一周周一",
+                supportingText = "日期格式 yyyy-MM-dd；仅修改本地周次。",
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
             )
         }
     }
 }
 
-@Composable internal fun ErrorCard(message: String) { Surface(modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.medium) { Text(message, Modifier.padding(14.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer) } }
+@Composable
+internal fun ErrorCard(message: String) {
+    Surface(modifier = Modifier.fillMaxWidth(), color = MiuixTheme.colorScheme.errorContainer, shape = RoundedCornerShape(12.dp)) {
+        Text(message, Modifier.padding(14.dp), style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onErrorContainer)
+    }
+}

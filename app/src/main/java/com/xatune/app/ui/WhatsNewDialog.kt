@@ -4,25 +4,16 @@ import android.content.Context
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.EventNote
-import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.DashboardCustomize
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.ViewWeek
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,9 +27,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.xatune.app.BuildConfig
+import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 data class WhatsNewHighlight(
     val id: String,
@@ -79,8 +70,8 @@ data class WhatsNewRelease(
                     id = "m3-expressive",
                     icon = Icons.Default.AutoAwesome,
                     color = Blue,
-                    title = "Material 3 Expressive 全新视觉",
-                    detail = "统一扁平 tonal 卡片、语义色徽章、波浪进度条与弹簧按压和 Tab 切换动效。"
+                    title = "Miuix 全新视觉",
+                    detail = "全面切换 HyperOS 风格 Miuix 组件库，统一分组卡片、语义色徽章、底部弹窗与流畅弹簧动效。"
                 ),
                 WhatsNewHighlight(
                     id = "home-cards",
@@ -117,7 +108,7 @@ data class WhatsNewRelease(
                     category = "新增",
                     color = Blue,
                     items = listOf(
-                        "升级 Material 3 Expressive 主题与全局动效（ExpressiveTabContent、波浪进度条、按压微缩）。",
+                        "全面切换至 Miuix 界面组件库与 HyperOS 分组卡片、顶栏、底栏、对话框及底部弹窗。",
                         "首页新增焦点课程卡，并在「设置 → 通用 → 首页卡片」支持 6 类卡片开关与拖拽排序。",
                         "校园页新增可拖拽排序的「常用」快捷卡片、关键词搜索与常用网站胶囊。",
                         "课表编辑支持同周多时段批量调课、改教室与移除。"
@@ -201,7 +192,6 @@ object WhatsNewStore {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WhatsNewDialog(
     release: WhatsNewRelease = WhatsNewRelease.Current,
@@ -213,7 +203,7 @@ fun WhatsNewDialog(
     AppModalBottomSheet(
         onDismissRequest = onContinue,
         skipPartiallyExpanded = true,
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = MiuixTheme.colorScheme.surface
     ) { dismiss ->
         Box(
             modifier = Modifier
@@ -282,10 +272,10 @@ private fun WhatsNewOverviewContent(
             Spacer(Modifier.height(24.dp))
             Text(
                 text = release.title,
-                style = MaterialTheme.typography.headlineLarge,
+                style = MiuixTheme.textStyles.title1,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onSurface
+                color = MiuixTheme.colorScheme.onSurface
             )
             Spacer(Modifier.height(24.dp))
 
@@ -315,14 +305,14 @@ private fun WhatsNewOverviewContent(
                             ) {
                                 Text(
                                     text = item.title,
-                                    style = MaterialTheme.typography.titleMedium,
+                                    style = MiuixTheme.textStyles.headline1,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = MiuixTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = item.detail,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MiuixTheme.textStyles.body2,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     lineHeight = 20.sp
                                 )
                             }
@@ -343,40 +333,41 @@ private fun WhatsNewOverviewContent(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                FilledTonalButton(
+                AppSecondaryButton(
                     onClick = onShowChangelog,
-                    shape = CircleShape,
+                    cornerRadius = 24.dp,
                     modifier = Modifier.weight(1f).height(46.dp).testTag("whatsNewFullChangelog")
                 ) {
-                    Icon(Icons.Default.Description, null, Modifier.size(18.dp))
+                    Icon(Icons.Default.Description, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.onSecondaryVariant)
                     Spacer(Modifier.width(6.dp))
-                    Text("完整日志", maxLines = 1)
+                    Text("完整日志", maxLines = 1, color = MiuixTheme.colorScheme.onSecondaryVariant)
                 }
 
-                FilledTonalButton(
+                Button(
                     onClick = onOpenSupport,
-                    shape = CircleShape,
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = heartColor.copy(alpha = if (isSystemInDarkTheme()) 0.20f else 0.13f),
+                    cornerRadius = 24.dp,
+                    colors = ButtonDefaults.buttonColors(
+                        color = heartColor.copy(alpha = if (isSystemInDarkTheme()) 0.22f else 0.14f),
                         contentColor = heartColor
                     ),
                     modifier = Modifier.weight(1f).height(46.dp).testTag("whatsNewSupport")
                 ) {
-                    Icon(Icons.Default.Favorite, null, Modifier.size(18.dp))
+                    Icon(Icons.Default.Favorite, null, Modifier.size(18.dp), tint = heartColor)
                     Spacer(Modifier.width(6.dp))
-                    Text("赞助支持", maxLines = 1)
+                    Text("赞助支持", maxLines = 1, color = heartColor)
                 }
             }
 
-            Button(
+            AppPrimaryButton(
                 onClick = onContinue,
-                shape = CircleShape,
+                cornerRadius = 24.dp,
                 modifier = Modifier.fillMaxWidth().height(50.dp).testTag("whatsNewContinue")
             ) {
                 Text(
                     text = "继续",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
+                    style = MiuixTheme.textStyles.headline1,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MiuixTheme.colorScheme.onPrimary
                 )
             }
         }
@@ -402,7 +393,6 @@ private fun List<WhatsNewChangelogSection>.flattenEntries(): List<FlatChangelogE
         }
     }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun WhatsNewFullChangelogContent(
     release: WhatsNewRelease,
@@ -412,17 +402,11 @@ private fun WhatsNewFullChangelogContent(
     val recentEntries = remember(release) { release.recentUpdateSections.flattenEntries() }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = { Text("完整日志", fontWeight = FontWeight.SemiBold) },
-            navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
-                }
-            },
-            windowInsets = WindowInsets(0, 0, 0, 0),
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.surface
-            )
+        SmallTopAppBar(
+            title = "完整日志",
+            navigationIcon = { AppBackIconButton(onClick = onBack) },
+            defaultWindowInsetsPadding = false,
+            color = MiuixTheme.colorScheme.surface
         )
 
         LazyColumn(
@@ -433,8 +417,8 @@ private fun WhatsNewFullChangelogContent(
             item {
                 Text(
                     text = release.version,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
                 )
             }
@@ -445,7 +429,7 @@ private fun WhatsNewFullChangelogContent(
                             WhatsNewChangelogRow(entry)
                             if (index < currentEntries.lastIndex) {
                                 HorizontalDivider(
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                    color = MiuixTheme.colorScheme.dividerLine
                                 )
                             }
                         }
@@ -457,8 +441,8 @@ private fun WhatsNewFullChangelogContent(
                 item {
                     Text(
                         text = release.recentUpdatesTitle,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 4.dp)
                     )
                 }
@@ -469,7 +453,7 @@ private fun WhatsNewFullChangelogContent(
                                 WhatsNewChangelogRow(entry)
                                 if (index < recentEntries.lastIndex) {
                                     HorizontalDivider(
-                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                        color = MiuixTheme.colorScheme.dividerLine
                                     )
                                 }
                             }
@@ -493,8 +477,8 @@ private fun WhatsNewChangelogRow(entry: FlatChangelogEntry) {
             }
             append(entry.text)
         },
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurface,
+        style = MiuixTheme.textStyles.body2,
+        color = MiuixTheme.colorScheme.onSurface,
         lineHeight = 22.sp,
         modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)
     )

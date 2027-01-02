@@ -1,4 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.xatune.app.ui
 
 import android.content.ClipData
@@ -42,21 +41,12 @@ import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -154,16 +144,16 @@ fun PeerSelectorSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("多人课表", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    Text(modeSummary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("多人课表", style = MiuixTheme.textStyles.title4, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
+                    Text(modeSummary, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                 }
-                TextButton(onClick = dismiss) { Text("完成") }
+                AppTextActionButton(onClick = dismiss) { Text("完成") }
             }
 
             // 成员列表
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = MiuixTheme.colorScheme.surfaceContainer,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column {
@@ -178,7 +168,7 @@ fun PeerSelectorSheet(
                     peers.forEach { peer ->
                         HorizontalDivider(
                             modifier = Modifier.padding(start = 42.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                            color = MiuixTheme.colorScheme.dividerLine
                         )
                         var menuOpen by remember(peer.id) { mutableStateOf(false) }
                         Row(
@@ -198,31 +188,32 @@ fun PeerSelectorSheet(
                                     Icon(
                                         Icons.Default.MoreHoriz,
                                         contentDescription = "更多操作",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                     )
                                 }
-                                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                AppDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                                     if (peer.isManualPeer) {
-                                        DropdownMenuItem(
-                                            text = { Text("管理课程") },
-                                            leadingIcon = { Icon(Icons.Default.CalendarMonth, null, Modifier.size(20.dp)) },
+                                        AppDropdownMenuItem(
+                                            text = "管理课程",
+                                            leadingIcon = { Icon(Icons.Default.CalendarMonth, null, Modifier.size(20.dp), tint = MiuixTheme.colorScheme.onSurface) },
                                             onClick = { menuOpen = false; dismiss(); onOpenManualManage(peer) }
                                         )
                                     }
-                                    DropdownMenuItem(
-                                        text = { Text("扫码更新课表") },
-                                        leadingIcon = { Icon(Icons.Default.QrCodeScanner, null, Modifier.size(20.dp)) },
+                                    AppDropdownMenuItem(
+                                        text = "扫码更新课表",
+                                        leadingIcon = { Icon(Icons.Default.QrCodeScanner, null, Modifier.size(20.dp), tint = MiuixTheme.colorScheme.onSurface) },
                                         onClick = { menuOpen = false; dismiss(); onOpenScanner(peer) }
                                     )
-                                    DropdownMenuItem(
-                                        text = { Text("备注与配色") },
-                                        leadingIcon = { Icon(Icons.Default.Palette, null, Modifier.size(20.dp)) },
+                                    AppDropdownMenuItem(
+                                        text = "备注与配色",
+                                        leadingIcon = { Icon(Icons.Default.Palette, null, Modifier.size(20.dp), tint = MiuixTheme.colorScheme.onSurface) },
                                         onClick = { menuOpen = false; onEditPeer(peer) }
                                     )
-                                    DropdownMenuItem(
-                                        text = { Text("移除课表", color = MaterialTheme.colorScheme.error) },
+                                    AppDropdownMenuItem(
+                                        text = "移除课表",
+                                        textColor = MiuixTheme.colorScheme.error,
                                         leadingIcon = {
-                                            Icon(Icons.Default.Delete, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.error)
+                                            Icon(Icons.Default.Delete, null, Modifier.size(20.dp), tint = MiuixTheme.colorScheme.error)
                                         },
                                         onClick = { menuOpen = false; pendingDeletePeer = peer }
                                     )
@@ -239,8 +230,8 @@ fun PeerSelectorSheet(
                 } else {
                     "勾选 1 人看单人课表，勾选 2 人进入双人同屏对比，勾选 3 人及以上自动切换多人查空课。"
                 },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.padding(horizontal = 4.dp)
             )
 
@@ -260,15 +251,15 @@ fun PeerSelectorSheet(
                         Icon(Icons.Default.EventAvailable, null, tint = freeGreen)
                         Text(
                             text = "查看第 $week 周共同空课",
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = MiuixTheme.textStyles.body1,
                             fontWeight = FontWeight.Medium,
                             color = freeGreen,
                             modifier = Modifier.weight(1f)
                         )
                         Text(
                             text = "$commonFreeCount 个时段",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                         )
                     }
                 }
@@ -277,13 +268,13 @@ fun PeerSelectorSheet(
             // 添加与共享操作
             Text(
                 text = "添加与共享",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.padding(horizontal = 4.dp)
             )
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = MiuixTheme.colorScheme.surfaceContainer,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column {
@@ -292,14 +283,14 @@ fun PeerSelectorSheet(
                     }
                     HorizontalDivider(
                         modifier = Modifier.padding(start = 52.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                        color = MiuixTheme.colorScheme.dividerLine
                     )
                     PeerActionRow(Icons.Default.PersonAdd, "手动添加外校课表") {
                         dismiss(); onOpenManualCreate()
                     }
                     HorizontalDivider(
                         modifier = Modifier.padding(start = 52.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                        color = MiuixTheme.colorScheme.dividerLine
                     )
                     PeerActionRow(Icons.Default.QrCode2, "展示我的课表二维码") {
                         dismiss(); onOpenShare()
@@ -308,8 +299,8 @@ fun PeerSelectorSheet(
             }
             Text(
                 text = "外校同学也可下载 XATune 使用单课表功能，直接通过二维码导入课表。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.padding(horizontal = 4.dp)
             )
         }
@@ -317,28 +308,17 @@ fun PeerSelectorSheet(
 
     // 移除成员二次确认
     pendingDeletePeer?.let { target ->
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { pendingDeletePeer = null },
-            title = { Text("移除「${target.nickname}」的课表？") },
-            text = {
-                Text(
-                    if (target.isManualPeer) "移除后该成员手动录入的所有课程将被删除，且无法恢复。"
-                    else "移除后可随时重新扫码导入。"
-                )
+            title = "移除「${target.nickname}」的课表？",
+            summary = if (target.isManualPeer) "移除后该成员手动录入的所有课程将被删除，且无法恢复。" else "移除后可随时重新扫码导入。",
+            confirmText = "确认移除",
+            confirmDestructive = true,
+            onConfirm = {
+                onDeletePeer(target)
+                pendingDeletePeer = null
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onDeletePeer(target)
-                        pendingDeletePeer = null
-                    }
-                ) {
-                    Text("确认移除", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingDeletePeer = null }) { Text("取消") }
-            }
+            dismissText = "取消"
         )
     }
 }
@@ -367,13 +347,13 @@ private fun MemberCheckRow(
                 .background(dotColor)
         )
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(name, style = MiuixTheme.textStyles.body1, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
+            Text(subtitle, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
         }
         Icon(
             imageVector = if (selected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
             contentDescription = if (selected) "已选中" else "未选中",
-            tint = if (selected) dotColor else MaterialTheme.colorScheme.outline
+            tint = if (selected) dotColor else MiuixTheme.colorScheme.outline
         )
     }
 }
@@ -388,8 +368,8 @@ private fun PeerActionRow(icon: ImageVector, title: String, onClick: () -> Unit)
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
-        Text(title, style = MaterialTheme.typography.bodyLarge)
+        Icon(icon, null, tint = MiuixTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+        Text(title, style = MiuixTheme.textStyles.body1, color = MiuixTheme.colorScheme.onSurface)
     }
 }
 
@@ -462,8 +442,8 @@ fun PeerImportConfirmDialog(
         onDismissRequest = onDismiss,
         skipPartiallyExpanded = true,
         headerActions = { sheet ->
-            TextButton(onClick = sheet.dismiss) { Text("取消") }
-            TextButton(
+            AppTextActionButton(onClick = sheet.dismiss) { Text("取消") }
+            AppTextActionButton(
                 onClick = {
                     sheet.hideKeyboard()
                     val cleanName = nickname.trim().ifEmpty { payload.nickname }
@@ -488,7 +468,7 @@ fun PeerImportConfirmDialog(
                     sheet.dismiss()
                 }
             ) {
-                Text(if (targetExisting == null) "保存" else "更新")
+                Text(if (targetExisting == null) "保存" else "更新", fontWeight = FontWeight.SemiBold)
             }
         }
     ) { _ ->
@@ -499,7 +479,7 @@ fun PeerImportConfirmDialog(
                 if (targetExisting != null) {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                        color = MiuixTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -507,8 +487,8 @@ fun PeerImportConfirmDialog(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Default.Sync, null, tint = MaterialTheme.colorScheme.primary)
-                            Text("将更新「${targetExisting.nickname}」当前学期的课表。", style = MaterialTheme.typography.bodyMedium)
+                            Icon(Icons.Default.Sync, null, tint = MiuixTheme.colorScheme.primary)
+                            Text("将更新「${targetExisting.nickname}」当前学期的课表。", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onTertiaryContainer)
                         }
                     }
                 }
@@ -516,7 +496,7 @@ fun PeerImportConfirmDialog(
                 if (isExternalSemester) {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                        color = MiuixTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -524,10 +504,11 @@ fun PeerImportConfirmDialog(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Default.Info, null, tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Default.Info, null, tint = MiuixTheme.colorScheme.primary)
                             Text(
                                 "已归入当前学期「$activeSemesterName」，可直接同屏对比或查空课。",
-                                style = MaterialTheme.typography.bodyMedium
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onTertiaryContainer
                             )
                         }
                     }
@@ -546,16 +527,17 @@ fun PeerImportConfirmDialog(
                             Icon(Icons.Default.Warning, null, tint = warnTint)
                             Text(
                                 "该课表属于「${payload.semesterName}」，保存后将按学期归档到对应学期。",
-                                style = MaterialTheme.typography.bodyMedium
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onSurface
                             )
                         }
                     }
                 }
 
-                Text("课表信息", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("课表信息", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    color = MiuixTheme.colorScheme.surfaceContainer,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -579,19 +561,19 @@ fun PeerImportConfirmDialog(
                     }
                 }
 
-                Text("本地备注与配色", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedTextField(
+                Text("本地备注与配色", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                AppTextField(
                     value = nickname,
                     onValueChange = { nickname = if (it.length > 20) it.take(20) else it },
-                    label = { Text("昵称") },
+                    label = "昵称",
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 if (isExternalSemester || schoolName.trim().isNotEmpty()) {
-                    OutlinedTextField(
+                    AppTextField(
                         value = schoolName,
                         onValueChange = { schoolName = if (it.length > 24) it.take(24) else it },
-                        label = { Text("学校名称（选填）") },
+                        label = "学校名称（选填）",
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -600,15 +582,16 @@ fun PeerImportConfirmDialog(
 
                 if (isExternalSemester || payload.weekOneMonday != null || weekOffset != 0) {
                     Spacer(Modifier.height(4.dp))
-                    Text("开学周次", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("开学周次", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                     Box {
-                        OutlinedButton(onClick = { offsetMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
-                            Text("周次对齐：${PeerTimetable.weekOffsetLabel(weekOffset)}")
+                        AppOutlinedButton(onClick = { offsetMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text("周次对齐：${PeerTimetable.weekOffsetLabel(weekOffset)}", color = MiuixTheme.colorScheme.onSurface)
                         }
-                        DropdownMenu(expanded = offsetMenuOpen, onDismissRequest = { offsetMenuOpen = false }) {
+                        AppDropdownMenu(expanded = offsetMenuOpen, onDismissRequest = { offsetMenuOpen = false }) {
                             (-6..6).forEach { offset ->
-                                DropdownMenuItem(
-                                    text = { Text(PeerTimetable.weekOffsetLabel(offset)) },
+                                AppDropdownMenuItem(
+                                    text = PeerTimetable.weekOffsetLabel(offset),
+                                    selected = offset == weekOffset,
                                     onClick = { offsetMenuOpen = false; weekOffset = offset }
                                 )
                             }
@@ -624,8 +607,8 @@ fun PeerImportConfirmDialog(
                     }
                     Text(
                         text = footerText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                     )
                 }
         }
@@ -650,8 +633,8 @@ fun PeerEditDialog(
         onDismissRequest = onDismiss,
         skipPartiallyExpanded = true,
         headerActions = { sheet ->
-            TextButton(onClick = sheet.dismiss) { Text("取消") }
-            TextButton(
+            AppTextActionButton(onClick = sheet.dismiss) { Text("取消") }
+            AppTextActionButton(
                 onClick = {
                     sheet.hideKeyboard()
                     val clean = nickname.trim().ifEmpty { peer.nickname }
@@ -663,39 +646,40 @@ fun PeerEditDialog(
                     )
                     sheet.dismiss()
                 }
-            ) { Text("保存") }
+            ) { Text("保存", fontWeight = FontWeight.SemiBold) }
         }
     ) { _ ->
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-                OutlinedTextField(
+                AppTextField(
                     value = nickname,
                     onValueChange = { nickname = if (it.length > 20) it.take(20) else it },
-                    label = { Text("昵称") },
+                    label = "昵称",
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
+                AppTextField(
                     value = schoolName,
                     onValueChange = { schoolName = if (it.length > 24) it.take(24) else it },
-                    label = { Text("学校名称（选填）") },
+                    label = "学校名称（选填）",
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 PeerColorPickerRow(colorIndex = colorIndex, onSelect = { colorIndex = it })
 
                 Spacer(Modifier.height(4.dp))
-                Text("开学周次", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("开学周次", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                 Box {
-                    OutlinedButton(onClick = { offsetMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text("周次对齐：${PeerTimetable.weekOffsetLabel(weekOffset)}")
+                    AppOutlinedButton(onClick = { offsetMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text("周次对齐：${PeerTimetable.weekOffsetLabel(weekOffset)}", color = MiuixTheme.colorScheme.onSurface)
                     }
-                    DropdownMenu(expanded = offsetMenuOpen, onDismissRequest = { offsetMenuOpen = false }) {
+                    AppDropdownMenu(expanded = offsetMenuOpen, onDismissRequest = { offsetMenuOpen = false }) {
                         (-6..6).forEach { offset ->
-                            DropdownMenuItem(
-                                text = { Text(PeerTimetable.weekOffsetLabel(offset)) },
+                            AppDropdownMenuItem(
+                                text = PeerTimetable.weekOffsetLabel(offset),
+                                selected = offset == weekOffset,
                                 onClick = { offsetMenuOpen = false; weekOffset = offset }
                             )
                         }
@@ -704,8 +688,8 @@ fun PeerEditDialog(
                 val mondayHint = peer.weekOneMonday?.let { "对方第 1 周周一：$it。" }.orEmpty()
                 Text(
                     text = "${mondayHint}查看本机教学周时，将自动按此偏移展示对方的对应周次课程。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                 )
         }
     }
@@ -734,10 +718,11 @@ fun DualSlotDetailSheet(
             ) {
                 Text(
                     text = "周${selection.weekdayLabel} ${selection.periodText}",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold
+                    style = MiuixTheme.textStyles.title4,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MiuixTheme.colorScheme.onSurface
                 )
-                TextButton(onClick = dismiss) { Text("完成") }
+                AppTextActionButton(onClick = dismiss) { Text("完成") }
             }
 
             DualParticipantDetailSection(selection.first, selection.firstBlocks)
@@ -756,11 +741,11 @@ private fun DualParticipantDetailSection(participant: TimetableParticipant, bloc
                     .clip(CircleShape)
                     .background(PeerPalette.color(participant.colorIndex))
             )
-            Text(participant.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(participant.name, style = MiuixTheme.textStyles.subtitle, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
         }
         Surface(
             shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            color = MiuixTheme.colorScheme.surfaceContainer,
             modifier = Modifier.fillMaxWidth()
         ) {
             if (blocks.isEmpty()) {
@@ -771,31 +756,31 @@ private fun DualParticipantDetailSection(participant: TimetableParticipant, bloc
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(Icons.Default.CheckCircle, null, tint = freeGreen, modifier = Modifier.size(18.dp))
-                    Text("此时段无课", color = freeGreen, style = MaterialTheme.typography.bodyMedium)
+                    Text("此时段无课", color = freeGreen, style = MiuixTheme.textStyles.body2)
                 }
             } else {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     blocks.forEachIndexed { index, block ->
-                        if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                        if (index > 0) HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(block.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text(block.name, style = MiuixTheme.textStyles.headline1, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
                             Text(
                                 "周${block.weekdayLabel} ${block.periodText} · ${block.weeksText}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                             )
                             if (block.room.isNotEmpty() || block.teacher.isNotEmpty()) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                     if (block.room.isNotEmpty()) {
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            Icon(Icons.Default.LocationOn, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            Text(block.room, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Icon(Icons.Default.LocationOn, null, Modifier.size(14.dp), tint = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                                            Text(block.room, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                                         }
                                     }
                                     if (block.teacher.isNotEmpty()) {
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            Icon(Icons.Default.Person, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            Text(block.teacher, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Icon(Icons.Default.Person, null, Modifier.size(14.dp), tint = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                                            Text(block.teacher, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                                         }
                                     }
                                 }
@@ -831,18 +816,19 @@ fun GroupSlotDetailSheet(
             ) {
                 Text(
                     text = "周${run.weekdayLabel} ${run.periodText}",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold
+                    style = MiuixTheme.textStyles.title4,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MiuixTheme.colorScheme.onSurface
                 )
-                TextButton(onClick = dismiss) { Text("完成") }
+                AppTextActionButton(onClick = dismiss) { Text("完成") }
             }
 
             if (run.freeParticipants.isNotEmpty()) {
                 val freeGreen = rememberHarmonizedSemantic(CampusSemanticColors.success(androidx.compose.foundation.isSystemInDarkTheme()))
-                Text("此时空闲（${run.freeParticipants.size} 人）", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("此时空闲（${run.freeParticipants.size} 人）", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    color = MiuixTheme.colorScheme.surfaceContainer,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -858,8 +844,8 @@ fun GroupSlotDetailSheet(
                                         .clip(CircleShape)
                                         .background(PeerPalette.color(participant.colorIndex))
                                 )
-                                Text(participant.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                                Text("空闲", style = MaterialTheme.typography.labelMedium, color = freeGreen)
+                                Text(participant.name, modifier = Modifier.weight(1f), style = MiuixTheme.textStyles.body1, color = MiuixTheme.colorScheme.onSurface)
+                                Text("空闲", style = MiuixTheme.textStyles.footnote1, color = freeGreen)
                             }
                         }
                     }
@@ -867,15 +853,15 @@ fun GroupSlotDetailSheet(
             }
 
             if (run.busyEntries.isNotEmpty()) {
-                Text("此时有课（${run.busyEntries.size} 人）", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("此时有课（${run.busyEntries.size} 人）", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    color = MiuixTheme.colorScheme.surfaceContainer,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         run.busyEntries.forEachIndexed { index, entry ->
-                            if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                            if (index > 0) HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Box(
@@ -884,16 +870,16 @@ fun GroupSlotDetailSheet(
                                             .clip(CircleShape)
                                             .background(PeerPalette.color(entry.participant.colorIndex))
                                     )
-                                    Text(entry.participant.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                    Text(entry.participant.name, style = MiuixTheme.textStyles.subtitle, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
                                 }
                                 entry.blocks.forEach { block ->
                                     Column(Modifier.padding(start = 18.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(block.name, style = MaterialTheme.typography.bodyMedium)
+                                        Text(block.name, style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurface)
                                         val details = listOf(block.periodText, block.room, block.teacher)
                                             .filter { it.isNotEmpty() }
                                             .joinToString(" · ")
                                         if (details.isNotEmpty()) {
-                                            Text(details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(details, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                                         }
                                     }
                                 }
@@ -938,9 +924,9 @@ fun CommonFreeSlotsSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("第 $week 周共同空课", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                Text("第 $week 周共同空课", style = MiuixTheme.textStyles.title4, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(
+                    AppTextActionButton(
                         enabled = slots.isNotEmpty(),
                         onClick = {
                             val summary = MultiTimetablePlanner.formatCommonFreeSummary(
@@ -959,16 +945,17 @@ fun CommonFreeSlotsSheet(
                             }
                         }
                     ) {
-                        Icon(if (copied) Icons.Default.Check else Icons.Default.ContentCopy, null, Modifier.size(16.dp))
+                        val copyTint = if (slots.isNotEmpty()) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.disabledOnSurface
+                        Icon(if (copied) Icons.Default.Check else Icons.Default.ContentCopy, null, Modifier.size(16.dp), tint = copyTint)
                         Spacer(Modifier.width(4.dp))
                         Text(if (copied) "已复制" else "复制")
                     }
-                    TextButton(onClick = dismiss) { Text("完成") }
+                    AppTextActionButton(onClick = dismiss) { Text("完成") }
                 }
             }
 
             // 参与成员胶囊
-            Text("参与成员（${participants.size} 人）", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("参与成员（${participants.size} 人）", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -979,7 +966,7 @@ fun CommonFreeSlotsSheet(
                     Row(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                            .background(MiuixTheme.colorScheme.surfaceContainerHighest)
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -990,7 +977,7 @@ fun CommonFreeSlotsSheet(
                                 .clip(CircleShape)
                                 .background(PeerPalette.color(participant.colorIndex))
                         )
-                        Text(participant.name, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
+                        Text(participant.name, style = MiuixTheme.textStyles.footnote1, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
                     }
                 }
             }
@@ -998,7 +985,7 @@ fun CommonFreeSlotsSheet(
             if (groupedByDay.isEmpty()) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    color = MiuixTheme.colorScheme.surfaceContainer,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -1008,35 +995,35 @@ fun CommonFreeSlotsSheet(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("暂无全员共同空课", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                        Text("暂无全员共同空课", style = MiuixTheme.textStyles.headline1, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
                         Text(
                             "第 $week 周内暂无所有成员同时无课的节次",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                         )
                     }
                 }
             } else {
                 groupedByDay.forEach { (_, daySlots) ->
                     val weekday = daySlots.first().weekdayLabel
-                    Text("周$weekday", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("周$weekday", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        color = MiuixTheme.colorScheme.surfaceContainer,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             daySlots.forEachIndexed { idx, slot ->
-                                if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                                if (idx > 0) HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(slot.periodText, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                                    Text(slot.periodText, style = MiuixTheme.textStyles.body1, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
                                     val span = Periods.range(slot.startPeriod, slot.endPeriod, periodSchedule)
                                     if (span.isNotEmpty()) {
-                                        Text(span, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(span, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                                     }
                                 }
                             }
@@ -1055,7 +1042,7 @@ private fun LabeledInfoRow(label: String, value: String) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+        Text(label, style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+        Text(value, style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
     }
 }

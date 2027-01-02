@@ -1,19 +1,19 @@
 package com.xatune.app.ui
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Restore
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.xatune.app.model.*
+import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 fun CalendarCorrectionEditor(
@@ -35,17 +35,17 @@ fun CalendarCorrectionEditor(
         skipPartiallyExpanded = true,
         sheetTestTag = "calendarEditor",
         headerActions = { sheet ->
-            TextButton(onClick = sheet.dismiss, enabled = !busy) { Text("取消") }
+            TextButton(text = "取消", onClick = sheet.dismiss, enabled = !busy)
             TextButton(
+                text = "保存",
                 onClick = {
                     sheet.hideKeyboard()
                     save(draft)
                 },
                 enabled = error == null && !busy,
+                colors = ButtonDefaults.textButtonColorsPrimary(),
                 modifier = Modifier.testTag("saveCalendar")
-            ) {
-                Text("保存")
-            }
+            )
         }
     ) { _ ->
         spans.forEachIndexed { index, span ->
@@ -60,7 +60,7 @@ fun CalendarCorrectionEditor(
                     CardHeader(
                         title = span.label.ifBlank { "学期 ${index + 1}" },
                         icon = Icons.Default.CalendarMonth,
-                        tint = CampusSemanticColors.holiday(androidx.compose.foundation.isSystemInDarkTheme()),
+                        tint = CampusSemanticColors.holiday(isSystemInDarkTheme()),
                         trailingContent = {
                             IconButton(
                                 onClick = { spans = spans.filterIndexed { i, _ -> i != index } },
@@ -69,75 +69,81 @@ fun CalendarCorrectionEditor(
                                 Icon(
                                     Icons.Default.Delete,
                                     contentDescription = "删除学期",
-                                    tint = MaterialTheme.colorScheme.error,
+                                    tint = MiuixTheme.colorScheme.error,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
                     )
-                    OutlinedTextField(
-                        span.label,
-                        { update(span.copy(label = it)) },
-                        label = { Text("学期名称") },
+                    AppTextField(
+                        value = span.label,
+                        onValueChange = { update(span.copy(label = it)) },
+                        label = "学期名称",
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        cornerRadius = 12.dp,
                         modifier = Modifier.fillMaxWidth().testTag("calendarLabel$index")
                     )
-                    OutlinedTextField(
-                        span.start,
-                        { update(span.copy(start = it)) },
-                        label = { Text("开学日期（yyyy-MM-dd）") },
+                    AppTextField(
+                        value = span.start,
+                        onValueChange = { update(span.copy(start = it)) },
+                        label = "开学日期（yyyy-MM-dd）",
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        cornerRadius = 12.dp,
                         modifier = Modifier.fillMaxWidth().testTag("calendarStart$index")
                     )
-                    OutlinedTextField(
-                        span.end,
-                        { update(span.copy(end = it)) },
-                        label = { Text("结课日期（yyyy-MM-dd）") },
+                    AppTextField(
+                        value = span.end,
+                        onValueChange = { update(span.copy(end = it)) },
+                        label = "结课日期（yyyy-MM-dd）",
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        cornerRadius = 12.dp,
                         modifier = Modifier.fillMaxWidth().testTag("calendarEnd$index")
                     )
                 }
             }
         }
-        FilledTonalButton(
+        AppSecondaryButton(
             onClick = { spans = spans + SemesterSpan("", "", "") },
-            shape = CircleShape,
+            cornerRadius = 999.dp,
             modifier = Modifier.fillMaxWidth().testTag("addCalendarSemester")
         ) {
-            Icon(Icons.Default.Add, null, Modifier.size(18.dp))
+            Icon(Icons.Default.Add, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.onSecondaryVariant)
             Spacer(Modifier.width(6.dp))
-            Text("新增学期")
+            Text("新增学期", color = MiuixTheme.colorScheme.onSecondaryVariant)
         }
         ContentCard(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                OutlinedTextField(
-                    notes,
-                    { notes = it },
-                    label = { Text("备注") },
-                    shape = RoundedCornerShape(12.dp),
+                AppTextField(
+                    value = notes,
+                    onValueChange = { notes = it },
+                    label = "备注",
+                    singleLine = false,
+                    cornerRadius = 12.dp,
                     modifier = Modifier.fillMaxWidth().testTag("calendarNotes")
                 )
-                TextButton(
+                AppTextActionButton(
                     onClick = {
                         spans = original.semesters
                         notes = original.notes.orEmpty().joinToString("\n")
                     },
                     modifier = Modifier.testTag("restoreCalendar")
                 ) {
-                    Icon(Icons.Default.Restore, null, Modifier.size(18.dp))
+                    Icon(Icons.Default.Restore, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.primary)
                     Spacer(Modifier.width(6.dp))
-                    Text("恢复识别结果")
+                    Text("恢复识别结果", color = MiuixTheme.colorScheme.primary)
                 }
             }
         }
         error?.let {
-            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("calendarError"))
+            Text(
+                it,
+                color = MiuixTheme.colorScheme.error,
+                style = MiuixTheme.textStyles.footnote1,
+                modifier = Modifier.testTag("calendarError")
+            )
         }
     }
 }

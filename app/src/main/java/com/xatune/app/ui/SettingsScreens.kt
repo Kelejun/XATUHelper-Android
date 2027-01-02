@@ -7,11 +7,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.EventNote
-import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +29,8 @@ import com.xatune.app.data.UpdateChannel
 import com.xatune.app.data.UpdateServer
 import com.xatune.app.model.*
 import com.xatune.app.platform.CheckinLocationPreferences
+import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -42,7 +41,6 @@ private val settingsQqGroupJoinUrl = "https://qm.qq.com/q/k1mGynJlrW"
 private fun settingsTime(at: Long): String =
     Instant.ofEpochMilli(at).atZone(SchoolZone).format(DateTimeFormatter.ofPattern("MM-dd HH:mm"))
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     state: UiState,
@@ -92,7 +90,7 @@ fun SettingsScreen(
     var statisticsEnabled by remember { mutableStateOf(statistics.enabled) }
     var versionTaps by remember { mutableIntStateOf(0) }
     val dark = isSystemInDarkTheme()
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = MiuixScrollBehavior()
     val studentName = state.academic[academicKey(AcademicKind.PLAN, "all")]?.data?.plan?.studentName?.trim().orEmpty()
 
     LaunchedEffect(state.account, studentName, state.isStandalone, state.isGraduate) {
@@ -102,15 +100,12 @@ fun SettingsScreen(
     }
 
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(
-                title = { Text("设置", fontWeight = FontWeight.SemiBold) },
+            TopAppBar(
+                title = "设置",
                 navigationIcon = {
                     if (showBack) {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
-                        }
+                        AppBackIconButton(onClick = onBack)
                     }
                 },
                 scrollBehavior = scrollBehavior
@@ -119,14 +114,17 @@ fun SettingsScreen(
     ) { padding ->
         ResponsiveWidthBox(modifier = Modifier.padding(padding).fillMaxSize()) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize().testTag("settings"),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                    .testTag("settings"),
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 item {
                     ContentCard(
                         modifier = Modifier.fillMaxWidth(),
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = MiuixTheme.colorScheme.primary
                     ) {
                         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             Row(
@@ -135,7 +133,7 @@ fun SettingsScreen(
                             ) {
                                 SemanticIconBadge(
                                     icon = Icons.Default.AccountCircle,
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    tint = MiuixTheme.colorScheme.primary,
                                     size = 48.dp,
                                     iconSize = 30.dp,
                                     cornerRadius = 16.dp
@@ -148,34 +146,38 @@ fun SettingsScreen(
                                             state.isGraduate -> "研究生账号"
                                             else -> studentName.ifEmpty { "未获取姓名" }
                                         },
-                                        style = MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.SemiBold
+                                        style = MiuixTheme.textStyles.title4,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MiuixTheme.colorScheme.onSurface
                                     )
                                     if (state.isStandalone) {
                                         Text(
                                             "免登录单课表模式 · 本地数据独立保存",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            style = MiuixTheme.textStyles.body2,
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                         )
                                     } else {
                                         SelectionContainer {
                                             Text(
                                                 "学号：${if (state.demo) "—" else state.account.ifEmpty { "—" }}",
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                style = MiuixTheme.textStyles.body2,
+                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                             )
                                         }
                                     }
                                 }
                             }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                            HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.65f))
                             if (state.isStandalone) {
-                                OutlinedButton(
+                                AppOutlinedButton(
                                     onClick = onSwitchToCampusLogin,
                                     enabled = !state.busy,
                                     modifier = Modifier.fillMaxWidth().testTag("switchToCampusLogin")
                                 ) {
-                                    Text("切换到西安工大登录")
+                                    Text(
+                                        "切换到西安工大登录",
+                                        color = if (!state.busy) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.disabledOnSurface
+                                    )
                                 }
                             } else {
                                 if (state.isGraduate && onManageGraduateCas != null) {
@@ -183,7 +185,7 @@ fun SettingsScreen(
                                         onClick = onManageGraduateCas,
                                         enabled = !state.busy,
                                         shape = RoundedCornerShape(12.dp),
-                                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                                        color = MiuixTheme.colorScheme.surface.copy(alpha = 0.72f),
                                         modifier = Modifier.fillMaxWidth().testTag("graduateCasBindEntry")
                                     ) {
                                         Row(
@@ -193,26 +195,26 @@ fun SettingsScreen(
                                         ) {
                                             Text(
                                                 "统一身份认证",
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.Medium
+                                                style = MiuixTheme.textStyles.body2,
+                                                fontWeight = FontWeight.Medium,
+                                                color = MiuixTheme.colorScheme.onSurface
                                             )
                                             Text(
                                                 if (state.graduateCasBound) "已绑定" else "未绑定",
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = if (state.graduateCasBound) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                                style = MiuixTheme.textStyles.body2,
+                                                color = if (state.graduateCasBound) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary
                                             )
                                         }
                                     }
                                 }
-                                OutlinedButton(
+                                AppOutlinedButton(
                                     onClick = { confirmLogout = true },
                                     enabled = !state.busy,
-                                    modifier = Modifier.fillMaxWidth().testTag("logout"),
-                                    colors = ButtonDefaults.outlinedButtonColors(
-                                        contentColor = MaterialTheme.colorScheme.error
-                                    )
+                                    borderColor = MiuixTheme.colorScheme.error.copy(alpha = 0.6f),
+                                    contentColor = MiuixTheme.colorScheme.error,
+                                    modifier = Modifier.fillMaxWidth().testTag("logout")
                                 ) {
-                                    Text("退出登录")
+                                    Text("退出登录", color = MiuixTheme.colorScheme.error)
                                 }
                             }
                         }
@@ -496,7 +498,7 @@ fun SettingsScreen(
                         ) {
                             if (BuildConfig.WEB_DIAGNOSTICS) {
                                 item { shape ->
-                                    Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                                    Surface(shape = shape, color = MiuixTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                                         Box(Modifier.padding(14.dp)) { WebDiagnosticExport() }
                                     }
                                 }
@@ -514,11 +516,12 @@ fun SettingsScreen(
                             }
                             if (state.showDiagnostics) {
                                 item { shape ->
-                                    Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                                    Surface(shape = shape, color = MiuixTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                             Text(
                                                 diagnosticSummary(state),
-                                                style = MaterialTheme.typography.bodySmall,
+                                                style = MiuixTheme.textStyles.footnote1,
+                                                color = MiuixTheme.colorScheme.onSurface,
                                                 modifier = Modifier.testTag("diagnostics")
                                             )
                                             DiagnosticExport("设置") { diagnosticSummary(state) }
@@ -570,17 +573,15 @@ fun SettingsScreen(
 
     if (privacy) PrivacyPolicyDialog { privacy = false }
     if (confirmLogout) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { confirmLogout = false },
-            icon = { Icon(Icons.AutoMirrored.Filled.Logout, null) },
-            title = { Text("退出登录？") },
-            text = { Text("将清除此设备上的账号、登录状态、课表和教务缓存。") },
-            confirmButton = {
-                TextButton(onClick = { confirmLogout = false; onLogout() }) { Text("确认退出") }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmLogout = false }) { Text("取消") }
-            }
+            title = "退出登录？",
+            summary = "将清除此设备上的账号、登录状态、课表和教务缓存。",
+            confirmText = "确认退出",
+            confirmDestructive = true,
+            onConfirm = { confirmLogout = false; onLogout() },
+            dismissText = "取消",
+            onDismissButton = { confirmLogout = false }
         )
     }
 }
@@ -597,7 +598,7 @@ private fun AnnouncementSettingsGroup(
         item { shape ->
             Surface(
                 shape = shape,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = MiuixTheme.colorScheme.surfaceContainer,
                 modifier = Modifier.fillMaxWidth().clickable(enabled = latest != null) { latest?.let(onOpen) }
             ) {
                 Row(
@@ -607,16 +608,24 @@ private fun AnnouncementSettingsGroup(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        color = MiuixTheme.colorScheme.secondaryVariant,
+                        contentColor = MiuixTheme.colorScheme.onSecondaryVariant
                     ) {
                         Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.Campaign, null, Modifier.size(20.dp))
+                            Icon(Icons.Default.Campaign, null, Modifier.size(20.dp), tint = MiuixTheme.colorScheme.onSecondaryVariant)
                         }
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("最新公告", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(latest?.announcement?.title ?: "暂无公告", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            "最新公告",
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        )
+                        Text(
+                            latest?.announcement?.title ?: "暂无公告",
+                            style = MiuixTheme.textStyles.body1,
+                            color = MiuixTheme.colorScheme.onSurface
+                        )
                     }
                 }
             }
@@ -633,7 +642,6 @@ private fun AnnouncementSettingsGroup(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TimetableSettingsScreen(
     state: UiState,
@@ -645,22 +653,22 @@ fun TimetableSettingsScreen(
     onPeriodSchedule: (() -> Unit)? = null,
     onManageSemesters: (() -> Unit)? = null
 ) {
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = MiuixScrollBehavior()
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(
-                title = { Text("课程表设置", fontWeight = FontWeight.SemiBold) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
-                },
+            TopAppBar(
+                title = "课程表设置",
+                navigationIcon = { AppBackIconButton(onClick = onBack) },
                 scrollBehavior = scrollBehavior
             )
         }
     ) { padding ->
         ResponsiveWidthBox(modifier = Modifier.padding(padding).fillMaxSize()) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize().testTag("timetableSettings"),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                    .testTag("timetableSettings"),
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
@@ -773,7 +781,6 @@ fun TimetableSettingsScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InformationUpdatesScreen(
     state: UiState,
@@ -782,22 +789,22 @@ fun InformationUpdatesScreen(
     onAutoElectric: (Boolean) -> Unit,
     onReducedInformationUpdates: (Boolean) -> Unit
 ) {
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = MiuixScrollBehavior()
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(
-                title = { Text("信息更新", fontWeight = FontWeight.SemiBold) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
-                },
+            TopAppBar(
+                title = "信息更新",
+                navigationIcon = { AppBackIconButton(onClick = onBack) },
                 scrollBehavior = scrollBehavior
             )
         }
     ) { padding ->
         ResponsiveWidthBox(modifier = Modifier.padding(padding).fillMaxSize()) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize().testTag("informationUpdates"),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                    .testTag("informationUpdates"),
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
@@ -838,7 +845,6 @@ fun InformationUpdatesScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppUpdatesScreen(
     update: UpdateUi,
@@ -849,22 +855,22 @@ fun AppUpdatesScreen(
     onAutomaticUpdates: (Boolean) -> Unit,
     onCheckUpdates: () -> Unit
 ) {
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = MiuixScrollBehavior()
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(
-                title = { Text("应用更新", fontWeight = FontWeight.SemiBold) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
-                },
+            TopAppBar(
+                title = "应用更新",
+                navigationIcon = { AppBackIconButton(onClick = onBack) },
                 scrollBehavior = scrollBehavior
             )
         }
     ) { padding ->
         ResponsiveWidthBox(modifier = Modifier.padding(padding).fillMaxSize()) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize().testTag("appUpdates"),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                    .testTag("appUpdates"),
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
@@ -874,7 +880,7 @@ fun AppUpdatesScreen(
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 SemanticIconBadge(
                                     icon = Icons.Default.SystemUpdate,
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    tint = MiuixTheme.colorScheme.primary,
                                     size = 48.dp,
                                     iconSize = 24.dp,
                                     cornerRadius = 16.dp
@@ -882,17 +888,18 @@ fun AppUpdatesScreen(
                                 Column {
                                     Text(
                                         "XATune ${BuildConfig.VERSION_NAME} (${BuildConfig.GIT_COMMIT})",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold
+                                        style = MiuixTheme.textStyles.headline1,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MiuixTheme.colorScheme.onSurface
                                     )
                                     Text(
                                         "西安工业大学校园助手 · Android",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        style = MiuixTheme.textStyles.footnote1,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                     )
                                 }
                             }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
                             UpdateSettingsPanel(
                                 update = update,
                                 onChannel = onUpdateChannel,

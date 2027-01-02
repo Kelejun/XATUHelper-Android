@@ -28,8 +28,9 @@ import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,7 +47,6 @@ import com.xatune.app.model.*
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 
@@ -65,7 +65,7 @@ fun scheduleKindAccent(kind: ScheduleItemKind): Color {
 @Composable
 fun DeadlineCheckCircle(
     checked: Boolean,
-    accent: Color = MaterialTheme.colorScheme.primary,
+    accent: Color = MiuixTheme.colorScheme.primary,
     uncheckedTint: Color = accent.copy(alpha = 0.72f),
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
@@ -153,7 +153,7 @@ private fun defaultStartMillis(initialDate: LocalDate, nowMillis: Long): Long {
 private fun defaultDeadlineMillis(initialDate: LocalDate): Long =
     initialDate.atTime(23, 59).atZone(SchoolZone).toInstant().toEpochMilli()
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ScheduleItemEditorSheet(
     editingItem: ScheduleItem? = null,
@@ -289,21 +289,22 @@ fun ScheduleItemEditorSheet(
                     },
                     modifier = Modifier.testTag("scheduleEditorEdit")
                 ) {
-                    Icon(Icons.Default.Edit, "编辑")
+                    Icon(Icons.Default.Edit, "编辑", tint = MiuixTheme.colorScheme.onSurface)
                 }
             } else {
                 if (normalizedEditing != null && isEditing) {
                     TextButton(
+                        text = "取消",
                         onClick = {
                             scope.hideKeyboard()
                             isEditing = false
                         }
-                    ) {
-                        Text("取消")
-                    }
+                    )
                 }
                 TextButton(
+                    text = "保存",
                     enabled = canSave,
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
                     onClick = {
                         scope.hideKeyboard()
                         val now = System.currentTimeMillis()
@@ -406,9 +407,7 @@ fun ScheduleItemEditorSheet(
                         }
                     },
                     modifier = Modifier.testTag("scheduleEditorSave")
-                ) {
-                    Text("保存", fontWeight = FontWeight.SemiBold)
-                }
+                )
             }
         }
     ) { _ ->
@@ -449,7 +448,7 @@ fun ScheduleItemEditorSheet(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("数据来源：学习通自动同步", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
+                    Text("数据来源：学习通自动同步", style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
                     normalizedEditing.remoteStatusText?.takeIf { it.isNotBlank() }?.let { st ->
                         val stColor = if (st == "待批阅") rememberHarmonizedSemantic(CampusSemanticColors.awaitingReview(dark)) else onlineAccent
                         StatusPill(text = st, color = stColor)
@@ -490,25 +489,29 @@ fun ScheduleItemEditorSheet(
             }
         }
 
-        OutlinedTextField(
+        AppTextField(
             value = title,
             onValueChange = { title = it },
-            label = { Text(if (kind == ScheduleItemKind.CUSTOM_EXAM || kind == ScheduleItemKind.ONLINE_EXAM) "考试名称" else "标题") },
+            label = if (kind == ScheduleItemKind.CUSTOM_EXAM || kind == ScheduleItemKind.ONLINE_EXAM) "考试名称" else "标题",
             singleLine = true,
             modifier = Modifier.fillMaxWidth().testTag("scheduleTitleInput")
         )
 
         if (kind.isDeadlineBased) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
+                AppTextField(
                     value = courseName,
                     onValueChange = { courseName = it },
-                    label = { Text("关联课程（可选）") },
+                    label = "关联课程（可选）",
                     singleLine = true,
                     trailingIcon = {
                         if (rankedCourses.isNotEmpty()) {
                             IconButton(onClick = { showCoursePicker = true }) {
-                                Icon(Icons.AutoMirrored.Filled.FormatListBulleted, "选择课程")
+                                Icon(
+                                    Icons.AutoMirrored.Filled.FormatListBulleted,
+                                    "选择课程",
+                                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                )
                             }
                         }
                     },
@@ -521,18 +524,19 @@ fun ScheduleItemEditorSheet(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         items(rankedCourses.take(6), key = { it }) { candidate ->
-                            FilterChip(
+                            AppFilterChip(
                                 selected = courseName.trim().equals(candidate, ignoreCase = true),
                                 onClick = {
                                     courseName = if (courseName.trim().equals(candidate, ignoreCase = true)) "" else candidate
                                 },
-                                label = { Text(candidate, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                label = candidate
                             )
                         }
                         item(key = "__all__") {
-                            AssistChip(
+                            AppFilterChip(
+                                selected = false,
                                 onClick = { showCoursePicker = true },
-                                label = { Text("全部 (${rankedCourses.size})") }
+                                label = "全部 (${rankedCourses.size})"
                             )
                         }
                     }
@@ -549,10 +553,10 @@ fun ScheduleItemEditorSheet(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("全天", style = MaterialTheme.typography.bodyLarge)
+                            Text("全天", style = MiuixTheme.textStyles.body1, color = MiuixTheme.colorScheme.onSurface)
                             Switch(checked = isAllDay, onCheckedChange = { isAllDay = it })
                         }
-                        HorizontalDivider()
+                        HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
                         DateTimePickerRow(
                             label = "开始时间",
                             value = formatScheduleDateTime(startMillis, isAllDay),
@@ -570,7 +574,7 @@ fun ScheduleItemEditorSheet(
                             value = formatScheduleDateTime(startMillis, false),
                             onClick = { pickingDateMillis = startMillis; pickingTarget = "start" }
                         )
-                        HorizontalDivider()
+                        HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
                         DateTimePickerRow(
                             label = "结束时间",
                             value = formatScheduleDateTime(endMillis, false),
@@ -584,7 +588,7 @@ fun ScheduleItemEditorSheet(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("填写开放时间", style = MaterialTheme.typography.bodyLarge)
+                                Text("填写开放时间", style = MiuixTheme.textStyles.body1, color = MiuixTheme.colorScheme.onSurface)
                                 Switch(checked = hasOpenTime, onCheckedChange = { hasOpenTime = it })
                             }
                             if (hasOpenTime) {
@@ -594,7 +598,7 @@ fun ScheduleItemEditorSheet(
                                     onClick = { pickingDateMillis = startMillis; pickingTarget = "start" }
                                 )
                             }
-                            HorizontalDivider()
+                            HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
                         }
 
                         Row(
@@ -602,7 +606,7 @@ fun ScheduleItemEditorSheet(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("设置截止时间", style = MaterialTheme.typography.bodyLarge)
+                            Text("设置截止时间", style = MiuixTheme.textStyles.body1, color = MiuixTheme.colorScheme.onSurface)
                             Switch(checked = hasDeadline, onCheckedChange = { hasDeadline = it; resetManualDeadline = false })
                         }
                         if (hasDeadline) {
@@ -628,13 +632,13 @@ fun ScheduleItemEditorSheet(
                                             }
                                         },
                                         shape = RoundedCornerShape(999.dp),
-                                        color = if (isSelected) kindAccent else MaterialTheme.colorScheme.surfaceContainerHighest
+                                        color = if (isSelected) kindAccent else MiuixTheme.colorScheme.surfaceContainerHighest
                                     ) {
                                         Text(
                                             preset.label,
                                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = if (isSelected) kindAccent.contrastOnColor() else MaterialTheme.colorScheme.onSurfaceVariant
+                                            style = MiuixTheme.textStyles.footnote1,
+                                            color = if (isSelected) kindAccent.contrastOnColor() else MiuixTheme.colorScheme.onSurfaceVariantSummary
                                         )
                                     }
                                 }
@@ -645,7 +649,7 @@ fun ScheduleItemEditorSheet(
                             normalizedEditing.manualDeadline &&
                             !resetManualDeadline
                         ) {
-                            TextButton(
+                            AppTextActionButton(
                                 onClick = {
                                     resetManualDeadline = true
                                     if (kind == ScheduleItemKind.ONLINE_STUDY) {
@@ -657,22 +661,22 @@ fun ScheduleItemEditorSheet(
                                         }
                                     }
                                 },
-                                contentPadding = PaddingValues(horizontal = 4.dp)
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
                             ) {
-                                Icon(Icons.Default.Restore, null, Modifier.size(16.dp))
+                                Icon(Icons.Default.Restore, null, Modifier.size(16.dp), tint = MiuixTheme.colorScheme.primary)
                                 Spacer(Modifier.width(6.dp))
-                                Text("恢复学习通同步时间")
+                                Text("恢复学习通同步时间", color = MiuixTheme.colorScheme.primary)
                             }
                         }
 
                         if (kind == ScheduleItemKind.ONLINE_EXAM) {
-                            HorizontalDivider()
+                            HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
                             Row(
                                 Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("设置答题限时", style = MaterialTheme.typography.bodyLarge)
+                                Text("设置答题限时", style = MiuixTheme.textStyles.body1, color = MiuixTheme.colorScheme.onSurface)
                                 Switch(checked = hasDuration, onCheckedChange = { hasDuration = it })
                             }
                             if (hasDuration) {
@@ -686,13 +690,13 @@ fun ScheduleItemEditorSheet(
                         }
 
                         if (kind == ScheduleItemKind.ONLINE_STUDY) {
-                            HorizontalDivider()
+                            HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
                             Row(
                                 Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("记录剩余任务点数", style = MaterialTheme.typography.bodyLarge)
+                                Text("记录剩余任务点数", style = MiuixTheme.textStyles.body1, color = MiuixTheme.colorScheme.onSurface)
                                 Switch(checked = hasTaskCount, onCheckedChange = { hasTaskCount = it })
                             }
                             if (hasTaskCount) {
@@ -712,17 +716,13 @@ fun ScheduleItemEditorSheet(
         if (kind == ScheduleItemKind.EVENT || kind == ScheduleItemKind.CUSTOM_EXAM ||
             kind == ScheduleItemKind.ONLINE_EXAM || kind == ScheduleItemKind.ONLINE_STUDY
         ) {
-            OutlinedTextField(
+            AppTextField(
                 value = location,
                 onValueChange = { location = it },
-                label = {
-                    Text(
-                        when (kind) {
-                            ScheduleItemKind.CUSTOM_EXAM -> "考场（可选）"
-                            ScheduleItemKind.ONLINE_EXAM, ScheduleItemKind.ONLINE_STUDY -> "平台（可选）"
-                            else -> "地点（可选）"
-                        }
-                    )
+                label = when (kind) {
+                    ScheduleItemKind.CUSTOM_EXAM -> "考场（可选）"
+                    ScheduleItemKind.ONLINE_EXAM, ScheduleItemKind.ONLINE_STUDY -> "平台（可选）"
+                    else -> "地点（可选）"
                 },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
@@ -730,10 +730,10 @@ fun ScheduleItemEditorSheet(
         }
 
         if (kind == ScheduleItemKind.CUSTOM_EXAM) {
-            OutlinedTextField(
+            AppTextField(
                 value = seat,
                 onValueChange = { seat = it },
-                label = { Text("座位号（可选）") },
+                label = "座位号（可选）",
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -753,8 +753,9 @@ fun ScheduleItemEditorSheet(
                     ) {
                         Text(
                             "待完成章节明细 (${matchingChaoxingCourse.pendingLeaves.size} 节)",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium
+                            style = MiuixTheme.textStyles.body2,
+                            fontWeight = FontWeight.Medium,
+                            color = MiuixTheme.colorScheme.onSurface
                         )
                         ExpressiveChevron(expanded = showChapters)
                     }
@@ -763,12 +764,12 @@ fun ScheduleItemEditorSheet(
                             Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            HorizontalDivider()
+                            HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
                             matchingChaoxingCourse.pendingLeaves.forEach { leaf ->
                                 val label = listOf(leaf.chapterNumber, leaf.name).filter { it.isNotBlank() }.joinToString(" ").ifEmpty { "未命名章节" }
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(label, modifier = Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.bodySmall)
-                                    Text("${leaf.pendingCount} 个", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = onlineAccent)
+                                    Text(label, modifier = Modifier.weight(1f).padding(end = 8.dp), style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurface)
+                                    Text("${leaf.pendingCount} 个", style = MiuixTheme.textStyles.footnote2, fontWeight = FontWeight.SemiBold, color = onlineAccent)
                                 }
                             }
                         }
@@ -777,10 +778,11 @@ fun ScheduleItemEditorSheet(
             }
         }
 
-        OutlinedTextField(
+        AppTextField(
             value = note,
             onValueChange = { note = it },
-            label = { Text("备注（可选）") },
+            label = "备注（可选）",
+            singleLine = false,
             minLines = 2,
             maxLines = 4,
             modifier = Modifier.fillMaxWidth()
@@ -802,102 +804,77 @@ fun ScheduleItemEditorSheet(
     }
 
     if (showDeleteConfirm && normalizedEditing != null && onDelete != null) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("删除${normalizedEditing.displayShortTypeLabel}") },
-            text = { Text("确定要删除「${normalizedEditing.title}」吗？") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDeleteConfirm = false
-                        onDelete(normalizedEditing.id)
-                        onDismiss()
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                ) { Text("删除") }
+            title = "删除${normalizedEditing.displayShortTypeLabel}",
+            summary = "确定要删除「${normalizedEditing.title}」吗？",
+            confirmText = "删除",
+            confirmDestructive = true,
+            onConfirm = {
+                showDeleteConfirm = false
+                onDelete(normalizedEditing.id)
+                onDismiss()
             },
-            dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) { Text("取消") }
-            }
+            dismissText = "取消"
         )
     }
 
     val target = pickingTarget
     if (target != null) {
         val currentZoned = Instant.ofEpochMilli(pickingDateMillis).atZone(SchoolZone)
-        val initialUtcDateMillis = currentZoned.toLocalDate().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialUtcDateMillis)
         var stepTime by remember(target) { mutableStateOf(false) }
 
         if (!stepTime) {
-            DatePickerDialog(
+            AppDatePickerDialog(
+                initialDate = currentZoned.toLocalDate(),
                 onDismissRequest = { pickingTarget = null },
-                confirmButton = {
-                    TextButton(onClick = {
-                        val selectedDateMillis = datePickerState.selectedDateMillis ?: initialUtcDateMillis
-                        val pickedDate = Instant.ofEpochMilli(selectedDateMillis).atZone(ZoneOffset.UTC).toLocalDate()
-                        if (kind == ScheduleItemKind.EVENT && isAllDay) {
-                            val updatedMillis = pickedDate.atStartOfDay(SchoolZone).toInstant().toEpochMilli()
-                            when (target) {
-                                "start" -> {
-                                    startMillis = updatedMillis
-                                    if (endMillis < startMillis) endMillis = startMillis
-                                }
-                                "end" -> endMillis = maxOf(startMillis, updatedMillis)
-                            }
-                            pickingTarget = null
-                        } else {
-                            pickingDateMillis = pickedDate.atTime(currentZoned.toLocalTime()).atZone(SchoolZone).toInstant().toEpochMilli()
-                            stepTime = true
-                        }
-                    }) { Text(if (kind == ScheduleItemKind.EVENT && isAllDay) "确定" else "下一步") }
-                },
-                dismissButton = {
-                    TextButton(onClick = { pickingTarget = null }) { Text("取消") }
-                }
-            ) {
-                DatePicker(state = datePickerState)
-            }
-        } else {
-            val timeState = rememberTimePickerState(
-                initialHour = currentZoned.hour,
-                initialMinute = currentZoned.minute,
-                is24Hour = true
-            )
-            AlertDialog(
-                onDismissRequest = { pickingTarget = null },
-                title = { Text("选择时间") },
-                text = { TimeInput(state = timeState) },
-                confirmButton = {
-                    TextButton(onClick = {
-                        val pickedDate = Instant.ofEpochMilli(pickingDateMillis).atZone(SchoolZone).toLocalDate()
-                        val updatedMillis = pickedDate.atTime(LocalTime.of(timeState.hour, timeState.minute))
-                            .atZone(SchoolZone).toInstant().toEpochMilli()
+                onConfirm = { pickedDate ->
+                    if (kind == ScheduleItemKind.EVENT && isAllDay) {
+                        val updatedMillis = pickedDate.atStartOfDay(SchoolZone).toInstant().toEpochMilli()
                         when (target) {
                             "start" -> {
                                 startMillis = updatedMillis
-                                if (endMillis < startMillis) {
-                                    endMillis = startMillis + if (kind == ScheduleItemKind.CUSTOM_EXAM) 2 * 3_600_000L else 3_600_000L
-                                }
-                                if (kind == ScheduleItemKind.ONLINE_EXAM && hasDeadline && deadlineMillis < startMillis) {
-                                    deadlineMillis = startMillis + 2 * 3_600_000L
-                                }
+                                if (endMillis < startMillis) endMillis = startMillis
                             }
                             "end" -> endMillis = maxOf(startMillis, updatedMillis)
-                            "deadline" -> {
-                                resetManualDeadline = false
-                                deadlineMillis = if (kind == ScheduleItemKind.ONLINE_EXAM && hasOpenTime && updatedMillis < startMillis) {
-                                    startMillis + 2 * 3_600_000L
-                                } else {
-                                    updatedMillis
-                                }
-                            }
                         }
                         pickingTarget = null
-                    }) { Text("确定") }
-                },
-                dismissButton = {
-                    TextButton(onClick = { pickingTarget = null }) { Text("取消") }
+                    } else {
+                        pickingDateMillis = pickedDate.atTime(currentZoned.toLocalTime()).atZone(SchoolZone).toInstant().toEpochMilli()
+                        stepTime = true
+                    }
+                }
+            )
+        } else {
+            AppTimePickerDialog(
+                initialHour = currentZoned.hour,
+                initialMinute = currentZoned.minute,
+                onDismissRequest = { pickingTarget = null },
+                onConfirm = { hour, minute ->
+                    val pickedDate = Instant.ofEpochMilli(pickingDateMillis).atZone(SchoolZone).toLocalDate()
+                    val updatedMillis = pickedDate.atTime(LocalTime.of(hour, minute))
+                        .atZone(SchoolZone).toInstant().toEpochMilli()
+                    when (target) {
+                        "start" -> {
+                            startMillis = updatedMillis
+                            if (endMillis < startMillis) {
+                                endMillis = startMillis + if (kind == ScheduleItemKind.CUSTOM_EXAM) 2 * 3_600_000L else 3_600_000L
+                            }
+                            if (kind == ScheduleItemKind.ONLINE_EXAM && hasDeadline && deadlineMillis < startMillis) {
+                                deadlineMillis = startMillis + 2 * 3_600_000L
+                            }
+                        }
+                        "end" -> endMillis = maxOf(startMillis, updatedMillis)
+                        "deadline" -> {
+                            resetManualDeadline = false
+                            deadlineMillis = if (kind == ScheduleItemKind.ONLINE_EXAM && hasOpenTime && updatedMillis < startMillis) {
+                                startMillis + 2 * 3_600_000L
+                            } else {
+                                updatedMillis
+                            }
+                        }
+                    }
+                    pickingTarget = null
                 }
             )
         }
@@ -959,16 +936,16 @@ private fun ScheduleItemDetailContent(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(scheduleKindIcon(item.kind), null, tint = accent, modifier = Modifier.size(13.dp))
-                        Text(item.displayShortTypeLabel, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = accent)
+                        Text(item.displayShortTypeLabel, style = MiuixTheme.textStyles.footnote2, fontWeight = FontWeight.SemiBold, color = accent)
                     }
                 }
                 if (item.source == ScheduleItemSource.CHAOXING) {
                     val remoteStatus = item.remoteStatusText?.takeIf { it.isNotBlank() }
                     val label = remoteStatus ?: "学习通"
-                    val tint = if (remoteStatus == "待批阅") awaitingTint else MaterialTheme.colorScheme.onSurfaceVariant
-                    val bg = if (remoteStatus == "待批阅") tint.copy(alpha = if (dark) 0.20f else 0.13f) else MaterialTheme.colorScheme.surfaceContainerHighest
+                    val tint = if (remoteStatus == "待批阅") awaitingTint else MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    val bg = if (remoteStatus == "待批阅") tint.copy(alpha = if (dark) 0.20f else 0.13f) else MiuixTheme.colorScheme.surfaceContainerHighest
                     Surface(shape = CircleShape, color = bg) {
-                        Text(label, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium, color = tint)
+                        Text(label, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MiuixTheme.textStyles.footnote2, fontWeight = FontWeight.Medium, color = tint)
                     }
                 }
                 statusBadge?.let { (text, tint) ->
@@ -978,41 +955,48 @@ private fun ScheduleItemDetailContent(
             SelectionContainer {
                 Text(
                     item.title,
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MiuixTheme.textStyles.title3,
                     fontWeight = FontWeight.Bold,
                     textDecoration = if (item.isCompleted && item.kind.supportsCompletion) TextDecoration.LineThrough else TextDecoration.None,
-                    color = if (item.isCompleted && item.kind.supportsCompletion) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+                    color = if (item.isCompleted && item.kind.supportsCompletion) MiuixTheme.colorScheme.onSurfaceVariantSummary else MiuixTheme.colorScheme.onSurface
                 )
             }
             if (item.courseName.isNotBlank()) {
                 SelectionContainer {
-                    Text(item.courseName, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(item.courseName, style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                 }
             }
 
             if (item.kind.supportsCompletion && onToggleComplete != null) {
                 if (item.isCompleted) {
-                    OutlinedButton(
+                    AppOutlinedButton(
                         onClick = onToggleComplete,
-                        shape = CircleShape,
-                        border = BorderStroke(1.dp, accent),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = accent),
+                        cornerRadius = 999.dp,
+                        borderColor = accent,
+                        contentColor = accent,
                         modifier = Modifier.fillMaxWidth().height(44.dp)
                     ) {
-                        Icon(Icons.Default.CheckCircle, null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.CheckCircle, null, tint = accent, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("已完成", fontWeight = FontWeight.SemiBold)
+                        Text("已完成", fontWeight = FontWeight.SemiBold, color = accent)
                     }
                 } else {
-                    Button(
+                    Surface(
                         onClick = onToggleComplete,
                         shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = accent.contrastOnColor()),
+                        color = accent,
+                        contentColor = accent.contrastOnColor(),
                         modifier = Modifier.fillMaxWidth().height(44.dp)
                     ) {
-                        Icon(Icons.Default.CheckCircleOutline, null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("标记已完成", fontWeight = FontWeight.SemiBold)
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.CheckCircleOutline, null, tint = accent.contrastOnColor(), modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("标记已完成", fontWeight = FontWeight.SemiBold, color = accent.contrastOnColor())
+                        }
                     }
                 }
             }
@@ -1096,11 +1080,11 @@ private fun ScheduleItemDetailContent(
                 if (item.note.isNotBlank()) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.AutoMirrored.Filled.Notes, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("备注", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Icon(Icons.AutoMirrored.Filled.Notes, null, modifier = Modifier.size(16.dp), tint = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                            Text("备注", style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                         }
                         SelectionContainer {
-                            Text(item.note, style = MaterialTheme.typography.bodyMedium)
+                            Text(item.note, style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurface)
                         }
                     }
                 }
@@ -1122,8 +1106,9 @@ private fun ScheduleItemDetailContent(
                 ) {
                     Text(
                         "待完成章节明细 (${matchingChaoxingCourse.pendingLeaves.size} 节)",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
+                        style = MiuixTheme.textStyles.body2,
+                        fontWeight = FontWeight.Medium,
+                        color = MiuixTheme.colorScheme.onSurface
                     )
                     ExpressiveChevron(expanded = showChapters)
                 }
@@ -1132,12 +1117,12 @@ private fun ScheduleItemDetailContent(
                         Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        HorizontalDivider()
+                        HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
                         matchingChaoxingCourse.pendingLeaves.forEach { leaf ->
                             val label = listOf(leaf.chapterNumber, leaf.name).filter { it.isNotBlank() }.joinToString(" ").ifEmpty { "未命名章节" }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(label, modifier = Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.bodySmall)
-                                Text("${leaf.pendingCount} 个", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = onlineStudyTint)
+                                Text(label, modifier = Modifier.weight(1f).padding(end = 8.dp), style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurface)
+                                Text("${leaf.pendingCount} 个", style = MiuixTheme.textStyles.footnote2, fontWeight = FontWeight.SemiBold, color = onlineStudyTint)
                             }
                         }
                     }
@@ -1160,11 +1145,11 @@ private fun ScheduleItemDetailContent(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.Default.Update, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                        Text("推迟 1 天", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.Default.Update, null, tint = MiuixTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                        Text("推迟 1 天", style = MiuixTheme.textStyles.body1, color = MiuixTheme.colorScheme.primary)
                     }
                     if (onDelete != null) {
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MiuixTheme.colorScheme.dividerLine)
                     }
                 }
                 if (onDelete != null) {
@@ -1177,8 +1162,8 @@ private fun ScheduleItemDetailContent(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.Default.DeleteOutline, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
-                        Text("删除${item.displayShortTypeLabel}", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.error)
+                        Icon(Icons.Default.DeleteOutline, null, tint = MiuixTheme.colorScheme.error, modifier = Modifier.size(20.dp))
+                        Text("删除${item.displayShortTypeLabel}", style = MiuixTheme.textStyles.body1, color = MiuixTheme.colorScheme.error)
                     }
                 }
             }
@@ -1201,8 +1186,8 @@ private fun DateTimePickerRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, style = MaterialTheme.typography.bodyLarge)
-        Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+        Text(label, style = MiuixTheme.textStyles.body1, color = MiuixTheme.colorScheme.onSurface)
+        Text(value, style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.primary)
     }
 }
 
@@ -1218,14 +1203,14 @@ private fun StepperRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, style = MaterialTheme.typography.bodyLarge)
+        Text(label, style = MiuixTheme.textStyles.body1, color = MiuixTheme.colorScheme.onSurface)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalIconButton(onClick = onDecrement, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Default.Remove, "减少", Modifier.size(16.dp))
+            AppTonalIconButton(onClick = onDecrement, size = 32.dp) {
+                Icon(Icons.Default.Remove, "减少", Modifier.size(16.dp), tint = MiuixTheme.colorScheme.onSecondaryVariant)
             }
-            Text(valueText, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-            FilledTonalIconButton(onClick = onIncrement, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Default.Add, "增加", Modifier.size(16.dp))
+            Text(valueText, style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
+            AppTonalIconButton(onClick = onIncrement, size = 32.dp) {
+                Icon(Icons.Default.Add, "增加", Modifier.size(16.dp), tint = MiuixTheme.colorScheme.onSecondaryVariant)
             }
         }
     }
@@ -1248,7 +1233,7 @@ private fun ScheduleCoursePickerDialog(
         onDismissRequest = onDismiss,
         skipPartiallyExpanded = false,
         headerActions = { sheet ->
-            TextButton(onClick = sheet.dismiss) { Text("取消") }
+            TextButton(text = "取消", onClick = sheet.dismiss)
         }
     ) { sheet ->
         SearchCapsuleBar(
@@ -1273,7 +1258,7 @@ private fun ScheduleCoursePickerDialog(
                             sheet.dismiss()
                         },
                         shape = shape,
-                        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                        color = if (isSelected) MiuixTheme.colorScheme.tertiaryContainer else MiuixTheme.colorScheme.surfaceContainer,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -1281,8 +1266,14 @@ private fun ScheduleCoursePickerDialog(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(name, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            if (isSelected) Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary)
+                            Text(
+                                name,
+                                color = if (isSelected) MiuixTheme.colorScheme.onTertiaryContainer else MiuixTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (isSelected) Icon(Icons.Default.Check, null, tint = MiuixTheme.colorScheme.primary)
                         }
                     }
                 }

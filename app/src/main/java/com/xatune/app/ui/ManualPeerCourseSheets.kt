@@ -1,4 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.xatune.app.ui
 
 import androidx.compose.foundation.background
@@ -28,21 +27,12 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -78,7 +68,7 @@ fun PeerColorPickerRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text("颜色", style = MaterialTheme.typography.bodyLarge)
+        Text("颜色", style = MiuixTheme.textStyles.body1, color = MiuixTheme.colorScheme.onSurface)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PeerPalette.colors.indices.forEach { index ->
                 Box(
@@ -121,48 +111,49 @@ fun ManualPeerCreateDialog(
         onDismissRequest = onDismiss,
         skipPartiallyExpanded = true,
         headerActions = { sheet ->
-            TextButton(onClick = sheet.dismiss) { Text("取消") }
-            TextButton(
+            AppTextActionButton(onClick = sheet.dismiss) { Text("取消") }
+            AppTextActionButton(
                 enabled = nickname.trim().isNotEmpty(),
                 onClick = {
                     sheet.hideKeyboard()
                     onCreate(nickname, schoolName, colorIndex, weekOffset)
                     sheet.dismiss()
                 }
-            ) { Text("创建") }
+            ) { Text("创建", fontWeight = FontWeight.SemiBold) }
         }
     ) { _ ->
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-                Text("成员信息", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedTextField(
+                Text("成员信息", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                AppTextField(
                     value = nickname,
                     onValueChange = { nickname = if (it.length > 20) it.take(20) else it },
-                    label = { Text("昵称（必填）") },
+                    label = "昵称（必填）",
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
+                AppTextField(
                     value = schoolName,
                     onValueChange = { schoolName = if (it.length > 24) it.take(24) else it },
-                    label = { Text("学校名称（选填）") },
+                    label = "学校名称（选填）",
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 PeerColorPickerRow(colorIndex = colorIndex, onSelect = { colorIndex = it })
 
                 Spacer(Modifier.height(4.dp))
-                Text("开学周次", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("开学周次", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                 Box {
-                    OutlinedButton(onClick = { offsetMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text("周次对齐：${PeerTimetable.weekOffsetLabel(weekOffset)}")
+                    AppOutlinedButton(onClick = { offsetMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text("周次对齐：${PeerTimetable.weekOffsetLabel(weekOffset)}", color = MiuixTheme.colorScheme.onSurface)
                     }
-                    DropdownMenu(expanded = offsetMenuOpen, onDismissRequest = { offsetMenuOpen = false }) {
+                    AppDropdownMenu(expanded = offsetMenuOpen, onDismissRequest = { offsetMenuOpen = false }) {
                         (-6..6).forEach { offset ->
-                            DropdownMenuItem(
-                                text = { Text(PeerTimetable.weekOffsetLabel(offset)) },
+                            AppDropdownMenuItem(
+                                text = PeerTimetable.weekOffsetLabel(offset),
+                                selected = offset == weekOffset,
                                 onClick = { offsetMenuOpen = false; weekOffset = offset }
                             )
                         }
@@ -170,8 +161,8 @@ fun ManualPeerCreateDialog(
                 }
                 Text(
                     text = "若对方学校开学周次与本校不同，可在此调整偏移，查看本校课表时会自动换算对应教学周。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                 )
         }
     }
@@ -211,20 +202,21 @@ fun ManualPeerCourseManagerDialog(
             ) {
                 Text(
                     if (peer != null) "${peer.nickname}的课程" else "课程管理",
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MiuixTheme.textStyles.title3,
                     fontWeight = FontWeight.SemiBold,
+                    color = MiuixTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f)
                 )
                 if (peer != null) {
                     IconButton(onClick = { showAddCourse = true }) {
-                        Icon(Icons.Default.Add, "添加课程")
+                        Icon(Icons.Default.Add, "添加课程", tint = MiuixTheme.colorScheme.onSurface)
                     }
                 }
-                TextButton(onClick = dismiss) { Text("完成") }
+                AppTextActionButton(onClick = dismiss) { Text("完成") }
             }
             if (peer == null) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text("成员不存在", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("成员不存在", color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                 }
             } else {
                 Column(
@@ -238,7 +230,7 @@ fun ManualPeerCourseManagerDialog(
                     // 成员信息摘要卡
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        color = MiuixTheme.colorScheme.surfaceContainer,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -253,18 +245,18 @@ fun ManualPeerCourseManagerDialog(
                                     .background(PeerPalette.color(peer.colorIndex))
                             )
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(peer.nickname, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                Text(peer.nickname, style = MiuixTheme.textStyles.headline1, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
                                 val details = listOf(
                                     peer.trimmedSchoolName.ifEmpty { "外校课表" },
                                     PeerTimetable.weekOffsetLabel(peer.effectiveWeekOffset)
                                 ).joinToString(" · ")
-                                Text(details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(details, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                             }
-                            TextButton(
+                            AppTextActionButton(
                                 onClick = { onDismiss(); onRequestQRUpdate(peer) },
                                 contentPadding = PaddingValues(horizontal = 8.dp)
                             ) { Text("扫码更新") }
-                            TextButton(
+                            AppTextActionButton(
                                 onClick = { onEditMeta(peer) },
                                 contentPadding = PaddingValues(horizontal = 8.dp)
                             ) { Text("资料") }
@@ -274,7 +266,7 @@ fun ManualPeerCourseManagerDialog(
                     if (groupedByDay.isEmpty()) {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            color = MiuixTheme.colorScheme.surfaceContainer,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -284,18 +276,18 @@ fun ManualPeerCourseManagerDialog(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Icon(Icons.Default.CalendarMonth, null, Modifier.size(36.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text("还没有添加课程", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                                Icon(Icons.Default.CalendarMonth, null, Modifier.size(36.dp), tint = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                                Text("还没有添加课程", style = MiuixTheme.textStyles.headline1, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
                                 Text(
                                     "录入后即可在课表页单人查看、双人对比或多人查空课。",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     textAlign = TextAlign.Center
                                 )
-                                Button(onClick = { showAddCourse = true }, modifier = Modifier.padding(top = 4.dp)) {
-                                    Icon(Icons.Default.Add, null, Modifier.size(18.dp))
+                                AppPrimaryButton(onClick = { showAddCourse = true }, modifier = Modifier.padding(top = 4.dp)) {
+                                    Icon(Icons.Default.Add, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.onPrimary)
                                     Spacer(Modifier.width(6.dp))
-                                    Text("添加课程")
+                                    Text("添加课程", color = MiuixTheme.colorScheme.onPrimary, fontWeight = FontWeight.Medium)
                                 }
                             }
                         }
@@ -303,13 +295,13 @@ fun ManualPeerCourseManagerDialog(
                         groupedByDay.forEach { (day, blocks) ->
                             Text(
                                 "周${weekdayLabelFor(day)}",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 modifier = Modifier.padding(horizontal = 4.dp)
                             )
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                color = MiuixTheme.colorScheme.surfaceContainer,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column {
@@ -317,7 +309,7 @@ fun ManualPeerCourseManagerDialog(
                                         if (idx > 0) {
                                             HorizontalDivider(
                                                 modifier = Modifier.padding(start = 16.dp),
-                                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                                color = MiuixTheme.colorScheme.dividerLine
                                             )
                                         }
                                         Row(
@@ -335,30 +327,31 @@ fun ManualPeerCourseManagerDialog(
                                                 ) {
                                                     Text(
                                                         block.name,
-                                                        style = MaterialTheme.typography.bodyLarge,
+                                                        style = MiuixTheme.textStyles.body1,
                                                         fontWeight = FontWeight.Medium,
+                                                        color = MiuixTheme.colorScheme.onSurface,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis,
                                                         modifier = Modifier.weight(1f)
                                                     )
                                                     Text(
                                                         block.periodText,
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        style = MiuixTheme.textStyles.footnote1,
+                                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                                     )
                                                 }
                                                 val meta = listOf(block.weeksText, block.room, block.teacher)
                                                     .filter { it.isNotEmpty() }
                                                     .joinToString(" · ")
                                                 if (meta.isNotEmpty()) {
-                                                    Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    Text(meta, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                                                 }
                                             }
                                             IconButton(onClick = { onRemoveCourse(block.occurrenceIds) }) {
                                                 Icon(
                                                     Icons.Default.Delete,
                                                     contentDescription = "删除课程",
-                                                    tint = MaterialTheme.colorScheme.error.copy(alpha = 0.85f),
+                                                    tint = MiuixTheme.colorScheme.error.copy(alpha = 0.85f),
                                                     modifier = Modifier.size(20.dp)
                                                 )
                                             }
@@ -447,64 +440,65 @@ fun ManualPeerCourseEditorDialog(
         onDismissRequest = onDismiss,
         skipPartiallyExpanded = true,
         headerActions = { sheet ->
-            TextButton(onClick = sheet.dismiss) { Text("取消") }
-            TextButton(
+            AppTextActionButton(onClick = sheet.dismiss) { Text("取消") }
+            AppTextActionButton(
                 enabled = canSave,
                 onClick = {
                     sheet.hideKeyboard()
                     onSave(name, teacher, room, day, startPeriod, endPeriod, selectedWeeks.sorted())
                     sheet.dismiss()
                 }
-            ) { Text("保存") }
+            ) { Text("保存", fontWeight = FontWeight.SemiBold) }
         }
     ) { _ ->
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-                Text("课程信息", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedTextField(
+                Text("课程信息", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                AppTextField(
                     value = name,
                     onValueChange = { name = if (it.length > 40) it.take(40) else it },
-                    label = { Text("课程名称（必填）") },
+                    label = "课程名称（必填）",
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
+                AppTextField(
                     value = room,
                     onValueChange = { room = if (it.length > 24) it.take(24) else it },
-                    label = { Text("教室地点（选填）") },
+                    label = "教室地点（选填）",
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
+                AppTextField(
                     value = teacher,
                     onValueChange = { teacher = if (it.length > 20) it.take(20) else it },
-                    label = { Text("任课教师（选填）") },
+                    label = "任课教师（选填）",
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Text("上课时间", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("上课时间", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     (1..7).forEach { d ->
-                        FilterChip(
+                        AppFilterChip(
                             selected = day == d,
                             onClick = { day = d },
-                            label = { Text("周${weekdayLabelFor(d)}") }
+                            label = "周${weekdayLabelFor(d)}"
                         )
                     }
                 }
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(Modifier.weight(1f)) {
-                        OutlinedButton(onClick = { startMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
-                            Text("开始：第 $startPeriod 节")
+                        AppOutlinedButton(onClick = { startMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text("开始：第 $startPeriod 节", color = MiuixTheme.colorScheme.onSurface)
                         }
-                        DropdownMenu(expanded = startMenuOpen, onDismissRequest = { startMenuOpen = false }) {
+                        AppDropdownMenu(expanded = startMenuOpen, onDismissRequest = { startMenuOpen = false }) {
                             (1..maxPeriod).forEach { p ->
-                                DropdownMenuItem(
-                                    text = { Text("第 $p 节 (${Periods.startTime(p, periodSchedule)})") },
+                                AppDropdownMenuItem(
+                                    text = "第 $p 节 (${Periods.startTime(p, periodSchedule)})",
+                                    selected = p == startPeriod,
                                     onClick = {
                                         startMenuOpen = false
                                         startPeriod = p
@@ -515,13 +509,14 @@ fun ManualPeerCourseEditorDialog(
                         }
                     }
                     Box(Modifier.weight(1f)) {
-                        OutlinedButton(onClick = { endMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
-                            Text("结束：第 $endPeriod 节")
+                        AppOutlinedButton(onClick = { endMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text("结束：第 $endPeriod 节", color = MiuixTheme.colorScheme.onSurface)
                         }
-                        DropdownMenu(expanded = endMenuOpen, onDismissRequest = { endMenuOpen = false }) {
+                        AppDropdownMenu(expanded = endMenuOpen, onDismissRequest = { endMenuOpen = false }) {
                             (startPeriod..maxPeriod).forEach { p ->
-                                DropdownMenuItem(
-                                    text = { Text("第 $p 节 (${Periods.endTime(p, periodSchedule)})") },
+                                AppDropdownMenuItem(
+                                    text = "第 $p 节 (${Periods.endTime(p, periodSchedule)})",
+                                    selected = p == endPeriod,
                                     onClick = { endMenuOpen = false; endPeriod = p }
                                 )
                             }
@@ -534,12 +529,12 @@ fun ManualPeerCourseEditorDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("上课周次", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("上课周次", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                     if (selectedWeeks.isNotEmpty()) {
                         Text(
                             "已选 ${selectedWeeks.size} 周",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                         )
                     }
                 }
@@ -564,7 +559,7 @@ fun ManualPeerCourseEditorDialog(
                             Icon(Icons.Default.Warning, null, tint = warnTint, modifier = Modifier.size(18.dp))
                             Text(
                                 text = "与「${conflicts.joinToString("、") { it.name }}」存在时段重叠，仍可保存。",
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MiuixTheme.textStyles.footnote1,
                                 color = warnTint
                             )
                         }
@@ -573,14 +568,15 @@ fun ManualPeerCourseEditorDialog(
 
                 if (editingBlock != null && onDelete != null) {
                     Spacer(Modifier.height(4.dp))
-                    OutlinedButton(
+                    AppOutlinedButton(
                         onClick = {
                             onDelete()
                             onDismiss()
                         },
+                        borderColor = MiuixTheme.colorScheme.error.copy(alpha = 0.45f),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("删除这门课程", color = MaterialTheme.colorScheme.error)
+                        Text("删除这门课程", color = MiuixTheme.colorScheme.error, fontWeight = FontWeight.Medium)
                     }
                 }
         }

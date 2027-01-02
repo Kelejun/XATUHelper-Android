@@ -1,30 +1,26 @@
 package com.xatune.app.ui
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GraduateCASBindSheet(
     studentId: String,
@@ -60,35 +56,45 @@ fun GraduateCASBindSheet(
         dismissEnabled = !submitting,
         sheetTestTag = "graduateCasBindSheet",
         headerActions = { sheet ->
-            TextButton(onClick = sheet.dismiss, enabled = !submitting) { Text("取消") }
+            AppTextActionButton(onClick = sheet.dismiss, enabled = !submitting) {
+                Text(
+                    "取消",
+                    color = if (!submitting) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.disabledOnSurface
+                )
+            }
         },
         footer = { sheet ->
-            Button(
+            AppPrimaryButton(
                 onClick = {
                     sheet.hideKeyboard()
                     submit()
                 },
                 enabled = !submitting && password.isNotEmpty(),
-                shape = CircleShape,
+                cornerRadius = 999.dp,
                 modifier = Modifier.fillMaxWidth().height(48.dp).testTag("graduateCasSubmit")
             ) {
                 if (submitting) {
-                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                    CircularProgressIndicator(
+                        size = 20.dp,
+                        strokeWidth = 2.dp,
+                        colors = ProgressIndicatorDefaults.progressIndicatorColors(foregroundColor = MiuixTheme.colorScheme.onPrimary)
+                    )
                 } else {
-                    Text(if (isBound) "验证并更新" else "验证并绑定")
+                    Text(if (isBound) "验证并更新" else "验证并绑定", color = MiuixTheme.colorScheme.onPrimary)
                 }
             }
             if (isBound) {
-                OutlinedButton(
+                AppOutlinedButton(
                     onClick = {
                         sheet.hideKeyboard()
                         onUnbind()
                     },
                     enabled = !submitting,
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    borderColor = MiuixTheme.colorScheme.error.copy(alpha = 0.6f),
+                    contentColor = MiuixTheme.colorScheme.error,
                     modifier = Modifier.fillMaxWidth().testTag("graduateCasUnbind")
                 ) {
-                    Text("解除绑定")
+                    Text("解除绑定", color = MiuixTheme.colorScheme.error)
                 }
             }
         }
@@ -98,25 +104,32 @@ fun GraduateCASBindSheet(
         }
         Text(
             "电费、图书馆、请销假、校园网充值与一网通办使用统一身份认证，密码与研究生系统独立。",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            style = MiuixTheme.textStyles.footnote1,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
         )
         ContentCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
             Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
                 DetailInfoRow(label = "学号", value = studentId.ifBlank { "—" })
             }
         }
-        OutlinedTextField(
+        AppTextField(
             value = password,
             onValueChange = { password = it },
-            label = { Text(if (isBound) "输入新的统一身份认证密码" else "统一身份认证密码") },
-            shape = RoundedCornerShape(14.dp),
-            leadingIcon = { Icon(Icons.Default.Lock, null) },
+            label = if (isBound) "输入新的统一身份认证密码" else "统一身份认证密码",
+            cornerRadius = 14.dp,
+            leadingIcon = {
+                Icon(
+                    Icons.Default.Lock,
+                    null,
+                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                )
+            },
             trailingIcon = {
                 IconButton(onClick = { passwordVisible = !passwordVisible }) {
                     Icon(
                         if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                        contentDescription = if (passwordVisible) "隐藏密码" else "显示密码"
+                        contentDescription = if (passwordVisible) "隐藏密码" else "显示密码",
+                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary
                     )
                 }
             },
@@ -133,7 +146,6 @@ fun GraduateCASBindSheet(
                 submit()
             }),
             modifier = Modifier
-                .fillMaxWidth()
                 .focusRequester(focusRequester)
                 .testTag("graduateCasPassword")
         )

@@ -5,16 +5,13 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xatune.app.data.LibraryService
 import com.xatune.app.model.LibraryBookDetail
@@ -22,8 +19,9 @@ import com.xatune.app.model.LibraryConstants
 import com.xatune.app.model.LibraryHoldingItem
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryBookDetailScreen(
     bibId: String,
@@ -36,7 +34,7 @@ fun LibraryBookDetailScreen(
     val dark = isSystemInDarkTheme()
     val libraryTint = rememberHarmonizedSemantic(CampusSemanticColors.library(dark))
     val successTint = rememberHarmonizedSemantic(CampusSemanticColors.success(dark))
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val scrollBehavior = MiuixScrollBehavior()
     var detail by remember { mutableStateOf<LibraryBookDetail?>(null) }
     var holdings by remember { mutableStateOf<List<LibraryHoldingItem>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
@@ -63,23 +61,12 @@ fun LibraryBookDetailScreen(
     LaunchedEffect(bibId) { load() }
 
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        detail?.title ?: initialTitle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                },
+            SmallTopAppBar(
+                title = detail?.title ?: initialTitle,
+                navigationIcon = { AppBackIconButton(onClick = onBack) },
                 actions = {
-                    TextButton(onClick = {
+                    AppTextActionButton(onClick = {
                         scope.launch {
                             runCatching { service.ensureSession() }
                             onOpenWeb(
@@ -88,9 +75,19 @@ fun LibraryBookDetailScreen(
                             )
                         }
                     }) {
-                        Icon(Icons.Default.Language, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(
+                            Icons.Default.Language,
+                            contentDescription = null,
+                            tint = MiuixTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
                         Spacer(Modifier.width(4.dp))
-                        Text("网页版")
+                        Text(
+                            "网页版",
+                            color = MiuixTheme.colorScheme.primary,
+                            style = MiuixTheme.textStyles.body2,
+                            fontWeight = FontWeight.Medium
+                        )
                     }
                 },
                 scrollBehavior = scrollBehavior
@@ -106,9 +103,11 @@ fun LibraryBookDetailScreen(
             errorText != null && detail == null -> {
                 Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(errorText ?: "加载失败", color = MaterialTheme.colorScheme.error)
+                        Text(errorText ?: "加载失败", color = MiuixTheme.colorScheme.error)
                         Spacer(Modifier.height(12.dp))
-                        Button(onClick = { load() }) { Text("重试") }
+                        AppPrimaryButton(onClick = { load() }) {
+                            Text("重试", color = MiuixTheme.colorScheme.onPrimary)
+                        }
                     }
                 }
             }
@@ -116,115 +115,161 @@ fun LibraryBookDetailScreen(
                 val d = detail
                 val availableCount = holdings.count { it.isAvailable }
                 ResponsiveWidthBox(modifier = Modifier.fillMaxSize().padding(padding)) {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    if (d != null) {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (d != null) {
+                            item {
+                                ContentCard(modifier = Modifier.fillMaxWidth(), tint = libraryTint) {
+                                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(
+                                            d.title,
+                                            style = MiuixTheme.textStyles.title4,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MiuixTheme.colorScheme.onSurface
+                                        )
+                                        if (d.author.isNotEmpty()) {
+                                            Text(
+                                                d.author,
+                                                style = MiuixTheme.textStyles.body2,
+                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                            )
+                                        }
+                                        val pub = listOf(d.publisher, d.pubYear).filter { it.isNotEmpty() }.joinToString(" · ")
+                                        if (pub.isNotEmpty()) {
+                                            Text(
+                                                pub,
+                                                style = MiuixTheme.textStyles.footnote1,
+                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                            )
+                                        }
+                                        HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(Modifier.weight(1f)) {
+                                                if (d.callNo.isNotEmpty()) {
+                                                    Text(
+                                                        "索书号：${d.callNo}",
+                                                        style = MiuixTheme.textStyles.footnote1.copy(fontFamily = FontFamily.Monospace),
+                                                        color = MiuixTheme.colorScheme.onSurface
+                                                    )
+                                                }
+                                                if (d.isbn.isNotEmpty()) {
+                                                    Text(
+                                                        "ISBN：${d.isbn}",
+                                                        style = MiuixTheme.textStyles.footnote1.copy(fontFamily = FontFamily.Monospace),
+                                                        color = MiuixTheme.colorScheme.onSurface
+                                                    )
+                                                }
+                                            }
+                                            StatusPill(
+                                                text = "可借 $availableCount / ${holdings.size}",
+                                                color = if (availableCount > 0) successTint else MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         item {
-                            ContentCard(modifier = Modifier.fillMaxWidth(), tint = libraryTint) {
-                                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(d.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                                    if (d.author.isNotEmpty()) {
-                                        Text(d.author, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                "馆藏分布（${holdings.size}）",
+                                style = MiuixTheme.textStyles.headline1,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MiuixTheme.colorScheme.onSurface
+                            )
+                        }
+
+                        if (holdings.isEmpty()) {
+                            item {
+                                ContentCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
+                                    Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
+                                        Text("暂无馆藏复本信息", color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                                     }
-                                    val pub = listOf(d.publisher, d.pubYear).filter { it.isNotEmpty() }.joinToString(" · ")
-                                    if (pub.isNotEmpty()) {
-                                        Text(pub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                    HorizontalDivider()
+                                }
+                            }
+                        } else {
+                            items(holdings, key = { it.itemId.ifBlank { it.barCode } }) { item ->
+                                ContentCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
                                     Row(
-                                        Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Column(Modifier.weight(1f)) {
-                                            if (d.callNo.isNotEmpty()) {
-                                                Text("索书号：${d.callNo}", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
-                                            }
-                                            if (d.isbn.isNotEmpty()) {
-                                                Text("ISBN：${d.isbn}", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Text(
+                                                item.locationName.ifBlank { item.library },
+                                                style = MiuixTheme.textStyles.body2,
+                                                fontWeight = FontWeight.Medium,
+                                                color = MiuixTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                listOfNotNull(
+                                                    item.callNo.takeIf { it.isNotEmpty() }?.let { "索书号：$it" },
+                                                    item.barCode.takeIf { it.isNotEmpty() }?.let { "条码：$it" }
+                                                ).joinToString(" · "),
+                                                style = MiuixTheme.textStyles.footnote1,
+                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                            )
+                                            if (item.vol.isNotEmpty()) {
+                                                Text(
+                                                    "卷期：${item.vol}",
+                                                    style = MiuixTheme.textStyles.footnote2,
+                                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                                )
                                             }
                                         }
+                                        Spacer(Modifier.width(8.dp))
+                                        val statusText = item.status.ifBlank { if (item.isAvailable) "可借" else "不可借" }
                                         StatusPill(
-                                            text = "可借 $availableCount / ${holdings.size}",
-                                            color = if (availableCount > 0) successTint else MaterialTheme.colorScheme.onSurfaceVariant
+                                            text = statusText,
+                                            color = if (item.isAvailable) successTint else MiuixTheme.colorScheme.onSurfaceVariantSummary
                                         )
                                     }
                                 }
                             }
                         }
-                    }
 
-                    item {
-                        Text("馆藏分布（${holdings.size}）", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    }
-
-                    if (holdings.isEmpty()) {
-                        item {
-                            ContentCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
-                                Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
-                                    Text("暂无馆藏复本信息", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
+                        if (d != null && d.detailEntries.isNotEmpty()) {
+                            item {
+                                Text(
+                                    "编目详情",
+                                    style = MiuixTheme.textStyles.headline1,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MiuixTheme.colorScheme.onSurface
+                                )
                             }
-                        }
-                    } else {
-                        items(holdings, key = { it.itemId.ifBlank { it.barCode } }) { item ->
-                            ContentCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(14.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Text(
-                                            item.locationName.ifBlank { item.library },
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                        Text(
-                                            listOfNotNull(
-                                                item.callNo.takeIf { it.isNotEmpty() }?.let { "索书号：$it" },
-                                                item.barCode.takeIf { it.isNotEmpty() }?.let { "条码：$it" }
-                                            ).joinToString(" · "),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        if (item.vol.isNotEmpty()) {
-                                            Text("卷期：${item.vol}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            item {
+                                ContentCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
+                                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        d.detailEntries.forEachIndexed { idx, (k, v) ->
+                                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                Text(
+                                                    k,
+                                                    style = MiuixTheme.textStyles.footnote2,
+                                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                                )
+                                                Text(
+                                                    v,
+                                                    style = MiuixTheme.textStyles.footnote1,
+                                                    color = MiuixTheme.colorScheme.onSurface
+                                                )
+                                            }
+                                            if (idx < d.detailEntries.lastIndex) {
+                                                HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
+                                            }
                                         }
                                     }
-                                    Spacer(Modifier.width(8.dp))
-                                    val statusText = item.status.ifBlank { if (item.isAvailable) "可借" else "不可借" }
-                                    StatusPill(
-                                        text = statusText,
-                                        color = if (item.isAvailable) successTint else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
                                 }
                             }
                         }
                     }
-
-                    if (d != null && d.detailEntries.isNotEmpty()) {
-                        item {
-                            Text("编目详情", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        }
-                        item {
-                            ContentCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
-                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    d.detailEntries.forEachIndexed { idx, (k, v) ->
-                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            Text(k, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            Text(v, style = MaterialTheme.typography.bodySmall)
-                                        }
-                                        if (idx < d.detailEntries.lastIndex) HorizontalDivider()
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
                 }
             }
         }

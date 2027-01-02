@@ -68,11 +68,12 @@ import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -528,11 +529,11 @@ fun TimetableQRScannerDialog(
                                 runCatching { context.startActivity(intent) }
                             },
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = ScannerWarmYellow,
+                                color = ScannerWarmYellow,
                                 contentColor = Color.Black
                             )
                         ) {
-                            Text("前往设置开启相机", fontWeight = FontWeight.SemiBold)
+                            Text("前往设置开启相机", color = Color.Black, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -574,9 +575,9 @@ fun TimetableQRScannerDialog(
                     ) {
                         when {
                             isReadingPhoto -> CircularProgressIndicator(
-                                modifier = Modifier.size(14.dp),
+                                size = 14.dp,
                                 strokeWidth = 2.dp,
-                                color = Color.White
+                                colors = ProgressIndicatorDefaults.progressIndicatorColors(foregroundColor = Color.White)
                             )
                             statusKind == ScannerStatusKind.LOCKED -> Icon(
                                 Icons.Default.CheckCircle,

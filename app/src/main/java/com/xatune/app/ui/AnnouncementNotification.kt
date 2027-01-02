@@ -7,14 +7,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,11 +26,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xatune.app.data.ReceivedAnnouncement
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-@Composable internal fun AnnouncementNotification(model: AnnouncementViewModel) {
+@Composable
+internal fun AnnouncementNotification(model: AnnouncementViewModel) {
     val pending by model.pending.collectAsStateWithLifecycle()
     val notice = pending.firstOrNull() ?: return
     key(notice.id) { AnnouncementDetail(notice, null, model) { model.dismiss(notice.id) } }
@@ -41,8 +41,8 @@ import java.time.format.DateTimeFormatter
 
 private fun announcementDate(time: Long): String = Instant.ofEpochMilli(time).atZone(ZoneId.of("Asia/Shanghai")).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable internal fun AnnouncementDetail(announcement: Announcement, receivedAt: Long?, model: AnnouncementViewModel, onConfirm: () -> Unit) {
+@Composable
+internal fun AnnouncementDetail(announcement: Announcement, receivedAt: Long?, model: AnnouncementViewModel, onConfirm: () -> Unit) {
     AppModalBottomSheet(onDismissRequest = onConfirm, skipPartiallyExpanded = true) { dismiss ->
         Column(
             modifier = Modifier
@@ -60,7 +60,7 @@ private fun announcementDate(time: Long): String = Instant.ofEpochMilli(time).at
             ) {
                 ContentCard(
                     modifier = Modifier.fillMaxWidth(),
-                    tint = MaterialTheme.colorScheme.primary
+                    tint = MiuixTheme.colorScheme.primary
                 ) {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -72,7 +72,7 @@ private fun announcementDate(time: Long): String = Instant.ofEpochMilli(time).at
                         ) {
                             SemanticIconBadge(
                                 icon = Icons.Default.Campaign,
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = MiuixTheme.colorScheme.primary,
                                 size = 42.dp,
                                 iconSize = 22.dp,
                                 cornerRadius = 12.dp
@@ -80,8 +80,9 @@ private fun announcementDate(time: Long): String = Instant.ofEpochMilli(time).at
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
                                     announcement.title,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.SemiBold
+                                    style = MiuixTheme.textStyles.title4,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MiuixTheme.colorScheme.onSurface
                                 )
                                 val dateMeta = buildString {
                                     append("发布于 ")
@@ -93,8 +94,8 @@ private fun announcementDate(time: Long): String = Instant.ofEpochMilli(time).at
                                 }
                                 Text(
                                     dateMeta,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                 )
                             }
                         }
@@ -112,22 +113,23 @@ private fun announcementDate(time: Long): String = Instant.ofEpochMilli(time).at
                 }
                 Spacer(Modifier.height(4.dp))
             }
-            Button(
+            AppPrimaryButton(
                 onClick = dismiss,
-                shape = CircleShape,
+                cornerRadius = 24.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 16.dp)
                     .height(48.dp)
                     .testTag("announcementConfirm")
             ) {
-                Text("确认")
+                Text("确认", color = MiuixTheme.colorScheme.onPrimary, fontWeight = FontWeight.SemiBold)
             }
         }
     }
 }
 
-@Composable private fun AnnouncementCover(url: String, model: AnnouncementViewModel) {
+@Composable
+private fun AnnouncementCover(url: String, model: AnnouncementViewModel) {
     val revision by model.imageRevision.collectAsStateWithLifecycle()
     val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, url, revision) {
         value = withContext(Dispatchers.IO) {
@@ -145,36 +147,31 @@ private fun announcementDate(time: Long): String = Instant.ofEpochMilli(time).at
         Image(
             it,
             "公告封面",
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)),
             contentScale = ContentScale.FillWidth
         )
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable internal fun AnnouncementHistoryScreen(model: AnnouncementViewModel, onBack: () -> Unit, onOpen: (ReceivedAnnouncement) -> Unit) {
+@Composable
+internal fun AnnouncementHistoryScreen(model: AnnouncementViewModel, onBack: () -> Unit, onOpen: (ReceivedAnnouncement) -> Unit) {
     val records by model.history.collectAsStateWithLifecycle()
     var confirmClear by remember { mutableStateOf(false) }
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = MiuixScrollBehavior()
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(
-                title = { Text("历史公告", fontWeight = FontWeight.SemiBold) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回设置")
-                    }
-                },
+            TopAppBar(
+                title = "历史公告",
+                navigationIcon = { AppBackIconButton(onClick = onBack) },
                 scrollBehavior = scrollBehavior
             )
         }
     ) { padding ->
         ResponsiveWidthBox(modifier = Modifier.fillMaxSize().padding(padding)) {
             LazyColumn(
-                Modifier.fillMaxSize().testTag("announcementHistory"),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection).testTag("announcementHistory"),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (records.isEmpty()) {
                     item {
@@ -182,95 +179,88 @@ private fun announcementDate(time: Long): String = Instant.ofEpochMilli(time).at
                             title = "暂无历史公告",
                             detail = "接收过的系统公告会保存在这里，方便随时回看。",
                             icon = Icons.Default.Campaign,
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = MiuixTheme.colorScheme.primary
                         )
                     }
                 } else {
-                    itemsIndexed(records, key = { _, it -> it.key }) { index, record ->
-                        val shape = groupedItemShape(index, records.size)
-                        val swipe = rememberSwipeToDismissBoxState()
-                        LaunchedEffect(swipe.currentValue) {
-                            if (swipe.currentValue == SwipeToDismissBoxValue.EndToStart) {
-                                model.delete(record)
-                            }
-                        }
-                        SwipeToDismissBox(
-                            state = swipe,
-                            modifier = Modifier.testTag("announcementHistoryRow:" + record.announcement.id),
-                            enableDismissFromStartToEnd = false,
-                            backgroundContent = {
-                                Surface(
-                                    Modifier.fillMaxSize(),
-                                    color = MaterialTheme.colorScheme.errorContainer,
-                                    shape = shape
-                                ) {
-                                    Row(
-                                        Modifier.padding(horizontal = 20.dp),
-                                        horizontalArrangement = Arrangement.End,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(Icons.Default.Delete, "删除", tint = MaterialTheme.colorScheme.onErrorContainer)
-                                        Spacer(Modifier.width(6.dp))
-                                        Text("删除", color = MaterialTheme.colorScheme.onErrorContainer)
-                                    }
-                                }
-                            }
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            cornerRadius = 16.dp,
+                            insideMargin = PaddingValues(0.dp)
                         ) {
-                            Surface(
-                                shape = shape,
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                modifier = Modifier.fillMaxWidth().clip(shape).clickable { onOpen(record) }
-                            ) {
+                            records.forEachIndexed { index, record ->
                                 Row(
-                                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .testTag("announcementHistoryRow:" + record.announcement.id)
+                                        .clickable { onOpen(record) }
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     SemanticIconBadge(
                                         icon = Icons.Default.Campaign,
-                                        tint = MaterialTheme.colorScheme.primary,
+                                        tint = MiuixTheme.colorScheme.primary,
                                         size = 36.dp,
                                         iconSize = 20.dp,
-                                        cornerRadius = 12.dp
+                                        cornerRadius = 10.dp
                                     )
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Text(record.announcement.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                                        Text(
+                                            record.announcement.title,
+                                            style = MiuixTheme.textStyles.headline1,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MiuixTheme.colorScheme.onSurface
+                                        )
                                         Text(
                                             "接收于 " + announcementDate(record.receivedAt),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            style = MiuixTheme.textStyles.footnote1,
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                         )
                                     }
                                     IconButton(onClick = { model.delete(record) }) {
-                                        Icon(Icons.Default.Delete, "删除公告", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Icon(Icons.Default.Delete, "删除公告", tint = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                                     }
+                                }
+                                if (index < records.lastIndex) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                        thickness = 0.5.dp,
+                                        color = MiuixTheme.colorScheme.dividerLine
+                                    )
                                 }
                             }
                         }
                     }
                     item {
-                        Spacer(Modifier.height(14.dp))
-                        FilledTonalButton(
+                        Spacer(Modifier.height(6.dp))
+                        Button(
                             onClick = { confirmClear = true },
-                            shape = CircleShape,
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f),
-                                contentColor = MaterialTheme.colorScheme.error
+                            cornerRadius = 24.dp,
+                            colors = ButtonDefaults.buttonColors(
+                                color = MiuixTheme.colorScheme.errorContainer,
+                                contentColor = MiuixTheme.colorScheme.error
                             ),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("清除本地所有公告")
+                            Text("清除本地所有公告", color = MiuixTheme.colorScheme.error, fontWeight = FontWeight.Medium)
                         }
                     }
                 }
             }
         }
     }
-    if (confirmClear) AlertDialog(
-        onDismissRequest = { confirmClear = false },
-        title = { Text("清空公告记录？") },
-        text = { Text("将清除本机的 ${records.size} 条公告记录及其已保存封面。") },
-        confirmButton = { TextButton(onClick = { confirmClear = false; model.clearHistory() }) { Text("清除") } },
-        dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("暂不清除") } }
-    )
+    if (confirmClear) {
+        AppAlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = "清空公告记录？",
+            summary = "将清除本机的 ${records.size} 条公告记录及其已保存封面。",
+            confirmText = "清除",
+            confirmDestructive = true,
+            onConfirm = { confirmClear = false; model.clearHistory() },
+            dismissText = "暂不清除",
+            onDismissButton = { confirmClear = false }
+        )
+    }
 }

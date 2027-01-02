@@ -12,7 +12,8 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.*
+import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,7 +26,6 @@ import com.xatune.app.data.CampusNoticeService
 import com.xatune.app.model.CampusNoticeCategory
 import com.xatune.app.model.CampusNoticeSource
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CampusNoticeSubscriptionsScreen(
     service: CampusNoticeService,
@@ -57,27 +57,23 @@ fun CampusNoticeSubscriptionsScreen(
         }
     }
 
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = MiuixScrollBehavior()
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(
-                title = {
-                    Text(
-                        if (isOnboarding) "选择订阅通知源" else "订阅管理",
-                        fontWeight = FontWeight.SemiBold
-                    )
-                },
+            TopAppBar(
+                title = if (isOnboarding) "选择订阅通知源" else "订阅管理",
                 navigationIcon = {
                     if (!isOnboarding) {
-                        IconButton(onClick = { finish() }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                        }
+                        AppBackIconButton(onClick = { finish() })
                     }
                 },
                 actions = {
-                    TextButton(onClick = { finish() }) {
-                        Text("完成", fontWeight = FontWeight.SemiBold)
+                    AppTextActionButton(onClick = { finish() }) {
+                        Text(
+                            "完成",
+                            fontWeight = FontWeight.SemiBold,
+                            color = MiuixTheme.colorScheme.primary
+                        )
                     }
                 },
                 scrollBehavior = scrollBehavior
@@ -100,7 +96,9 @@ fun CampusNoticeSubscriptionsScreen(
                 )
 
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .nestedScroll(scrollBehavior.nestedScrollConnection),
                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
@@ -108,9 +106,9 @@ fun CampusNoticeSubscriptionsScreen(
                         item(key = "header_${category.rawValue}") {
                             Text(
                                 text = category.title,
-                                style = MaterialTheme.typography.titleSmall,
+                                style = MiuixTheme.textStyles.subtitle,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = MiuixTheme.colorScheme.primary,
                                 modifier = Modifier.padding(start = 6.dp, top = 12.dp, bottom = 6.dp)
                             )
                         }
@@ -144,7 +142,7 @@ private fun SubscriptionSourceRow(
 ) {
     Surface(
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = MiuixTheme.colorScheme.surfaceContainer,
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
@@ -159,17 +157,17 @@ private fun SubscriptionSourceRow(
         ) {
             Text(
                 text = source.name,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f)
             )
             Icon(
                 imageVector = if (isSubscribed) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
                 contentDescription = if (isSubscribed) "已订阅" else "未订阅",
                 tint = if (isSubscribed) {
-                    MaterialTheme.colorScheme.primary
+                    MiuixTheme.colorScheme.primary
                 } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                    MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.5f)
                 }
             )
         }

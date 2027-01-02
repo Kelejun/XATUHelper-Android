@@ -13,8 +13,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,7 +38,6 @@ private sealed interface NoticeFilter {
     data class Source(val sourceID: String) : NoticeFilter
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CampusNoticesScreen(
     service: CampusNoticeService,
@@ -144,16 +143,13 @@ fun CampusNoticesScreen(
         }
     }
 
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = MiuixScrollBehavior()
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(
-                title = { Text("通知公告", fontWeight = FontWeight.SemiBold) },
+            TopAppBar(
+                title = "通知公告",
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
+                    AppBackIconButton(onClick = onBack)
                 },
                 actions = {
                     if (subscribedIDs.isNotEmpty()) {
@@ -167,12 +163,17 @@ fun CampusNoticesScreen(
                         }) {
                             Icon(
                                 imageVector = if (showSearchBar) Icons.Default.Close else Icons.Default.Search,
-                                contentDescription = if (showSearchBar) "关闭搜索" else "搜索"
+                                contentDescription = if (showSearchBar) "关闭搜索" else "搜索",
+                                tint = MiuixTheme.colorScheme.onSurface
                             )
                         }
                     }
                     IconButton(onClick = { openSubscriptions() }) {
-                        Icon(Icons.Default.Tune, contentDescription = "订阅管理")
+                        Icon(
+                            Icons.Default.Tune,
+                            contentDescription = "订阅管理",
+                            tint = MiuixTheme.colorScheme.onSurface
+                        )
                     }
                 },
                 scrollBehavior = scrollBehavior
@@ -227,9 +228,10 @@ fun CampusNoticesScreen(
                         }
                     }
 
-                    PullToRefreshBox(
+                    AppPullToRefresh(
                         isRefreshing = isRefreshing,
                         onRefresh = { scope.launch { service.refresh() } },
+                        topAppBarScrollBehavior = scrollBehavior,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
@@ -251,7 +253,9 @@ fun CampusNoticesScreen(
                             }
                         } else {
                             LazyColumn(
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .nestedScroll(scrollBehavior.nestedScrollConnection),
                                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
@@ -308,7 +312,7 @@ private fun NoticeFilterChip(
     onClick: () -> Unit
 ) {
     val dark = isSystemInDarkTheme()
-    val tint = if (isNeutralAll) MaterialTheme.colorScheme.primary else CampusSemanticColors.notices(dark)
+    val tint = if (isNeutralAll) MiuixTheme.colorScheme.primary else CampusSemanticColors.notices(dark)
     SemanticFilterPill(
         label = title,
         selected = selected,
@@ -347,8 +351,8 @@ private fun NoticeFailureBanner(
                 text = "部分源本次未获取到最新内容：" + failures.joinToString("、") {
                     "${it.sourceName}(${it.message})"
                 },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
             )
         }
     }
@@ -363,7 +367,7 @@ private fun NoticeListItemRow(
 ) {
     Surface(
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = MiuixTheme.colorScheme.surfaceContainer,
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
@@ -382,12 +386,12 @@ private fun NoticeListItemRow(
             ) {
                 Text(
                     text = item.title,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MiuixTheme.textStyles.body2,
                     fontWeight = if (isRead) FontWeight.Normal else FontWeight.Medium,
                     color = if (isRead) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
+                        MiuixTheme.colorScheme.onSurfaceVariantSummary
                     } else {
-                        MaterialTheme.colorScheme.onSurface
+                        MiuixTheme.colorScheme.onSurface
                     },
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis
@@ -404,9 +408,9 @@ private fun NoticeListItemRow(
 
                     Text(
                         text = item.publishedDate,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MiuixTheme.textStyles.footnote2,
                         fontFamily = FontFamily.Monospace,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                     )
                 }
             }
@@ -415,7 +419,7 @@ private fun NoticeListItemRow(
                 Icon(
                     imageVector = Icons.Default.Check,
                     contentDescription = "已读",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -436,7 +440,7 @@ private fun NoticeLoadMoreFooter(
     }
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = MiuixTheme.colorScheme.surfaceContainer,
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 10.dp)
@@ -451,17 +455,17 @@ private fun NoticeLoadMoreFooter(
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (isLoadingMore) {
-                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                CircularProgressIndicator(size = 16.dp, strokeWidth = 2.dp)
                 Text(
                     text = "正在加载更早通知…",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                 )
             } else {
                 Text(
                     text = "加载更早通知",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                 )
             }
         }

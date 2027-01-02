@@ -17,29 +17,15 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardHide
-import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.ModalBottomSheetProperties
-import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,12 +37,15 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowInsetsControllerCompat
-import kotlinx.coroutines.launch
-
-private val AppSheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.extra.WindowBottomSheet
 
 @Composable
 internal fun SyncSheetSystemBars(darkIcons: Boolean = !isSystemInDarkTheme()) {
@@ -90,7 +79,6 @@ class KeyboardAwareBottomSheetScope(
     val dismiss: () -> Unit
 )
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun KeyboardAwareBottomSheet(
     title: String,
@@ -99,12 +87,12 @@ fun KeyboardAwareBottomSheet(
     skipPartiallyExpanded: Boolean = true,
     expandTrigger: Any? = null,
     sheetTestTag: String? = null,
-    containerColor: Color = MaterialTheme.colorScheme.surface,
+    containerColor: Color = MiuixTheme.colorScheme.surface,
     headerActions: @Composable RowScope.(KeyboardAwareBottomSheetScope) -> Unit = {},
     footer: (@Composable ColumnScope.(KeyboardAwareBottomSheetScope) -> Unit)? = null,
     content: @Composable ColumnScope.(KeyboardAwareBottomSheetScope) -> Unit
 ) {
-    val scope = rememberCoroutineScope()
+    var showSheet by remember { mutableStateOf(true) }
     var dismissed by remember { mutableStateOf(false) }
     val fireDismissOnce: () -> Unit = {
         if (!dismissed) {
@@ -120,40 +108,28 @@ fun KeyboardAwareBottomSheet(
         keyboardRef[0]?.hide()
     }
 
-    val sheetState = rememberModalBottomSheetState(
-        skipPartiallyExpanded = skipPartiallyExpanded,
-        confirmValueChange = { target -> dismissEnabled || target != SheetValue.Hidden }
-    )
-
     val requestDismiss: () -> Unit = {
         if (dismissEnabled && !dismissed) {
             hideKeyboard()
-            scope.launch {
-                try {
-                    sheetState.hide()
-                } finally {
-                    fireDismissOnce()
-                }
-            }
+            showSheet = false
         }
     }
 
-    ModalBottomSheet(
+    WindowBottomSheet(
+        show = showSheet,
+        backgroundColor = containerColor,
+        cornerRadius = 28.dp,
+        outsideMargin = DpSize(0.dp, 0.dp),
+        insideMargin = DpSize(0.dp, 0.dp),
+        defaultWindowInsetsPadding = false,
+        allowDismiss = dismissEnabled,
         onDismissRequest = {
             if (dismissEnabled) {
                 hideKeyboard()
-                fireDismissOnce()
+                showSheet = false
             }
         },
-        sheetState = sheetState,
-        shape = AppSheetShape,
-        containerColor = containerColor,
-        tonalElevation = 0.dp,
-        dragHandle = { BottomSheetDefaults.DragHandle() },
-        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
-        properties = ModalBottomSheetProperties(
-            shouldDismissOnBackPress = dismissEnabled
-        )
+        onDismissFinished = fireDismissOnce
     ) {
         SyncSheetSystemBars()
 
@@ -165,17 +141,6 @@ fun KeyboardAwareBottomSheet(
         }
         val density = LocalDensity.current
         val imeVisible = WindowInsets.ime.getBottom(density) > 0
-
-        LaunchedEffect(imeVisible) {
-            if (imeVisible && sheetState.currentValue == SheetValue.PartiallyExpanded) {
-                sheetState.expand()
-            }
-        }
-        LaunchedEffect(expandTrigger) {
-            if (expandTrigger != null && sheetState.currentValue == SheetValue.PartiallyExpanded) {
-                sheetState.expand()
-            }
-        }
 
         val sheetScope = remember(imeVisible, hideKeyboard, requestDismiss) {
             KeyboardAwareBottomSheetScope(
@@ -203,8 +168,9 @@ fun KeyboardAwareBottomSheet(
             ) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MiuixTheme.textStyles.title3,
                     fontWeight = FontWeight.SemiBold,
+                    color = MiuixTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f)
                 )
                 if (imeVisible) {
@@ -214,7 +180,8 @@ fun KeyboardAwareBottomSheet(
                     ) {
                         Icon(
                             Icons.Default.KeyboardHide,
-                            contentDescription = "收起键盘"
+                            contentDescription = "收起键盘",
+                            tint = MiuixTheme.colorScheme.onSurface
                         )
                     }
                 }
@@ -248,16 +215,15 @@ fun KeyboardAwareBottomSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppModalBottomSheet(
     onDismissRequest: () -> Unit,
     skipPartiallyExpanded: Boolean = false,
     dismissEnabled: Boolean = true,
-    containerColor: Color = MaterialTheme.colorScheme.surface,
+    containerColor: Color = MiuixTheme.colorScheme.surface,
     content: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit
 ) {
-    val scope = rememberCoroutineScope()
+    var showSheet by remember { mutableStateOf(true) }
     var dismissed by remember { mutableStateOf(false) }
     val fireDismissOnce: () -> Unit = {
         if (!dismissed) {
@@ -265,34 +231,23 @@ fun AppModalBottomSheet(
             onDismissRequest()
         }
     }
-    val sheetState = rememberModalBottomSheetState(
-        skipPartiallyExpanded = skipPartiallyExpanded,
-        confirmValueChange = { target -> dismissEnabled || target != SheetValue.Hidden }
-    )
     val requestDismiss: () -> Unit = {
         if (dismissEnabled && !dismissed) {
-            scope.launch {
-                try {
-                    sheetState.hide()
-                } finally {
-                    fireDismissOnce()
-                }
-            }
+            showSheet = false
         }
     }
-    ModalBottomSheet(
+    WindowBottomSheet(
+        show = showSheet,
+        backgroundColor = containerColor,
+        cornerRadius = 28.dp,
+        outsideMargin = DpSize(0.dp, 0.dp),
+        insideMargin = DpSize(0.dp, 0.dp),
+        defaultWindowInsetsPadding = false,
+        allowDismiss = dismissEnabled,
         onDismissRequest = {
-            if (dismissEnabled) fireDismissOnce()
+            if (dismissEnabled) showSheet = false
         },
-        sheetState = sheetState,
-        shape = AppSheetShape,
-        containerColor = containerColor,
-        tonalElevation = 0.dp,
-        dragHandle = { BottomSheetDefaults.DragHandle() },
-        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
-        properties = ModalBottomSheetProperties(
-            shouldDismissOnBackPress = dismissEnabled
-        )
+        onDismissFinished = fireDismissOnce
     ) {
         SyncSheetSystemBars()
         Column(

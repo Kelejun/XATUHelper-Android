@@ -1,4 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.xatune.app.ui
 
 import android.app.Activity
@@ -31,8 +30,11 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.DpSize
+import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,9 +51,7 @@ import com.xatune.app.data.UniversalImportCatalog
 import com.xatune.app.model.*
 import com.xatune.app.platform.UniversalImportWebActivity
 import java.io.File
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
 
 private sealed interface ImportRoute {
     data object SchoolPicker : ImportRoute
@@ -139,7 +139,7 @@ fun UniversalImportDialog(
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         ApplyDialogTransition()
         BackHandler { popOrDismiss() }
-        Surface(Modifier.fillMaxSize()) {
+        Surface(Modifier.fillMaxSize(), color = MiuixTheme.colorScheme.surface) {
             when (val route = backStack.last()) {
                 ImportRoute.SchoolPicker -> SchoolPickerStep(
                     schools = schools,
@@ -245,32 +245,44 @@ private fun SchoolPickerStep(
         UniversalImportCatalog.resolveLastUsedSchool(schools, lastSchoolId, fallbackSchoolName)
     }
 
+    val scrollBehavior = MiuixScrollBehavior()
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("导入课表", fontWeight = FontWeight.SemiBold) },
+                title = "导入课表",
                 navigationIcon = {
                     IconButton(onClick = onClose) {
-                        Icon(Icons.Default.Close, "关闭")
+                        Icon(Icons.Default.Close, "关闭", tint = MiuixTheme.colorScheme.onSurface)
                     }
-                }
+                },
+                scrollBehavior = scrollBehavior
             )
         }
     ) { padding ->
         ResponsiveWidthBox(modifier = Modifier.padding(padding).fillMaxSize()) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize().testTag("universalSchoolPicker"),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                    .testTag("universalSchoolPicker"),
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item {
-                    OutlinedTextField(
+                    AppTextField(
                         value = query,
                         onValueChange = { query = it },
-                        placeholder = { Text("搜索学校名、拼音或首字母") },
-                        leadingIcon = { Icon(Icons.Default.Search, null) },
+                        placeholder = "搜索学校名、拼音或首字母",
+                        leadingIcon = {
+                            Icon(
+                                Icons.Default.Search,
+                                null,
+                                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                modifier = Modifier.padding(end = 6.dp).size(18.dp)
+                            )
+                        },
                         singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
+                        cornerRadius = 16.dp,
                         modifier = Modifier.fillMaxWidth().testTag("schoolSearchField")
                     )
                 }
@@ -293,8 +305,8 @@ private fun SchoolPickerStep(
                                 title = "未找到学校？按教务类型输入网址",
                                 subtitle = "支持新旧正方、强智、金智、树维、联奕、URP、青果、超星",
                                 icon = Icons.Default.Language,
-                                iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                iconContainerColor = MiuixTheme.colorScheme.tertiaryContainer,
+                                iconTint = MiuixTheme.colorScheme.onTertiaryContainer,
                                 onClick = onOpenCustomPortal
                             )
                         }
@@ -304,8 +316,8 @@ private fun SchoolPickerStep(
                                 title = "AI 识图导入课表",
                                 subtitle = "教务未适配时，截图课表交给任意 AI 后粘贴导入",
                                 icon = Icons.Default.AutoAwesome,
-                                iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                iconContainerColor = MiuixTheme.colorScheme.secondaryVariant,
+                                iconTint = MiuixTheme.colorScheme.onSecondaryVariant,
                                 onClick = onOpenAIImport
                             )
                         }
@@ -317,9 +329,9 @@ private fun SchoolPickerStep(
                         item(key = "header-$initial") {
                             Text(
                                 text = initial,
-                                style = MaterialTheme.typography.titleSmall,
+                                style = MiuixTheme.textStyles.subtitle,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = MiuixTheme.colorScheme.primary,
                                 modifier = Modifier.padding(start = 6.dp, top = 6.dp)
                             )
                         }
@@ -335,7 +347,7 @@ private fun SchoolPickerStep(
                     item {
                         Surface(
                             shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            color = MiuixTheme.colorScheme.surfaceContainer,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -343,19 +355,19 @@ private fun SchoolPickerStep(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Icon(Icons.Default.Search, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text("没有匹配的学校", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                                Icon(Icons.Default.Search, null, Modifier.size(32.dp), tint = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                                Text("没有匹配的学校", style = MiuixTheme.textStyles.headline1, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
                                 Text(
                                     "可以尝试学校简称、拼音首字母，或按教务系统类型手动输入网址。",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Button(onClick = onOpenCustomPortal) {
-                                        Text("按教务类型输入网址")
+                                    AppPrimaryButton(onClick = onOpenCustomPortal) {
+                                        Text("按教务类型输入网址", color = MiuixTheme.colorScheme.onPrimary)
                                     }
-                                    OutlinedButton(onClick = onOpenAIImport) {
-                                        Text("AI 识图导入")
+                                    AppOutlinedButton(onClick = onOpenAIImport) {
+                                        Text("AI 识图导入", color = MiuixTheme.colorScheme.onSurface)
                                     }
                                 }
                             }
@@ -365,9 +377,9 @@ private fun SchoolPickerStep(
                     item {
                         Text(
                             text = "搜索结果（${filtered.size}）",
-                            style = MaterialTheme.typography.titleSmall,
+                            style = MiuixTheme.textStyles.subtitle,
                             fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = MiuixTheme.colorScheme.primary,
                             modifier = Modifier.padding(start = 6.dp, top = 4.dp)
                         )
                     }
@@ -426,21 +438,19 @@ private fun SchoolAdapterPickerStep(
     onBack: () -> Unit,
     onSelect: (UniversalImportTarget) -> Unit
 ) {
+    val scrollBehavior = MiuixScrollBehavior()
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(school.name, fontWeight = FontWeight.SemiBold) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
-                    }
-                }
+                title = school.name,
+                navigationIcon = { AppBackIconButton(onClick = onBack) },
+                scrollBehavior = scrollBehavior
             )
         }
     ) { padding ->
         ResponsiveWidthBox(modifier = Modifier.padding(padding).fillMaxSize()) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -450,7 +460,7 @@ private fun SchoolAdapterPickerStep(
                             item { shape ->
                                 Surface(
                                     shape = shape,
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    color = MiuixTheme.colorScheme.surfaceContainer,
                                     modifier = Modifier.fillMaxWidth().clip(shape).clickable {
                                         onSelect(makeTarget(school, adapter))
                                     }
@@ -465,36 +475,36 @@ private fun SchoolAdapterPickerStep(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                                             ) {
-                                                Text(adapter.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                                                Text(adapter.name, style = MiuixTheme.textStyles.body1, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
                                                 Surface(
                                                     shape = RoundedCornerShape(999.dp),
-                                                    color = MaterialTheme.colorScheme.primaryContainer
+                                                    color = MiuixTheme.colorScheme.tertiaryContainer
                                                 ) {
                                                     Text(
                                                         adapter.category.displayName,
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                        style = MiuixTheme.textStyles.footnote2,
+                                                        color = MiuixTheme.colorScheme.onTertiaryContainer,
                                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                                     )
                                                 }
                                             }
                                             Text(
                                                 "${adapter.summaryDisplayName} · 贡献者：${adapter.maintainer}",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                style = MiuixTheme.textStyles.footnote1,
+                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                             )
                                             if (adapter.description.isNotBlank()) {
                                                 Text(
                                                     adapter.description,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    style = MiuixTheme.textStyles.footnote1,
+                                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                                 )
                                             }
                                         }
                                         Icon(
                                             Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                             null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                         )
                                     }
                                 }
@@ -524,21 +534,19 @@ private fun CustomPortalSetupStep(
         genericTemplates.firstOrNull { it.engine == selectedEngine }
     }
 
+    val scrollBehavior = MiuixScrollBehavior()
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("自定义教务导入", fontWeight = FontWeight.SemiBold) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
-                    }
-                }
+                title = "自定义教务导入",
+                navigationIcon = { AppBackIconButton(onClick = onBack) },
+                scrollBehavior = scrollBehavior
             )
         }
     ) { padding ->
         ResponsiveWidthBox(modifier = Modifier.padding(padding).fillMaxSize()) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
@@ -555,10 +563,11 @@ private fun CustomPortalSetupStep(
                                     value = selectedEngine.displayName,
                                     onClick = { engineMenuOpen = true }
                                 )
-                                DropdownMenu(expanded = engineMenuOpen, onDismissRequest = { engineMenuOpen = false }) {
+                                AppDropdownMenu(expanded = engineMenuOpen, onDismissRequest = { engineMenuOpen = false }) {
                                     TimetableEngineID.entries.forEach { engine ->
-                                        DropdownMenuItem(
-                                            text = { Text(engine.displayName) },
+                                        AppDropdownMenuItem(
+                                            text = engine.displayName,
+                                            selected = engine == selectedEngine,
                                             onClick = {
                                                 selectedEngine = engine
                                                 engineMenuOpen = false
@@ -585,26 +594,26 @@ private fun CustomPortalSetupStep(
                         item { shape ->
                             Surface(
                                 shape = shape,
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                color = MiuixTheme.colorScheme.surfaceContainer,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(
                                     Modifier.padding(16.dp),
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    OutlinedTextField(
+                                    AppTextField(
                                         value = urlText,
                                         onValueChange = { urlText = it },
-                                        label = { Text("教务系统网址") },
-                                        placeholder = { Text("https://jw.example.edu.cn") },
+                                        label = "教务系统网址",
+                                        placeholder = "https://jw.example.edu.cn",
                                         singleLine = true,
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                                         modifier = Modifier.fillMaxWidth()
                                     )
-                                    OutlinedTextField(
+                                    AppTextField(
                                         value = schoolNameText,
                                         onValueChange = { schoolNameText = it },
-                                        label = { Text("学校名称（选填，用于显示）") },
+                                        label = "学校名称（选填，用于显示）",
                                         singleLine = true,
                                         modifier = Modifier.fillMaxWidth()
                                     )
@@ -616,17 +625,17 @@ private fun CustomPortalSetupStep(
 
                 validationError?.let { msg ->
                     item {
-                        Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 6.dp))
+                        Text(msg, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 6.dp))
                     }
                 }
 
                 item {
-                    Button(
+                    AppPrimaryButton(
                         onClick = {
                             val normalized = UniversalImportCatalog.normalizePortalUrl(urlText)
                             if (normalized == null) {
                                 validationError = "请输入有效的 http 或 https 教务系统网址。"
-                                return@Button
+                                return@AppPrimaryButton
                             }
                             validationError = null
                             val cleanSchool = schoolNameText.trim().ifEmpty { null }
@@ -645,9 +654,9 @@ private fun CustomPortalSetupStep(
                             )
                         },
                         modifier = Modifier.fillMaxWidth().height(50.dp),
-                        shape = RoundedCornerShape(16.dp)
+                        cornerRadius = 16.dp
                     ) {
-                        Text("打开网页登录")
+                        Text("打开网页登录", color = MiuixTheme.colorScheme.onPrimary, fontWeight = FontWeight.SemiBold)
                     }
                 }
 
@@ -659,8 +668,8 @@ private fun CustomPortalSetupStep(
                                 title = "教务系统不兼容？改用 AI 识图导入",
                                 subtitle = "截图完整课表交给任意 AI，粘贴结果即可导入",
                                 icon = Icons.Default.AutoAwesome,
-                                iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                iconContainerColor = MiuixTheme.colorScheme.secondaryVariant,
+                                iconTint = MiuixTheme.colorScheme.onSecondaryVariant,
                                 onClick = onOpenAIImport
                             )
                         }
@@ -723,36 +732,31 @@ private fun AIImportSetupStep(
             }
     }
 
+    val scrollBehavior = MiuixScrollBehavior()
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("AI 识图导入", fontWeight = FontWeight.SemiBold) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
-                    }
-                }
+                title = "AI 识图导入",
+                navigationIcon = { AppBackIconButton(onClick = onBack) },
+                scrollBehavior = scrollBehavior
             )
         },
         bottomBar = {
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 2.dp
-            ) {
+            Surface(color = MiuixTheme.colorScheme.surface) {
                 Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding()) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                    HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.6f))
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 20.dp, vertical = 12.dp)
                     ) {
-                        Button(
+                        AppPrimaryButton(
                             onClick = ::parseAndContinue,
                             enabled = responseText.trim().isNotEmpty(),
                             modifier = Modifier.fillMaxWidth().height(52.dp).testTag("parseAIImport"),
-                            shape = RoundedCornerShape(16.dp)
+                            cornerRadius = 16.dp
                         ) {
-                            Text("解析并预览课表")
+                            Text("解析并预览课表", color = MiuixTheme.colorScheme.onPrimary, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -761,7 +765,10 @@ private fun AIImportSetupStep(
     ) { padding ->
         ResponsiveWidthBox(modifier = Modifier.padding(padding).fillMaxSize()) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize().testTag("aiImportSetup"),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                    .testTag("aiImportSetup"),
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
@@ -799,25 +806,30 @@ private fun AIImportSetupStep(
                         item { shape ->
                             Surface(
                                 shape = shape,
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                color = MiuixTheme.colorScheme.surfaceContainer,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(
                                     modifier = Modifier.fillMaxWidth().padding(16.dp),
                                     verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Button(
+                                    AppPrimaryButton(
                                         onClick = ::copyPrompt,
                                         modifier = Modifier.fillMaxWidth().height(48.dp),
-                                        shape = RoundedCornerShape(14.dp)
+                                        cornerRadius = 14.dp
                                     ) {
                                         Icon(
                                             if (copiedPrompt) Icons.Default.Check else Icons.Default.ContentCopy,
                                             null,
-                                            Modifier.size(18.dp)
+                                            Modifier.size(18.dp),
+                                            tint = MiuixTheme.colorScheme.onPrimary
                                         )
                                         Spacer(Modifier.width(8.dp))
-                                        Text(if (copiedPrompt) "已复制提示词，去发给 AI 吧" else "一键复制 AI 提示词")
+                                        Text(
+                                            if (copiedPrompt) "已复制提示词，去发给 AI 吧" else "一键复制 AI 提示词",
+                                            color = MiuixTheme.colorScheme.onPrimary,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
                                     }
 
                                     Row(
@@ -830,27 +842,27 @@ private fun AIImportSetupStep(
                                     ) {
                                         Text(
                                             "查看提示词全文",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = MiuixTheme.textStyles.body2,
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                             modifier = Modifier.weight(1f)
                                         )
                                         Icon(
                                             if (showPromptPreview) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                                             null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                         )
                                     }
 
                                     if (showPromptPreview) {
                                         Surface(
                                             shape = RoundedCornerShape(12.dp),
-                                            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f),
+                                            color = MiuixTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f),
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
                                             Text(
                                                 text = AITimetableImport.PROMPT,
-                                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                style = MiuixTheme.textStyles.footnote1.copy(fontFamily = FontFamily.Monospace),
+                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                                 modifier = Modifier.padding(12.dp)
                                             )
                                         }
@@ -866,21 +878,29 @@ private fun AIImportSetupStep(
                         item { shape ->
                             Surface(
                                 shape = shape,
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                color = MiuixTheme.colorScheme.surfaceContainer,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(
                                     modifier = Modifier.fillMaxWidth().padding(16.dp),
                                     verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    OutlinedTextField(
+                                    TextField(
                                         value = responseText,
                                         onValueChange = {
                                             responseText = it
                                             if (parseError != null) parseError = null
                                         },
-                                        placeholder = { Text("在此粘贴 AI 返回的 JSON 内容…") },
-                                        textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                        label = "在此粘贴 AI 返回的 JSON 内容…",
+                                        useLabelAsPlaceholder = true,
+                                        textStyle = MiuixTheme.textStyles.footnote1.copy(
+                                            fontFamily = FontFamily.Monospace,
+                                            color = MiuixTheme.colorScheme.onSurface
+                                        ),
+                                        insideMargin = DpSize(14.dp, 12.dp),
+                                        backgroundColor = MiuixTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f),
+                                        cornerRadius = 14.dp,
+                                        singleLine = false,
                                         minLines = 6,
                                         maxLines = 12,
                                         modifier = Modifier.fillMaxWidth().testTag("aiImportInput")
@@ -890,22 +910,20 @@ private fun AIImportSetupStep(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        TextButton(onClick = ::pasteFromClipboard) {
-                                            Icon(Icons.Default.ContentPaste, null, Modifier.size(18.dp))
+                                        AppTextActionButton(onClick = ::pasteFromClipboard) {
+                                            Icon(Icons.Default.ContentPaste, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.primary)
                                             Spacer(Modifier.width(6.dp))
-                                            Text("从剪贴板粘贴")
+                                            Text("从剪贴板粘贴", color = MiuixTheme.colorScheme.primary)
                                         }
                                         if (responseText.isNotEmpty()) {
-                                            TextButton(
+                                            AppTextActionButton(
                                                 onClick = {
                                                     responseText = ""
                                                     parseError = null
                                                 },
-                                                colors = ButtonDefaults.textButtonColors(
-                                                    contentColor = MaterialTheme.colorScheme.error
-                                                )
+                                                contentColor = MiuixTheme.colorScheme.error
                                             ) {
-                                                Text("清空")
+                                                Text("清空", color = MiuixTheme.colorScheme.error)
                                             }
                                         }
                                     }
@@ -919,7 +937,7 @@ private fun AIImportSetupStep(
                     item {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.errorContainer,
+                            color = MiuixTheme.colorScheme.errorContainer,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -927,11 +945,11 @@ private fun AIImportSetupStep(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Default.Warning, null, tint = MaterialTheme.colorScheme.onErrorContainer)
+                                Icon(Icons.Default.Warning, null, tint = MiuixTheme.colorScheme.onErrorContainer)
                                 Text(
                                     msg,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = MiuixTheme.colorScheme.onErrorContainer
                                 )
                             }
                         }
@@ -953,7 +971,7 @@ private fun AIStepRow(
 ) {
     Surface(
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = MiuixTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -966,22 +984,22 @@ private fun AIStepRow(
                     .padding(top = 2.dp)
                     .size(22.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary),
+                    .background(MiuixTheme.colorScheme.primary),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = number,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MiuixTheme.textStyles.footnote2,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimary
+                    color = MiuixTheme.colorScheme.onPrimary
                 )
             }
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(title, style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
+                Text(detail, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
             }
         }
     }
@@ -1029,27 +1047,22 @@ private fun UniversalImportPreviewStep(
     val maxPeriod = remember(courses) { maxOf(1, courses.maxOfOrNull { it.period } ?: 0) }
     val maxWeek = remember(courses) { maxOf(1, courses.flatMap { it.weeks }.maxOrNull() ?: 0) }
 
+    val scrollBehavior = MiuixScrollBehavior()
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("确认导入", fontWeight = FontWeight.SemiBold) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
-                    }
-                }
+                title = "确认导入",
+                navigationIcon = { AppBackIconButton(onClick = onBack) },
+                scrollBehavior = scrollBehavior
             )
         },
         bottomBar = {
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 2.dp
-            ) {
+            Surface(color = MiuixTheme.colorScheme.surface) {
                 Column(
                     modifier = Modifier.fillMaxWidth().navigationBarsPadding(),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                    HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.6f))
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1058,17 +1071,17 @@ private fun UniversalImportPreviewStep(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         if (onTryAIImport != null) {
-                            TextButton(
+                            AppTextActionButton(
                                 onClick = onTryAIImport,
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                                 modifier = Modifier.testTag("tryAIImportFromPreview")
                             ) {
-                                Icon(Icons.Default.AutoAwesome, null, Modifier.size(16.dp))
+                                Icon(Icons.Default.AutoAwesome, null, Modifier.size(16.dp), tint = MiuixTheme.colorScheme.primary)
                                 Spacer(Modifier.width(6.dp))
-                                Text("识别不正确？试试 AI 导入")
+                                Text("识别不正确？试试 AI 导入", color = MiuixTheme.colorScheme.primary)
                             }
                         }
-                        Button(
+                        AppPrimaryButton(
                             onClick = {
                                 onConfirm(
                                     semesterName,
@@ -1079,9 +1092,9 @@ private fun UniversalImportPreviewStep(
                                 )
                             },
                             modifier = Modifier.fillMaxWidth().height(52.dp).testTag("confirmUniversalImport"),
-                            shape = RoundedCornerShape(16.dp)
+                            cornerRadius = 16.dp
                         ) {
-                            Text("确认导入课表")
+                            Text("确认导入课表", color = MiuixTheme.colorScheme.onPrimary, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -1090,7 +1103,10 @@ private fun UniversalImportPreviewStep(
     ) { padding ->
         ResponsiveWidthBox(modifier = Modifier.padding(padding).fillMaxSize()) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize().testTag("universalImportPreview"),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                    .testTag("universalImportPreview"),
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
@@ -1126,37 +1142,39 @@ private fun UniversalImportPreviewStep(
                         item { shape ->
                             Surface(
                                 shape = shape,
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                color = MiuixTheme.colorScheme.surfaceContainer,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                OutlinedTextField(
-                                    value = semesterName,
-                                    onValueChange = { semesterName = if (it.length > 40) it.take(40) else it },
-                                    label = { Text("学期名称") },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth().padding(16.dp)
-                                )
+                                Box(Modifier.fillMaxWidth().padding(16.dp)) {
+                                    AppTextField(
+                                        value = semesterName,
+                                        onValueChange = { semesterName = if (it.length > 40) it.take(40) else it },
+                                        label = "学期名称",
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
                             }
                         }
                         item { shape ->
                             Surface(
                                 shape = shape,
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                color = MiuixTheme.colorScheme.surfaceContainer,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    FilterChip(
+                                    AppFilterChip(
                                         selected = importMode == StandaloneImportMode.NEW_SEMESTER,
                                         onClick = { importMode = StandaloneImportMode.NEW_SEMESTER },
-                                        label = { Text("新建本地学期") }
+                                        label = "新建本地学期"
                                     )
-                                    FilterChip(
+                                    AppFilterChip(
                                         selected = importMode == StandaloneImportMode.OVERWRITE_CURRENT,
                                         onClick = { importMode = StandaloneImportMode.OVERWRITE_CURRENT },
-                                        label = { Text("覆盖当前学期") }
+                                        label = "覆盖当前学期"
                                     )
                                 }
                             }
@@ -1185,9 +1203,9 @@ private fun UniversalImportPreviewStep(
                 item {
                     Text(
                         text = "课程预览（${blocks.size}）",
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MiuixTheme.textStyles.subtitle,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = MiuixTheme.colorScheme.primary,
                         modifier = Modifier.padding(start = 6.dp)
                     )
                 }
@@ -1196,22 +1214,22 @@ private fun UniversalImportPreviewStep(
                     val shape = groupedItemShape(idx, blocks.size)
                     Surface(
                         shape = shape,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        color = MiuixTheme.colorScheme.surfaceContainer,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
-                            Text(block.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            Text(block.name, style = MiuixTheme.textStyles.body1, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
                             Text(
                                 "周${block.weekdayLabel} ${block.periodText} · ${block.weeksText}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                             )
                             val detail = listOf(block.teacher, block.room).filter { it.isNotBlank() }.joinToString(" · ")
                             if (detail.isNotBlank()) {
-                                Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(detail, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                             }
                         }
                     }
@@ -1223,27 +1241,13 @@ private fun UniversalImportPreviewStep(
     }
 
     if (showDatePicker) {
-        val initialMillis = remember(weekOneDate) {
-            weekOneDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-        }
-        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
-        DatePickerDialog(
+        AppDatePickerDialog(
+            initialDate = weekOneDate,
             onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        datePickerState.selectedDateMillis?.let { millis ->
-                            weekOneDate = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
-                        }
-                        showDatePicker = false
-                    }
-                ) { Text("确定") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("取消") }
+            onConfirm = { picked ->
+                weekOneDate = picked
+                showDatePicker = false
             }
-        ) {
-            DatePicker(state = datePickerState)
-        }
+        )
     }
 }

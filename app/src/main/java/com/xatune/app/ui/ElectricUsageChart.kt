@@ -5,7 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -17,6 +17,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import com.xatune.app.model.*
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -41,20 +44,24 @@ internal fun ElectricUsageChart(points: List<ElectricUsage>, today: LocalDate = 
             if (point == null) {
                 Text(
                     "长按并拖动图表查看每日${action}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                 )
             } else {
-                Surface(color = color.copy(alpha = if (dark) 0.18f else 0.10f), shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth()) {
+                Surface(color = color.copy(alpha = if (dark) 0.18f else 0.10f), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp).testTag("electricUsageReading"),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
-                            Text("${point.day} · ${point.amount?.setScale(2, RoundingMode.HALF_UP)?.let { "$it $unit" } ?: "暂无${metric}估算"}", style = MaterialTheme.typography.bodyMedium)
-                            if (point.estimated) Text("平均${metric}估算", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            else if (point.intervalDays > 1) Text("${point.intervalDays} 天均摊${metric}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                "${point.day} · ${point.amount?.setScale(2, RoundingMode.HALF_UP)?.let { "$it $unit" } ?: "暂无${metric}估算"}",
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onSurface
+                            )
+                            if (point.estimated) Text("平均${metric}估算", style = MiuixTheme.textStyles.footnote2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                            else if (point.intervalDays > 1) Text("${point.intervalDays} 天均摊${metric}", style = MiuixTheme.textStyles.footnote2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                         }
                         if (point.recharge) StatusPill(text = "有电费充值", color = estimateColor)
                     }
@@ -77,7 +84,7 @@ internal fun ElectricUsageChart(points: List<ElectricUsage>, today: LocalDate = 
                 selected?.let { val at = offset(it); drawLine(color.copy(alpha = .5f), Offset(at.x, 0f), Offset(at.x, size.height), 1.dp.toPx()); drawCircle(color, 6.dp.toPx(), at) }
             }
         }
-        Text("${today.minusDays(29)} — $today", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        averageUsage(points)?.let { Text("非充值日 ${points.count { !it.estimated && it.amount != null }} 天平均${action} $it $unit", style = MaterialTheme.typography.bodySmall) }
+        Text("${today.minusDays(29)} — $today", style = MiuixTheme.textStyles.footnote2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+        averageUsage(points)?.let { Text("非充值日 ${points.count { !it.estimated && it.amount != null }} 天平均${action} $it $unit", style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceSecondary) }
     }
 }

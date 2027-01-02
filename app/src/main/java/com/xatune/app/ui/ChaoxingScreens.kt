@@ -12,39 +12,38 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xatune.app.data.ChaoxingCookieHelper
-import com.xatune.app.data.ChaoxingUiState
 import com.xatune.app.model.ChaoxingCourseProgress
 import com.xatune.app.model.ChaoxingURLs
 import com.xatune.app.model.SchoolZone
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 
@@ -77,7 +76,6 @@ private fun clearChaoxingCookiesFromManager() {
     manager.flush()
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChaoxingSyncScreen(
     model: HelperViewModel,
@@ -90,7 +88,7 @@ fun ChaoxingSyncScreen(
     var showDisconnectConfirm by remember { mutableStateOf(false) }
     var showClearedCourses by rememberSaveable { mutableStateOf(false) }
     val expandedCourseIds = remember { mutableStateMapOf<String, Boolean>() }
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = MiuixScrollBehavior()
 
     val pendingCourses = remember(snapshot.courses) {
         snapshot.courses.filter { it.pendingTaskPoints > 0 }
@@ -103,22 +101,20 @@ fun ChaoxingSyncScreen(
     val totalPendingPoints = remember(pendingCourses) { pendingCourses.sumOf { it.pendingTaskPoints } }
 
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(
-                title = { Text("学习通同步", fontWeight = FontWeight.SemiBold) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
-                    }
-                },
+            TopAppBar(
+                title = "学习通同步",
+                navigationIcon = { AppBackIconButton(onClick = onBack) },
                 scrollBehavior = scrollBehavior
             )
         }
     ) { padding ->
         ResponsiveWidthBox(modifier = Modifier.padding(padding).fillMaxSize()) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize().testTag("chaoxingSyncScreen"),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                    .testTag("chaoxingSyncScreen"),
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
@@ -127,7 +123,7 @@ fun ChaoxingSyncScreen(
                     val statusTint = when {
                         chaoxing.authExpired -> rememberHarmonizedSemantic(CampusSemanticColors.warning(dark))
                         chaoxing.isConnected -> rememberHarmonizedSemantic(CampusSemanticColors.onlineStudy(dark))
-                        else -> MaterialTheme.colorScheme.primary
+                        else -> MiuixTheme.colorScheme.primary
                     }
                     ContentCard(
                         modifier = Modifier.fillMaxWidth(),
@@ -154,8 +150,9 @@ fun ChaoxingSyncScreen(
                                             chaoxing.isConnected -> "已连接学习通"
                                             else -> "未连接学习通"
                                         },
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold
+                                        style = MiuixTheme.textStyles.headline1,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MiuixTheme.colorScheme.onSurface
                                     )
                                     val subtitle = buildList {
                                         snapshot.accountHint?.takeIf { it.isNotBlank() }?.let { add("UID $it") }
@@ -164,7 +161,11 @@ fun ChaoxingSyncScreen(
                                         if (chaoxing.isConnected) "登录成功后将自动同步作业、分组任务、主题讨论、线上考试与课程任务点"
                                         else "登录学习通后自动抓取作业、分组任务、主题讨论、线上考试与未完成任务点"
                                     }
-                                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        subtitle,
+                                        style = MiuixTheme.textStyles.footnote1,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                    )
                                 }
                             }
                             if (chaoxing.isSyncing) {
@@ -174,7 +175,11 @@ fun ChaoxingSyncScreen(
                                     color = statusTint
                                 )
                                 chaoxing.progressText?.let { msg ->
-                                    Text(msg, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        msg,
+                                        style = MiuixTheme.textStyles.footnote1,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                    )
                                 }
                             }
                             Row(
@@ -182,37 +187,49 @@ fun ChaoxingSyncScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 if (chaoxing.isConnected) {
-                                    Button(
+                                    AppPrimaryButton(
                                         onClick = { model.syncChaoxing(force = true) },
                                         enabled = !chaoxing.isSyncing,
                                         modifier = Modifier.weight(1f).testTag("chaoxingSyncNow")
                                     ) {
-                                        Text("立即同步")
+                                        Text(
+                                            "立即同步",
+                                            color = if (!chaoxing.isSyncing) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.disabledOnSurface
+                                        )
                                     }
-                                    OutlinedButton(
+                                    AppOutlinedButton(
                                         onClick = { showLoginSheet = true },
                                         enabled = !chaoxing.isSyncing
                                     ) {
-                                        Text("重新登录")
+                                        Text(
+                                            "重新登录",
+                                            color = if (!chaoxing.isSyncing) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.disabledOnSurface
+                                        )
                                     }
                                 } else {
-                                    Button(
+                                    AppPrimaryButton(
                                         onClick = { showLoginSheet = true },
                                         enabled = !chaoxing.isSyncing,
                                         modifier = Modifier.fillMaxWidth().testTag("chaoxingLoginButton")
                                     ) {
-                                        Text(if (chaoxing.authExpired) "重新登录学习通" else "登录学习通")
+                                        Text(
+                                            if (chaoxing.authExpired) "重新登录学习通" else "登录学习通",
+                                            color = if (!chaoxing.isSyncing) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.disabledOnSurface
+                                        )
                                     }
                                 }
                             }
                             if (chaoxing.isConnected) {
-                                TextButton(
+                                AppTextActionButton(
                                     onClick = { showDisconnectConfirm = true },
                                     enabled = !chaoxing.isSyncing,
-                                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                                    contentColor = MiuixTheme.colorScheme.error,
                                     modifier = Modifier.align(Alignment.End)
                                 ) {
-                                    Text("退出学习通")
+                                    Text(
+                                        "退出学习通",
+                                        color = if (!chaoxing.isSyncing) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.disabledOnSurface
+                                    )
                                 }
                             }
                         }
@@ -224,15 +241,15 @@ fun ChaoxingSyncScreen(
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.errorContainer
+                            color = MiuixTheme.colorScheme.errorContainer
                         ) {
                             Row(
                                 Modifier.fillMaxWidth().padding(16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Default.Warning, null, tint = MaterialTheme.colorScheme.onErrorContainer)
-                                Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                                Icon(Icons.Default.Warning, null, tint = MiuixTheme.colorScheme.onErrorContainer)
+                                Text(err, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onErrorContainer)
                             }
                         }
                     }
@@ -247,7 +264,7 @@ fun ChaoxingSyncScreen(
                                 Surface(
                                     onClick = { showCourseSelection = true },
                                     shape = shape,
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    color = MiuixTheme.colorScheme.surfaceContainer,
                                     modifier = Modifier.fillMaxWidth().testTag("chaoxingManageCourses")
                                 ) {
                                     Row(
@@ -256,17 +273,22 @@ fun ChaoxingSyncScreen(
                                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
                                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            Text("管理同步课程", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                                            Text(
+                                                "管理同步课程",
+                                                style = MiuixTheme.textStyles.body1,
+                                                fontWeight = FontWeight.Medium,
+                                                color = MiuixTheme.colorScheme.onSurface
+                                            )
                                             Text(
                                                 "已开启 $enabledCount / ${snapshot.courses.size} 门 · 默认仅同步本学期及活跃课程",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                style = MiuixTheme.textStyles.footnote1,
+                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                             )
                                         }
                                         Icon(
                                             Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                             contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                         )
                                     }
                                 }
@@ -280,12 +302,12 @@ fun ChaoxingSyncScreen(
                         GroupedSection(title = "部分课程同步提示") {
                             snapshot.warnings.forEach { warning ->
                                 item { shape ->
-                                    Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                                    Surface(shape = shape, color = MiuixTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                                         Text(
                                             warning,
                                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            style = MiuixTheme.textStyles.footnote1,
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                         )
                                     }
                                 }
@@ -302,7 +324,7 @@ fun ChaoxingSyncScreen(
                                     val expanded = expandedCourseIds[course.id] == true
                                     Surface(
                                         shape = shape,
-                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        color = MiuixTheme.colorScheme.surfaceContainer,
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Column(Modifier.fillMaxWidth()) {
@@ -315,16 +337,29 @@ fun ChaoxingSyncScreen(
                                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                                             ) {
                                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                    Text(course.courseName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                                                    Text(
+                                                        course.courseName,
+                                                        style = MiuixTheme.textStyles.body1,
+                                                        fontWeight = FontWeight.Medium,
+                                                        color = MiuixTheme.colorScheme.onSurface
+                                                    )
                                                     Text(
                                                         "待完成 ${course.pendingTaskPoints} 个任务点 · ${course.pendingLeaves.size} 节",
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        style = MiuixTheme.textStyles.footnote1,
+                                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                                     )
                                                 }
                                                 if (course.isRetired) {
-                                                    Surface(shape = RoundedCornerShape(999.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                                                        Text("已结课", modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp), style = MaterialTheme.typography.labelSmall)
+                                                    Surface(
+                                                        shape = RoundedCornerShape(999.dp),
+                                                        color = MiuixTheme.colorScheme.surfaceContainerHighest
+                                                    ) {
+                                                        Text(
+                                                            "已结课",
+                                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                                            style = MiuixTheme.textStyles.footnote2,
+                                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                                        )
                                                     }
                                                 }
                                                 ExpressiveChevron(expanded = expanded)
@@ -335,7 +370,7 @@ fun ChaoxingSyncScreen(
                                                     Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
                                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                                 ) {
-                                                    HorizontalDivider()
+                                                    HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
                                                     course.pendingLeaves.forEach { leaf ->
                                                         val label = listOf(leaf.chapterNumber, leaf.name)
                                                             .filter { it.isNotBlank() }
@@ -349,13 +384,14 @@ fun ChaoxingSyncScreen(
                                                             Text(
                                                                 label,
                                                                 modifier = Modifier.weight(1f).padding(end = 12.dp),
-                                                                style = MaterialTheme.typography.bodySmall,
+                                                                style = MiuixTheme.textStyles.footnote1,
+                                                                color = MiuixTheme.colorScheme.onSurface,
                                                                 maxLines = 2,
                                                                 overflow = TextOverflow.Ellipsis
                                                             )
                                                             Text(
                                                                 "${leaf.pendingCount} 个",
-                                                                style = MaterialTheme.typography.labelMedium,
+                                                                style = MiuixTheme.textStyles.footnote1,
                                                                 fontWeight = FontWeight.SemiBold,
                                                                 color = onlineAccent
                                                             )
@@ -377,7 +413,7 @@ fun ChaoxingSyncScreen(
                             item { shape ->
                                 Surface(
                                     shape = shape,
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    color = MiuixTheme.colorScheme.surfaceContainer,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Column(Modifier.fillMaxWidth()) {
@@ -391,8 +427,8 @@ fun ChaoxingSyncScreen(
                                             Text(
                                                 if (showClearedCourses) "收起已清零课程" else "展开查看 ${clearedCourses.size} 门已清零课程",
                                                 modifier = Modifier.weight(1f),
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                style = MiuixTheme.textStyles.body2,
+                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                             )
                                             ExpressiveChevron(expanded = showClearedCourses)
                                         }
@@ -401,7 +437,7 @@ fun ChaoxingSyncScreen(
                                                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                                             ) {
-                                                HorizontalDivider()
+                                                HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
                                                 clearedCourses.forEach { course ->
                                                     Row(
                                                         Modifier.fillMaxWidth().padding(vertical = 2.dp),
@@ -410,7 +446,8 @@ fun ChaoxingSyncScreen(
                                                         Text(
                                                             course.courseName,
                                                             modifier = Modifier.fillMaxWidth(),
-                                                            style = MaterialTheme.typography.bodySmall,
+                                                            style = MiuixTheme.textStyles.footnote1,
+                                                            color = MiuixTheme.colorScheme.onSurface,
                                                             maxLines = 1,
                                                             overflow = TextOverflow.Ellipsis
                                                         )
@@ -443,41 +480,48 @@ fun ChaoxingSyncScreen(
     }
 
     if (showDisconnectConfirm) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showDisconnectConfirm = false },
-            title = { Text("退出学习通") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("手动添加的日程、作业与考试不会受到影响。")
-                    Button(
-                        onClick = {
-                            showDisconnectConfirm = false
-                            model.disconnectChaoxing(removeSyncedItems = true)
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.error,
-                            contentColor = MaterialTheme.colorScheme.onError
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("退出并清除已同步条目") }
-                    OutlinedButton(
-                        onClick = {
-                            showDisconnectConfirm = false
-                            model.disconnectChaoxing(removeSyncedItems = false)
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("仅断开连接（保留已同步条目）") }
+            title = "退出学习通",
+            summary = "手动添加的日程、作业与考试不会受到影响。",
+            dismissText = "取消",
+            onDismissButton = { showDisconnectConfirm = false }
+        ) {
+            Surface(
+                onClick = {
+                    showDisconnectConfirm = false
+                    model.disconnectChaoxing(removeSyncedItems = true)
+                },
+                shape = RoundedCornerShape(14.dp),
+                color = MiuixTheme.colorScheme.error,
+                contentColor = MiuixTheme.colorScheme.onError,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "退出并清除已同步条目",
+                        color = MiuixTheme.colorScheme.onError,
+                        style = MiuixTheme.textStyles.body2,
+                        fontWeight = FontWeight.Medium
+                    )
                 }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { showDisconnectConfirm = false }) { Text("取消") }
             }
-        )
+            AppOutlinedButton(
+                onClick = {
+                    showDisconnectConfirm = false
+                    model.disconnectChaoxing(removeSyncedItems = false)
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("仅断开连接（保留已同步条目）", color = MiuixTheme.colorScheme.onSurface)
+            }
+        }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChaoxingCourseSelectionDialog(
     model: HelperViewModel,
@@ -512,11 +556,17 @@ fun ChaoxingCourseSelectionDialog(
         onDismissRequest = onDismiss,
         skipPartiallyExpanded = true,
         headerActions = { sheet ->
-            TextButton(onClick = sheet.dismiss) { Text("完成") }
+            AppTextActionButton(onClick = sheet.dismiss) {
+                Text("完成", color = MiuixTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
+            }
         }
     ) { _ ->
         if (chaoxing.isSyncing) {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            LinearProgressIndicator(
+                progress = null,
+                modifier = Modifier.fillMaxWidth(),
+                height = 4.dp
+            )
         }
         SearchCapsuleBar(
             value = query,
@@ -527,89 +577,107 @@ fun ChaoxingCourseSelectionDialog(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            FilledTonalButton(
+            AppSecondaryButton(
                 onClick = { model.syncChaoxing(force = true, includeAllActive = true) },
                 enabled = !chaoxing.isSyncing,
                 modifier = Modifier.weight(1f)
             ) {
-                Text("扫描全部未结课", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "扫描全部未结课",
+                    color = if (!chaoxing.isSyncing) MiuixTheme.colorScheme.onSecondaryVariant else MiuixTheme.colorScheme.disabledOnSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
-            OutlinedButton(
+            AppOutlinedButton(
                 onClick = { model.resetChaoxingCourseSelection() },
                 enabled = !chaoxing.isSyncing,
                 modifier = Modifier.weight(1f)
             ) {
-                Text("恢复智能默认", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "恢复智能默认",
+                    color = if (!chaoxing.isSyncing) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.disabledOnSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
         Text(
             "已开启 $enabledCount / ${snapshot.courses.size} 门 · 开启的课程将同步任务点、分组任务与主题讨论",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            style = MiuixTheme.textStyles.footnote1,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
         )
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            sortedCourses.forEachIndexed { index, course ->
+                val reason = reasons[course.id]
+                val enabled = reason?.shouldFetch == true
+                val shape = groupedItemShape(index, sortedCourses.size)
+                Surface(
+                    shape = shape,
+                    color = MiuixTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        sortedCourses.forEachIndexed { index, course ->
-                            val reason = reasons[course.id]
-                            val enabled = reason?.shouldFetch == true
-                            val shape = groupedItemShape(index, sortedCourses.size)
-                            Surface(
-                                shape = shape,
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Text(
-                                                course.courseName,
-                                                style = MaterialTheme.typography.bodyLarge,
-                                                fontWeight = FontWeight.Medium,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f, fill = false)
-                                            )
-                                            if (course.isRetired) {
-                                                Surface(shape = RoundedCornerShape(999.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                                                    Text("已结课", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall)
-                                                }
-                                            }
-                                        }
-                                        val sub = buildList {
-                                            course.clazzName.takeIf { it.isNotBlank() }?.let { add(it) }
-                                            reason?.label?.let { add(it) }
-                                            if (course.pendingTaskPoints > 0) add("剩余 ${course.pendingTaskPoints} 任务点")
-                                        }.joinToString(" · ")
-                                        if (sub.isNotBlank()) {
-                                            Text(
-                                                sub,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    course.courseName,
+                                    style = MiuixTheme.textStyles.body1,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                if (course.isRetired) {
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = MiuixTheme.colorScheme.surfaceContainerHighest
+                                    ) {
+                                        Text(
+                                            "已结课",
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                            style = MiuixTheme.textStyles.footnote2,
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                        )
                                     }
-                                    Switch(
-                                        checked = enabled,
-                                        onCheckedChange = { checked ->
-                                            model.setChaoxingCourseSyncEnabled(course.id, checked)
-                                        }
-                                    )
                                 }
                             }
+                            val sub = buildList {
+                                course.clazzName.takeIf { it.isNotBlank() }?.let { add(it) }
+                                reason?.label?.let { add(it) }
+                                if (course.pendingTaskPoints > 0) add("剩余 ${course.pendingTaskPoints} 任务点")
+                            }.joinToString(" · ")
+                            if (sub.isNotBlank()) {
+                                Text(
+                                    sub,
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
+                        Switch(
+                            checked = enabled,
+                            onCheckedChange = { checked ->
+                                model.setChaoxingCourseSyncEnabled(course.id, checked)
+                            }
+                        )
                     }
+                }
+            }
+        }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun ChaoxingLoginDialog(
@@ -680,27 +748,28 @@ fun ChaoxingLoginDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         ApplyDialogTransition()
-        Scaffold(modifier = Modifier.fillMaxSize(),
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
             topBar = {
-                TopAppBar(
-                    title = { Text("登录学习通") },
+                SmallTopAppBar(
+                    title = "登录学习通",
                     navigationIcon = {
                         IconButton(onClick = onDismiss) {
-                            Icon(Icons.Default.Close, "关闭")
+                            Icon(Icons.Default.Close, "关闭", tint = MiuixTheme.colorScheme.onSurface)
                         }
                     },
                     actions = {
                         IconButton(onClick = { web?.reload() }) {
-                            Icon(Icons.Default.Refresh, "刷新")
+                            Icon(Icons.Default.Refresh, "刷新", tint = MiuixTheme.colorScheme.onSurface)
                         }
                         Box {
                             IconButton(onClick = { overflowOpen = true }) {
-                                Icon(Icons.Default.MoreVert, "更多")
+                                Icon(Icons.Default.MoreVert, "更多", tint = MiuixTheme.colorScheme.onSurface)
                             }
-                            DropdownMenu(expanded = overflowOpen, onDismissRequest = { overflowOpen = false }) {
-                                DropdownMenuItem(
-                                    text = { Text("粘贴 Cookie 登录") },
-                                    leadingIcon = { Icon(Icons.Default.Key, null) },
+                            AppDropdownMenu(expanded = overflowOpen, onDismissRequest = { overflowOpen = false }) {
+                                AppDropdownMenuItem(
+                                    text = "粘贴 Cookie 登录",
+                                    leadingIcon = { Icon(Icons.Default.Key, null, tint = MiuixTheme.colorScheme.onSurface) },
                                     onClick = {
                                         overflowOpen = false
                                         pasteError = null
@@ -817,56 +886,57 @@ fun ChaoxingLoginDialog(
     }
 
     if (showPasteCookie) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { if (!verifying) showPasteCookie = false },
-            title = { Text("粘贴 Cookie 登录") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "支持从桌面浏览器开发者工具复制的 Cookie 字符串（需包含 _uid）。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    OutlinedTextField(
-                        value = pastedCookie,
-                        onValueChange = { pastedCookie = it; pasteError = null },
-                        placeholder = { Text("_uid=...; fid=...; JSESSIONID=...") },
-                        textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace),
-                        minLines = 3,
-                        maxLines = 6,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    pasteError?.let {
-                        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            title = "粘贴 Cookie 登录",
+            summary = "支持从桌面浏览器开发者工具复制的 Cookie 字符串（需包含 _uid）。",
+            confirmText = if (verifying) "验证中…" else "确认登录",
+            confirmEnabled = !verifying && pastedCookie.isNotBlank(),
+            onConfirm = {
+                val parsed = ChaoxingCookieHelper.parsePastedCookieHeader(pastedCookie)
+                if (parsed == null) {
+                    pasteError = "未检测到有效的 _uid 字段，请检查粘贴内容。"
+                } else {
+                    verifying = true
+                    scope.launch {
+                        val ok = model.verifyChaoxingCookie(parsed.first)
+                        verifying = false
+                        if (ok) {
+                            showPasteCookie = false
+                            finishLogin(parsed.first, parsed.second)
+                        } else {
+                            pasteError = "Cookie 校验未通过或已失效，请重新获取。"
+                        }
                     }
                 }
             },
-            confirmButton = {
-                TextButton(
-                    enabled = !verifying && pastedCookie.isNotBlank(),
-                    onClick = {
-                        val parsed = ChaoxingCookieHelper.parsePastedCookieHeader(pastedCookie)
-                        if (parsed == null) {
-                            pasteError = "未检测到有效的 _uid 字段，请检查粘贴内容。"
-                            return@TextButton
-                        }
-                        verifying = true
-                        scope.launch {
-                            val ok = model.verifyChaoxingCookie(parsed.first)
-                            verifying = false
-                            if (ok) {
-                                showPasteCookie = false
-                                finishLogin(parsed.first, parsed.second)
-                            } else {
-                                pasteError = "Cookie 校验未通过或已失效，请重新获取。"
-                            }
-                        }
-                    }
-                ) { Text(if (verifying) "验证中…" else "确认登录") }
-            },
-            dismissButton = {
-                TextButton(enabled = !verifying, onClick = { showPasteCookie = false }) { Text("取消") }
+            dismissText = "取消",
+            dismissEnabled = !verifying,
+            onDismissButton = { showPasteCookie = false }
+        ) {
+            TextField(
+                value = pastedCookie,
+                onValueChange = { pastedCookie = it; pasteError = null },
+                modifier = Modifier.fillMaxWidth(),
+                insideMargin = DpSize(14.dp, 12.dp),
+                backgroundColor = MiuixTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f),
+                cornerRadius = 14.dp,
+                label = "_uid=...; fid=...; JSESSIONID=...",
+                labelColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                borderColor = if (pasteError != null) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.primary,
+                useLabelAsPlaceholder = true,
+                textStyle = MiuixTheme.textStyles.body2.copy(
+                    fontFamily = FontFamily.Monospace,
+                    color = MiuixTheme.colorScheme.onSurface
+                ),
+                singleLine = false,
+                minLines = 3,
+                maxLines = 6,
+                cursorBrush = SolidColor(if (pasteError != null) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.primary)
+            )
+            pasteError?.let {
+                Text(it, color = MiuixTheme.colorScheme.error, style = MiuixTheme.textStyles.footnote1)
             }
-        )
+        }
     }
 }

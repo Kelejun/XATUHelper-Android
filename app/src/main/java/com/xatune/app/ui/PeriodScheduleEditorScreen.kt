@@ -1,29 +1,24 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.xatune.app.ui
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.xatune.app.model.PeriodScheduleConfig
+import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 fun PeriodScheduleEditorScreen(
@@ -50,20 +45,15 @@ fun PeriodScheduleEditorScreen(
         }.toSet()
     }
 
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = MiuixScrollBehavior()
 
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(
-                title = { Text("作息时间", fontWeight = FontWeight.SemiBold) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
-                    }
-                },
+            TopAppBar(
+                title = "作息时间",
+                navigationIcon = { AppBackIconButton(onClick = onBack) },
                 actions = {
-                    TextButton(
+                    AppTextActionButton(
                         enabled = draft.hasValidRanges,
                         modifier = Modifier.testTag("savePeriodSchedule"),
                         onClick = {
@@ -71,7 +61,11 @@ fun PeriodScheduleEditorScreen(
                             onBack()
                         }
                     ) {
-                        Text("保存")
+                        Text(
+                            "保存",
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (draft.hasValidRanges) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.disabledOnSurface
+                        )
                     }
                 },
                 scrollBehavior = scrollBehavior
@@ -80,8 +74,8 @@ fun PeriodScheduleEditorScreen(
     ) { padding ->
         ResponsiveWidthBox(modifier = Modifier.padding(padding).fillMaxSize()) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize().testTag("periodScheduleEditor"),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection).testTag("periodScheduleEditor"),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 item {
@@ -90,11 +84,7 @@ fun PeriodScheduleEditorScreen(
                         footer = "支持 6 至 16 节，修改后课表时间轴、小组件、提醒与系统日历会自动对齐。"
                     ) {
                         item { shape ->
-                            Surface(
-                                shape = shape,
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
+                            Surface(shape = shape, color = Color.Transparent, modifier = Modifier.fillMaxWidth()) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -104,24 +94,25 @@ fun PeriodScheduleEditorScreen(
                                 ) {
                                     Text(
                                         "共 ${draft.periodCount} 节",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Medium
+                                        style = MiuixTheme.textStyles.headline1,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MiuixTheme.colorScheme.onSurface
                                     )
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        FilledTonalIconButton(
+                                        AppTonalIconButton(
                                             enabled = draft.periodCount > PeriodScheduleConfig.MIN_PERIOD_COUNT,
                                             onClick = { draft = draft.resized(draft.periodCount - 1) }
                                         ) {
-                                            Icon(Icons.Default.Remove, "减少一节")
+                                            Icon(Icons.Default.Remove, "减少一节", tint = MiuixTheme.colorScheme.onSecondaryVariant)
                                         }
-                                        FilledTonalIconButton(
+                                        AppTonalIconButton(
                                             enabled = draft.periodCount < PeriodScheduleConfig.MAX_PERIOD_COUNT,
                                             onClick = { draft = draft.resized(draft.periodCount + 1) }
                                         ) {
-                                            Icon(Icons.Default.Add, "增加一节")
+                                            Icon(Icons.Default.Add, "增加一节", tint = MiuixTheme.colorScheme.onSecondaryVariant)
                                         }
                                     }
                                 }
@@ -133,11 +124,7 @@ fun PeriodScheduleEditorScreen(
                 item {
                     GroupedSection(title = "快速生成") {
                         item { shape ->
-                            Surface(
-                                shape = shape,
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
+                            Surface(shape = shape, color = Color.Transparent, modifier = Modifier.fillMaxWidth()) {
                                 Column {
                                     Row(
                                         modifier = Modifier
@@ -148,7 +135,7 @@ fun PeriodScheduleEditorScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Text("按每节时长批量生成", style = MaterialTheme.typography.bodyLarge)
+                                        Text("按每节时长批量生成", style = MiuixTheme.textStyles.headline1, color = MiuixTheme.colorScheme.onSurface)
                                         ExpressiveChevron(expanded = generatorExpanded)
                                     }
                                     ExpressiveExpandVisibility(visible = generatorExpanded) {
@@ -159,7 +146,7 @@ fun PeriodScheduleEditorScreen(
                                                 .padding(bottom = 16.dp),
                                             verticalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
-                                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                            HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
                                             GeneratorTimeRow(
                                                 label = "第 1 节开始",
                                                 minutes = firstStartMinutes,
@@ -206,7 +193,7 @@ fun PeriodScheduleEditorScreen(
                                                     ) { eveningStartMinutes = it }
                                                 }
                                             )
-                                            FilledTonalButton(
+                                            AppSecondaryButton(
                                                 onClick = {
                                                     draft = PeriodScheduleConfig.generated(
                                                         count = draft.periodCount,
@@ -222,7 +209,7 @@ fun PeriodScheduleEditorScreen(
                                                 },
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
-                                                Text("按此规则生成 ${draft.periodCount} 节作息")
+                                                Text("按此规则生成 ${draft.periodCount} 节作息", color = MiuixTheme.colorScheme.onSecondaryVariant)
                                             }
                                         }
                                     }
@@ -237,11 +224,7 @@ fun PeriodScheduleEditorScreen(
                         draft.slots.forEachIndexed { index, slot ->
                             item { shape ->
                                 val invalid = slot.period in invalidPeriods
-                                Surface(
-                                    shape = shape,
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
+                                Surface(shape = shape, color = Color.Transparent, modifier = Modifier.fillMaxWidth()) {
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -255,12 +238,13 @@ fun PeriodScheduleEditorScreen(
                                         ) {
                                             Text(
                                                 "第 ${slot.period} 节",
-                                                style = MaterialTheme.typography.bodyLarge,
+                                                style = MiuixTheme.textStyles.headline1,
                                                 fontWeight = FontWeight.Medium,
+                                                color = MiuixTheme.colorScheme.onSurface,
                                                 modifier = Modifier.width(68.dp)
                                             )
                                             Spacer(Modifier.weight(1f))
-                                            OutlinedButton(
+                                            AppOutlinedButton(
                                                 onClick = {
                                                     val mins = PeriodScheduleConfig.parseMinutes(slot.start) ?: 8 * 60
                                                     pickingTimeTarget = TimeEditTarget.Slot(
@@ -276,10 +260,10 @@ fun PeriodScheduleEditorScreen(
                                                 },
                                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                             ) {
-                                                Text(slot.start)
+                                                Text(slot.start, color = MiuixTheme.colorScheme.onSurface)
                                             }
-                                            Text("—", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            OutlinedButton(
+                                            Text("—", color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                                            AppOutlinedButton(
                                                 onClick = {
                                                     val mins = PeriodScheduleConfig.parseMinutes(slot.end) ?: (8 * 60 + 45)
                                                     pickingTimeTarget = TimeEditTarget.Slot(
@@ -295,14 +279,14 @@ fun PeriodScheduleEditorScreen(
                                                 },
                                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                             ) {
-                                                Text(slot.end)
+                                                Text(slot.end, color = MiuixTheme.colorScheme.onSurface)
                                             }
                                         }
                                         if (invalid) {
                                             Text(
                                                 "结束时间需晚于开始时间",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.error
+                                                style = MiuixTheme.textStyles.footnote1,
+                                                color = MiuixTheme.colorScheme.error
                                             )
                                         }
                                     }
@@ -316,9 +300,9 @@ fun PeriodScheduleEditorScreen(
                     item {
                         Text(
                             "第 ${invalidPeriods.sorted().joinToString("、")} 节的时间范围无效，请调整后再保存。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.padding(horizontal = 6.dp)
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.error,
+                            modifier = Modifier.padding(horizontal = 12.dp)
                         )
                     }
                 }
@@ -343,25 +327,14 @@ fun PeriodScheduleEditorScreen(
     }
 
     pickingTimeTarget?.let { target ->
-        val pickerState = rememberTimePickerState(
+        AppTimePickerDialog(
             initialHour = (target.initialMinutes / 60).coerceIn(0, 23),
             initialMinute = (target.initialMinutes % 60).coerceIn(0, 59),
-            is24Hour = true
-        )
-        AlertDialog(
+            title = target.title,
             onDismissRequest = { pickingTimeTarget = null },
-            title = { Text(target.title) },
-            text = { TimeInput(state = pickerState) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        target.onConfirm(pickerState.hour * 60 + pickerState.minute)
-                        pickingTimeTarget = null
-                    }
-                ) { Text("确定") }
-            },
-            dismissButton = {
-                TextButton(onClick = { pickingTimeTarget = null }) { Text("取消") }
+            onConfirm = { hour, minute ->
+                target.onConfirm(hour * 60 + minute)
+                pickingTimeTarget = null
             }
         )
     }
@@ -386,12 +359,12 @@ private fun GeneratorTimeRow(label: String, minutes: Int, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium)
-        OutlinedButton(
+        Text(label, style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurface)
+        AppOutlinedButton(
             onClick = onClick,
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
         ) {
-            Text(PeriodScheduleConfig.formatMinutes(minutes))
+            Text(PeriodScheduleConfig.formatMinutes(minutes), color = MiuixTheme.colorScheme.onSurface)
         }
     }
 }
@@ -410,21 +383,21 @@ private fun GeneratorStepperRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text("$label：$valueText", style = MaterialTheme.typography.bodyMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            FilledTonalIconButton(
+        Text("$label：$valueText", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurface)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            AppTonalIconButton(
                 enabled = canDecrease,
                 onClick = onDecrease,
-                modifier = Modifier.size(36.dp)
+                size = 36.dp
             ) {
-                Icon(Icons.Default.Remove, "减少", Modifier.size(16.dp))
+                Icon(Icons.Default.Remove, "减少", Modifier.size(16.dp), tint = MiuixTheme.colorScheme.onSecondaryVariant)
             }
-            FilledTonalIconButton(
+            AppTonalIconButton(
                 enabled = canIncrease,
                 onClick = onIncrease,
-                modifier = Modifier.size(36.dp)
+                size = 36.dp
             ) {
-                Icon(Icons.Default.Add, "增加", Modifier.size(16.dp))
+                Icon(Icons.Default.Add, "增加", Modifier.size(16.dp), tint = MiuixTheme.colorScheme.onSecondaryVariant)
             }
         }
     }

@@ -1,4 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.xatune.app.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -10,7 +9,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
+import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,18 +30,19 @@ data class CourseEditRequest(val kind: EditKind, val block: CourseBlock? = null)
 private fun NumberChoice(label: String, value: Int, values: IntRange, onChange: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        OutlinedButton(
+        AppOutlinedButton(
             onClick = { open = true },
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag(label)
         ) {
-            Text("$label：$value")
+            Text("$label：$value", color = MiuixTheme.colorScheme.onSurface)
         }
-        DropdownMenu(open, { open = false }) {
+        AppDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             values.forEach { number ->
-                DropdownMenuItem(
-                    text = { Text(number.toString()) },
+                AppDropdownMenuItem(
+                    text = number.toString(),
+                    selected = number == value,
                     onClick = { open = false; onChange(number) }
                 )
             }
@@ -59,18 +60,19 @@ private fun weekOffsetLabel(offset: Int): String = when {
 private fun WeekOffsetChoice(value: Int, values: IntRange, onChange: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        OutlinedButton(
+        AppOutlinedButton(
             onClick = { open = true },
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("周次调整")
         ) {
-            Text("周次调整：${weekOffsetLabel(value)}")
+            Text("周次调整：${weekOffsetLabel(value)}", color = MiuixTheme.colorScheme.onSurface)
         }
-        DropdownMenu(open, { open = false }) {
+        AppDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             values.forEach { offset ->
-                DropdownMenuItem(
-                    text = { Text(weekOffsetLabel(offset)) },
+                AppDropdownMenuItem(
+                    text = weekOffsetLabel(offset),
+                    selected = offset == value,
                     onClick = { open = false; onChange(offset) }
                 )
             }
@@ -280,19 +282,20 @@ fun TimetableEditDialog(
         dismissEnabled = !state.busy,
         sheetTestTag = "courseEditor",
         headerActions = { sheet ->
-            TextButton(
+            AppTextActionButton(
                 onClick = sheet.dismiss,
                 enabled = !state.busy
             ) { Text("取消") }
-            TextButton(
+            AppTextActionButton(
                 onClick = {
                     sheet.hideKeyboard()
                     save()
                 },
                 enabled = !state.busy,
+                contentColor = if (kind == EditKind.REMOVE) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.primary,
                 modifier = Modifier.testTag("saveCourseEdit")
             ) {
-                Text(if (kind == EditKind.REMOVE) "确认移除" else "保存")
+                Text(if (kind == EditKind.REMOVE) "确认移除" else "保存", fontWeight = FontWeight.SemiBold)
             }
         }
     ) { _ ->
@@ -311,19 +314,19 @@ fun TimetableEditDialog(
                                     icon = Icons.Default.School,
                                     tint = CampusSemanticColors.course(dark)
                                 )
-                                OutlinedTextField(
+                                AppTextField(
                                     value = name,
                                     onValueChange = { name = it },
-                                    label = { Text("课程名") },
+                                    label = "课程名",
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("courseName"),
                                     singleLine = true
                                 )
-                                OutlinedTextField(
+                                AppTextField(
                                     value = teacher,
                                     onValueChange = { teacher = it },
-                                    label = { Text("教师（选填）") },
+                                    label = "教师（选填）",
                                     modifier = Modifier.fillMaxWidth(),
                                     singleLine = true
                                 )
@@ -346,8 +349,9 @@ fun TimetableEditDialog(
                                 )
                                 Text(
                                     text = requireNotNull(block).name,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.SemiBold
+                                    style = MiuixTheme.textStyles.title4,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MiuixTheme.colorScheme.onSurface
                                 )
                             }
                         }
@@ -367,15 +371,15 @@ fun TimetableEditDialog(
                                     trailingText = "已选 ${selectedSlots.size}/${candidateSlots.size}"
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    FilterChip(
+                                    AppFilterChip(
                                         selected = selectedSlotIds == setOf(initialSlotId),
                                         onClick = { applySlotSelection(setOf(initialSlotId)) },
-                                        label = { Text("仅当前时段") }
+                                        label = "仅当前时段"
                                     )
-                                    FilterChip(
+                                    AppFilterChip(
                                         selected = selectedSlots.size == candidateSlots.size,
                                         onClick = { applySlotSelection(candidateSlots.map { it.id }.toSet()) },
-                                        label = { Text("全选本门课") }
+                                        label = "全选本门课"
                                     )
                                 }
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -394,7 +398,7 @@ fun TimetableEditDialog(
                                             color = if (isSelected) {
                                                 courseTint.copy(alpha = if (dark) 0.22f else 0.14f)
                                             } else {
-                                                MaterialTheme.colorScheme.surfaceContainer
+                                                MiuixTheme.colorScheme.surfaceContainer
                                             },
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
@@ -406,14 +410,15 @@ fun TimetableEditDialog(
                                                 Icon(
                                                     imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
                                                     contentDescription = null,
-                                                    tint = if (isSelected) courseTint else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    tint = if (isSelected) courseTint else MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                                     modifier = Modifier.size(20.dp)
                                                 )
                                                 Column(modifier = Modifier.weight(1f)) {
                                                     Text(
                                                         text = "周${weekdayLabelFor(slot.day)} · ${slot.periodText}",
-                                                        style = MaterialTheme.typography.bodyMedium,
-                                                        fontWeight = FontWeight.Medium
+                                                        style = MiuixTheme.textStyles.body2,
+                                                        fontWeight = FontWeight.Medium,
+                                                        color = MiuixTheme.colorScheme.onSurface
                                                     )
                                                     val meta = listOfNotNull(
                                                         slot.room.takeIf { it.isNotBlank() },
@@ -422,8 +427,8 @@ fun TimetableEditDialog(
                                                     if (meta.isNotBlank()) {
                                                         Text(
                                                             text = meta,
-                                                            style = MaterialTheme.typography.bodySmall,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            style = MiuixTheme.textStyles.footnote1,
+                                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                                             maxLines = 1,
                                                             overflow = TextOverflow.Ellipsis
                                                         )
@@ -458,16 +463,16 @@ fun TimetableEditDialog(
                                         if (effectiveWeekOffset != 0) {
                                             Text(
                                                 text = "调至周次：第 ${selected.sorted().joinToString("、") { (it + effectiveWeekOffset).toString() }} 周",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                style = MiuixTheme.textStyles.footnote1,
+                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                             )
                                         }
                                     }
                                 }
-                                OutlinedTextField(
+                                AppTextField(
                                     value = room,
                                     onValueChange = { room = it },
-                                    label = { Text(if (isBatchMode) "统一教室（留空保持各时段原教室）" else "教室（选填）") },
+                                    label = if (isBatchMode) "统一教室（留空保持各时段原教室）" else "教室（选填）",
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("courseRoom"),
@@ -485,50 +490,50 @@ fun TimetableEditDialog(
                                     } else {
                                         Text(
                                             text = "结束节次：${start + span}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            style = MiuixTheme.textStyles.footnote1,
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                         )
                                     }
-                                    Text("上课日", style = MaterialTheme.typography.titleSmall)
+                                    Text("上课日", style = MiuixTheme.textStyles.subtitle, color = MiuixTheme.colorScheme.onSurface)
                                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         (1..7).forEach { day ->
-                                            FilterChip(
+                                            AppFilterChip(
                                                 selected = day in days,
                                                 onClick = {
                                                     days = if (kind != EditKind.ADD || mode == 0) setOf(day)
                                                     else if (day in days) days - day else days + day
                                                 },
-                                                label = { Text("周${"一二三四五六日"[day - 1]}") }
+                                                label = "周${"一二三四五六日"[day - 1]}"
                                             )
                                         }
                                     }
                                 } else {
                                     Text(
                                         text = "批量修改时保留各时段原有星期。",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        style = MiuixTheme.textStyles.footnote1,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                     )
                                     if (allSameSpan) {
                                         val span = selectedSlots.first().let { it.end - it.start }
                                         val maximum = (table.unitCount - span).coerceAtLeast(1)
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            FilterChip(
+                                            AppFilterChip(
                                                 selected = keepOriginalPeriod,
                                                 onClick = { keepOriginalPeriod = true },
-                                                label = { Text("保持原节次") }
+                                                label = "保持原节次"
                                             )
-                                            FilterChip(
+                                            AppFilterChip(
                                                 selected = !keepOriginalPeriod,
                                                 onClick = { keepOriginalPeriod = false },
-                                                label = { Text("统一调整节次") }
+                                                label = "统一调整节次"
                                             )
                                         }
                                         if (!keepOriginalPeriod) {
                                             NumberChoice("起始节次", start.coerceIn(1, maximum), 1..maximum) { start = it }
                                             Text(
                                                 text = "结束节次：${start + span}",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                style = MiuixTheme.textStyles.footnote1,
+                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                             )
                                         }
                                     }
@@ -552,13 +557,13 @@ fun TimetableEditDialog(
                                 val modes = if (canUseDates) listOf("只上一次", "按教学周", "按日期") else listOf("只上一次", "按教学周")
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     modes.forEachIndexed { index, label ->
-                                        FilterChip(
+                                        AppFilterChip(
                                             selected = mode == index,
                                             onClick = {
                                                 mode = index
                                                 if (index == 0) days = setOf(days.firstOrNull() ?: 1)
                                             },
-                                            label = { Text(label) }
+                                            label = label
                                         )
                                     }
                                 }
@@ -570,8 +575,8 @@ fun TimetableEditDialog(
                                         referenceWeek = first
                                     )
                                     else -> {
-                                        OutlinedTextField(firstDate, { firstDate = it }, label = { Text("开始日期 yyyy-MM-dd") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                                        OutlinedTextField(lastDate, { lastDate = it }, label = { Text("结束日期 yyyy-MM-dd") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                        AppTextField(firstDate, { firstDate = it }, label = "开始日期 yyyy-MM-dd", modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                        AppTextField(lastDate, { lastDate = it }, label = "结束日期 yyyy-MM-dd", modifier = Modifier.fillMaxWidth(), singleLine = true)
                                     }
                                 }
                             } else {
@@ -596,22 +601,13 @@ fun TimetableEditDialog(
     }
 
     proposedEdits?.let { pendingEdits ->
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { proposedEdits = null },
-            title = { Text("时间冲突") },
-            text = {
-                Text(conflicts.joinToString("\n") { "${it.name} · 第 ${it.weeks.joinToString("、")} 周" })
-            },
-            confirmButton = {
-                TextButton(onClick = { onSave(scope, edits + pendingEdits); onDismiss() }) {
-                    Text("仍然保存")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { proposedEdits = null }) {
-                    Text("返回调整")
-                }
-            }
+            title = "时间冲突",
+            summary = conflicts.joinToString("\n") { "${it.name} · 第 ${it.weeks.joinToString("、")} 周" },
+            confirmText = "仍然保存",
+            onConfirm = { onSave(scope, edits + pendingEdits); onDismiss() },
+            dismissText = "返回调整"
         )
     }
 }
@@ -638,11 +634,12 @@ fun TimetableHistoryDialog(
             ) {
                 Text(
                     "我的课表修改",
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MiuixTheme.textStyles.title3,
                     fontWeight = FontWeight.SemiBold,
+                    color = MiuixTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f)
                 )
-                TextButton(onClick = dismiss) { Text("完成") }
+                AppTextActionButton(onClick = dismiss) { Text("完成") }
             }
             Column(
                 modifier = Modifier
@@ -660,10 +657,10 @@ fun TimetableHistoryDialog(
                         )
                     }
                     state.edits.lastOrNull()?.let { last ->
-                        OutlinedButton(onClick = { undo = last }, enabled = !state.busy) {
-                            Icon(Icons.AutoMirrored.Filled.Undo, null, Modifier.size(18.dp))
+                        AppOutlinedButton(onClick = { undo = last }, enabled = !state.busy) {
+                            Icon(Icons.AutoMirrored.Filled.Undo, null, Modifier.size(18.dp), tint = if (!state.busy) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.disabledOnSurface)
                             Spacer(Modifier.width(6.dp))
-                            Text("撤销上一次修改")
+                            Text("撤销上一次修改", color = if (!state.busy) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.disabledOnSurface)
                         }
                     }
                     state.edits.asReversed().forEach { edit ->
@@ -699,14 +696,15 @@ fun TimetableHistoryDialog(
                                 )
                                 Text(
                                     text = edit.added?.name ?: edit.source?.name.orEmpty(),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold
+                                    style = MiuixTheme.textStyles.headline1,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MiuixTheme.colorScheme.onSurface
                                 )
                                 edit.added?.let { added ->
                                     Text(
                                         text = "周${added.days.sorted().joinToString("、") { "一二三四五六日"[it - 1].toString() }} · 第 ${added.start}–${added.end} 节",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        style = MiuixTheme.textStyles.footnote1,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                     )
                                     Text(
                                         text = when {
@@ -715,14 +713,14 @@ fun TimetableHistoryDialog(
                                             added.firstWeek == added.lastWeek -> "第 ${added.firstWeek} 周"
                                             else -> "第 ${added.firstWeek}–${added.lastWeek} 周"
                                         },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        style = MiuixTheme.textStyles.footnote1,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                     )
                                     if (added.room.isNotBlank()) {
                                         Text(
                                             text = added.room,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            style = MiuixTheme.textStyles.footnote1,
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                         )
                                     }
                                 }
@@ -731,25 +729,25 @@ fun TimetableHistoryDialog(
                                     val weeks = source.anchors.mapNotNull { it.resolve(baseMonday) }
                                     Text(
                                         text = "影响周次：${weeks.joinToString("、")}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        style = MiuixTheme.textStyles.footnote1,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                     )
                                     edit.destination?.takeIf { it.weekOffset != 0 }?.let { dest ->
                                         Text(
                                             text = "调至周次：${weeks.map { it + dest.weekOffset }.joinToString("、")}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            style = MiuixTheme.textStyles.footnote1,
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                         )
                                     }
                                 }
                                 state.pendingEdits[edit.id]?.let { weeks ->
                                     Text(
                                         text = "待确认 · 第 ${weeks.joinToString("、")} 周",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.error
+                                        style = MiuixTheme.textStyles.footnote1,
+                                        color = MiuixTheme.colorScheme.error
                                     )
                                     if (edit.source == null) {
-                                        Text("课程节次已超出当前课表范围，可撤销后重新添加。", style = MaterialTheme.typography.bodySmall)
+                                        Text("课程节次已超出当前课表范围，可撤销后重新添加。", style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurface)
                                     }
                                     val source = edit.source
                                     if (source != null) {
@@ -760,13 +758,13 @@ fun TimetableHistoryDialog(
                                                 it.key == source.key && it.end - it.start + 1 == source.ids.size
                                             }
                                             if (candidates.isEmpty()) {
-                                                Text("第 $week 周没有可重新应用的安排。", style = MaterialTheme.typography.bodySmall)
+                                                Text("第 $week 周没有可重新应用的安排。", style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurface)
                                             }
                                             candidates.forEach { candidate ->
-                                                TextButton(
+                                                AppTextActionButton(
                                                     onClick = {
                                                         val index = source.anchors.indexOfFirst { it.resolve(baseMonday) == week }
-                                                        if (index < 0) return@TextButton
+                                                        if (index < 0) return@AppTextActionButton
                                                         val ids = sourceFor(previous, candidate, listOf(week)).ids
                                                         val updated = edit.copy(source = source.copy(replacements = source.replacements + (index to ids)))
                                                         val after = editTimetable(base, earlier + updated).table
@@ -780,7 +778,7 @@ fun TimetableHistoryDialog(
                                         }
                                     }
                                 }
-                                TextButton(onClick = { undo = edit }, enabled = !state.busy) {
+                                AppTextActionButton(onClick = { undo = edit }, enabled = !state.busy) {
                                     Text(if (edit.source?.key?.startsWith("local-") == false) "恢复教务安排" else "撤销这项修改")
                                 }
                             }
@@ -790,38 +788,27 @@ fun TimetableHistoryDialog(
         }
     }
     undo?.let { edit ->
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { undo = null },
-            title = { Text("撤销这项修改？") },
-            text = { Text("后续针对同一次课程的修改可能需要重新确认。") },
-            confirmButton = {
-                TextButton(onClick = { onSave(base, state.edits.filter { it.id != edit.id }); undo = null }) {
-                    Text("撤销修改")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { undo = null }) { Text("取消") }
-            }
+            title = "撤销这项修改？",
+            summary = "后续针对同一次课程的修改可能需要重新确认。",
+            confirmText = "撤销修改",
+            confirmDestructive = true,
+            onConfirm = { onSave(base, state.edits.filter { it.id != edit.id }); undo = null },
+            dismissText = "取消"
         )
     }
     repair?.let { (edit, conflicts) ->
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { repair = null },
-            title = { Text(if (conflicts.isEmpty()) "重新应用修改？" else "重新应用后有课程冲突") },
-            text = {
-                Text(if (conflicts.isEmpty()) edit.title else conflicts.joinToString("\n") { "${it.name} · 第 ${it.weeks.joinToString("、")} 周" })
+            title = if (conflicts.isEmpty()) "重新应用修改？" else "重新应用后有课程冲突",
+            summary = if (conflicts.isEmpty()) edit.title else conflicts.joinToString("\n") { "${it.name} · 第 ${it.weeks.joinToString("、")} 周" },
+            confirmText = if (conflicts.isEmpty()) "重新应用" else "仍然保存",
+            onConfirm = {
+                onSave(base, state.edits.map { if (it.id == edit.id) edit else it })
+                repair = null
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    onSave(base, state.edits.map { if (it.id == edit.id) edit else it })
-                    repair = null
-                }) {
-                    Text(if (conflicts.isEmpty()) "重新应用" else "仍然保存")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { repair = null }) { Text("取消") }
-            }
+            dismissText = "取消"
         )
     }
 }

@@ -5,8 +5,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -14,18 +12,20 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MyLocation
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.xatune.app.model.*
 import com.xatune.app.platform.*
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.util.Locale
 
 @Composable internal fun rememberCheckinLocationSettings(): State<CheckinLocationSettings> {
@@ -40,7 +40,6 @@ import java.util.Locale
     return state
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun CheckinLocationPicker(locationSource: CurrentLocationSource? = null, onBack: () -> Unit) {
     val context = LocalContext.current
     val preferences = remember(context) { CheckinLocationPreferences(context) }
@@ -84,27 +83,34 @@ import java.util.Locale
         if (grants.values.any { it } || source.hasPermission) useCurrentLocation()
         else { locationError = true; locationMessage = "未获得定位权限，请在系统的应用权限中允许定位后重试。" }
     }
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = MiuixScrollBehavior()
     val back = Modifier.predictiveBack(onBack = onBack)
     Scaffold(
-        modifier = back.nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = back,
         topBar = {
-            LargeTopAppBar(
-                title = { Text("选择签到位置") },
+            TopAppBar(
+                title = "选择签到位置",
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回设置")
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            "返回设置",
+                            tint = MiuixTheme.colorScheme.onSurface
+                        )
                     }
                 },
                 actions = {
-                    TextButton(
+                    val saveEnabled = selected != null && !locating
+                    val saveTint = if (saveEnabled) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.disabledOnSurface
+                    AppTextActionButton(
                         onClick = { selected?.let { preferences.save(it); onBack() } },
-                        enabled = selected != null && !locating,
+                        enabled = saveEnabled,
+                        contentColor = saveTint,
                         modifier = Modifier.testTag("saveCheckinLocation")
                     ) {
-                        Icon(Icons.Default.Check, null, Modifier.size(18.dp))
+                        Icon(Icons.Default.Check, null, tint = saveTint, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("保存")
+                        Text("保存", color = saveTint, fontWeight = FontWeight.Medium)
                     }
                 },
                 scrollBehavior = scrollBehavior
@@ -115,6 +121,7 @@ import java.util.Locale
             Column(
                 Modifier
                     .fillMaxSize()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -132,28 +139,35 @@ import java.util.Locale
                         }
                         Text(
                             "移动地图，将十字中心对准要传入的位置；也可以直接输入经纬度。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                         )
-                        FilledTonalButton(
+                        AppSecondaryButton(
                             onClick = {
                                 if (source.hasPermission) useCurrentLocation()
                                 else permission.launch(arrayOf(android.Manifest.permission.ACCESS_COARSE_LOCATION, android.Manifest.permission.ACCESS_FINE_LOCATION))
                             },
                             enabled = !locating,
-                            shape = CircleShape,
+                            cornerRadius = 999.dp,
                             modifier = Modifier.fillMaxWidth().testTag("useCurrentLocation")
                         ) {
-                            if (locating) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Icon(Icons.Default.MyLocation, null, Modifier.size(18.dp))
+                            if (locating) {
+                                CircularProgressIndicator(size = 18.dp, strokeWidth = 2.dp)
+                            } else {
+                                Icon(Icons.Default.MyLocation, null, tint = MiuixTheme.colorScheme.onSecondaryVariant, modifier = Modifier.size(18.dp))
+                            }
                             Spacer(Modifier.width(8.dp))
-                            Text(if (locating) "正在获取当前位置…" else "使用当前位置")
+                            Text(
+                                if (locating) "正在获取当前位置…" else "使用当前位置",
+                                color = MiuixTheme.colorScheme.onSecondaryVariant
+                            )
                         }
                     }
                 }
                 locationMessage?.let { InfoPanel(it) }
                 if (locationError) {
-                    TextButton(onClick = { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }) {
-                        Text("系统定位设置")
+                    AppTextActionButton(onClick = { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }) {
+                        Text("系统定位设置", color = MiuixTheme.colorScheme.primary)
                     }
                 }
                 ContentCard(modifier = Modifier.fillMaxWidth()) {
@@ -164,44 +178,52 @@ import java.util.Locale
                         CardHeader(
                             title = "坐标",
                             icon = Icons.Default.LocationOn,
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = MiuixTheme.colorScheme.primary
                         )
                         Box {
-                            FilledTonalButton(
+                            AppSecondaryButton(
                                 onClick = { systemMenu = true },
-                                shape = CircleShape,
+                                cornerRadius = 999.dp,
                                 modifier = Modifier.fillMaxWidth().testTag("coordinateSystem")
                             ) {
-                                Text(system.title)
+                                Text(system.title, color = MiuixTheme.colorScheme.onSecondaryVariant)
                             }
-                            DropdownMenu(systemMenu, { systemMenu = false }) {
+                            AppDropdownMenu(expanded = systemMenu, onDismissRequest = { systemMenu = false }) {
                                 CoordinateSystem.entries.forEach { entry ->
-                                    DropdownMenuItem(text = { Text(entry.title) }, onClick = { system = entry; systemMenu = false })
+                                    AppDropdownMenuItem(
+                                        text = entry.title,
+                                        selected = entry == system,
+                                        onClick = { system = entry; systemMenu = false }
+                                    )
                                 }
                             }
                         }
-                        OutlinedTextField(
-                            latitude,
-                            { latitude = it },
-                            label = { Text("纬度（-90～90）") },
+                        AppTextField(
+                            value = latitude,
+                            onValueChange = { latitude = it },
+                            label = "纬度（-90～90）",
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
                             isError = selected == null,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth().testTag("checkinLatitude")
+                            cornerRadius = 12.dp,
+                            modifier = Modifier.testTag("checkinLatitude")
                         )
-                        OutlinedTextField(
-                            longitude,
-                            { longitude = it },
-                            label = { Text("经度（-180～180）") },
+                        AppTextField(
+                            value = longitude,
+                            onValueChange = { longitude = it },
+                            label = "经度（-180～180）",
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
                             isError = selected == null,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth().testTag("checkinLongitude")
+                            cornerRadius = 12.dp,
+                            modifier = Modifier.testTag("checkinLongitude")
                         )
                         if (selected == null) {
-                            Text("请输入有效的经纬度。", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                "请输入有效的经纬度。",
+                                color = MiuixTheme.colorScheme.error,
+                                style = MiuixTheme.textStyles.footnote1
+                            )
                         }
                     }
                 }

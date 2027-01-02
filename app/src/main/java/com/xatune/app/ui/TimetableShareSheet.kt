@@ -1,4 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.xatune.app.ui
 
 import android.Manifest
@@ -35,19 +34,10 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -176,7 +166,7 @@ fun TimetableShareDialog(
         onDismissRequest = onDismiss,
         skipPartiallyExpanded = true,
         headerActions = { sheet ->
-            TextButton(onClick = sheet.dismiss) { Text("完成") }
+            AppTextActionButton(onClick = sheet.dismiss) { Text("完成") }
         }
     ) { _ ->
         Column(
@@ -186,7 +176,7 @@ fun TimetableShareDialog(
                 // 二维码卡片区
                 Surface(
                     shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    color = MiuixTheme.colorScheme.surfaceContainer,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -200,13 +190,14 @@ fun TimetableShareDialog(
                             val displayName = nickname.trim()
                             Text(
                                 text = if (displayName.isEmpty()) "我的课表" else "${displayName}的课表",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
+                                style = MiuixTheme.textStyles.headline1,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MiuixTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = "$semesterName · ${options.summaryLabel}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                             )
                         }
 
@@ -244,7 +235,7 @@ fun TimetableShareDialog(
                                     )
                                     Text(
                                         text = "当前二维码较密集，可关闭部分共享项提高扫码速度",
-                                        style = MaterialTheme.typography.bodySmall,
+                                        style = MiuixTheme.textStyles.footnote1,
                                         color = warnTint
                                     )
                                 }
@@ -254,9 +245,9 @@ fun TimetableShareDialog(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Button(
+                                AppPrimaryButton(
                                     onClick = {
-                                        val card = renderCard() ?: return@Button
+                                        val card = renderCard() ?: return@AppPrimaryButton
                                         val previewName = nickname.trim()
                                         val title = if (previewName.isEmpty()) "我的课表二维码" else "${previewName}的课表二维码"
                                         scope.launch {
@@ -270,12 +261,12 @@ fun TimetableShareDialog(
                                     },
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Icon(Icons.Default.Share, null, Modifier.size(18.dp))
+                                    Icon(Icons.Default.Share, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.onPrimary)
                                     Spacer(Modifier.width(6.dp))
-                                    Text("分享图片")
+                                    Text("分享图片", color = MiuixTheme.colorScheme.onPrimary, fontWeight = FontWeight.Medium)
                                 }
 
-                                OutlinedButton(
+                                AppOutlinedButton(
                                     enabled = !saving,
                                     onClick = {
                                         if (com.xatune.app.platform.SupportActions.needsLegacyStoragePermission(context)) {
@@ -286,16 +277,16 @@ fun TimetableShareDialog(
                                     },
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Icon(Icons.Default.Download, null, Modifier.size(18.dp))
+                                    Icon(Icons.Default.Download, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.onSurface)
                                     Spacer(Modifier.width(6.dp))
-                                    Text(if (saving) "保存中…" else "存到相册")
+                                    Text(if (saving) "保存中…" else "存到相册", color = MiuixTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
                                 }
                             }
 
                             Text(
                                 text = "对方需更新至 App 1.2.0 或以上才能扫码导入此课表",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 textAlign = TextAlign.Center
                             )
                         } else {
@@ -309,13 +300,13 @@ fun TimetableShareDialog(
                                 Icon(
                                     Icons.Default.QrCode2,
                                     null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     modifier = Modifier.size(44.dp)
                                 )
                                 Text(
                                     text = encodedResult.exceptionOrNull()?.message ?: "暂无可分享的课程",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MiuixTheme.textStyles.body2,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     textAlign = TextAlign.Center
                                 )
                             }
@@ -324,14 +315,14 @@ fun TimetableShareDialog(
                 }
 
                 // 显示昵称
-                OutlinedTextField(
+                AppTextField(
                     value = nickname,
                     onValueChange = { next ->
                         nickname = if (next.length > 20) next.take(20) else next
                         onNicknameChange(nickname)
                     },
-                    label = { Text("显示昵称") },
-                    placeholder = { Text("对方看到的称呼") },
+                    label = "显示昵称",
+                    placeholder = "对方看到的称呼",
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )

@@ -21,7 +21,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.automirrored.filled.EventNote
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
+import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -54,7 +55,6 @@ import java.time.temporal.ChronoUnit
 
 private fun moneyTime(at: Long) = Instant.ofEpochMilli(at).atZone(SchoolZone).format(DateTimeFormatter.ofPattern("MM-dd HH:mm"))
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CampusFrame(
     title: String,
@@ -64,19 +64,22 @@ private fun CampusFrame(
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = MiuixScrollBehavior()
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(
-                title = { Text(title, fontWeight = FontWeight.SemiBold) },
+            TopAppBar(
+                title = title,
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
+                    AppBackIconButton(onClick = onBack)
                 },
                 actions = {
                     if (onRefresh != null) {
                         IconButton(onClick = onRefresh, enabled = !state.busy) {
-                            Icon(Icons.Default.Refresh, "刷新$title")
+                            Icon(
+                                Icons.Default.Refresh,
+                                "刷新$title",
+                                tint = if (!state.busy) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.disabledOnSurface
+                            )
                         }
                     }
                     actions()
@@ -85,17 +88,24 @@ private fun CampusFrame(
             )
         }
     ) { padding ->
-        ResponsiveWidthBox(modifier = Modifier.padding(padding).consumeWindowInsets(padding).imePadding().fillMaxSize()) {
+        ResponsiveWidthBox(
+            modifier = Modifier
+                .padding(padding)
+                .consumeWindowInsets(padding)
+                .imePadding()
+                .fillMaxSize()
+                .nestedScroll(scrollBehavior.nestedScrollConnection)
+        ) {
             Column(Modifier.fillMaxSize()) {
                 LoadingProgress(state.busy)
                 Reveal(state.error != null) {
                     state.error?.let {
                         Surface(
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            shape = MaterialTheme.shapes.medium,
+                            color = MiuixTheme.colorScheme.errorContainer,
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)
                         ) {
-                            Text(it, Modifier.padding(14.dp), color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodySmall)
+                            Text(it, Modifier.padding(14.dp), color = MiuixTheme.colorScheme.onErrorContainer, style = MiuixTheme.textStyles.footnote1)
                         }
                     }
                 }
@@ -105,7 +115,6 @@ private fun CampusFrame(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ElectricityScreen(
     controller: CampusController,
@@ -135,18 +144,19 @@ fun ElectricityScreen(
             if (state.dorm != null) {
                 Box {
                     IconButton(onClick = { overflow = true }) {
-                        Icon(Icons.Default.MoreVert, "更多选项")
+                        Icon(Icons.Default.MoreVert, "更多选项", tint = MiuixTheme.colorScheme.onSurface)
                     }
-                    DropdownMenu(expanded = overflow, onDismissRequest = { overflow = false }) {
-                        DropdownMenuItem(
-                            text = { Text("更换宿舍") },
-                            leadingIcon = { Icon(Icons.Default.SwapHoriz, null, Modifier.size(20.dp)) },
+                    AppDropdownMenu(expanded = overflow, onDismissRequest = { overflow = false }) {
+                        AppDropdownMenuItem(
+                            text = "更换宿舍",
+                            leadingIcon = { Icon(Icons.Default.SwapHoriz, null, Modifier.size(20.dp), tint = MiuixTheme.colorScheme.onSurface) },
                             enabled = !state.busy,
                             onClick = { overflow = false; roomSearch = ""; controller.selectDorm() }
                         )
-                        DropdownMenuItem(
-                            text = { Text("解除宿舍绑定", color = MaterialTheme.colorScheme.error) },
-                            leadingIcon = { Icon(Icons.Default.LinkOff, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.error) },
+                        AppDropdownMenuItem(
+                            text = "解除宿舍绑定",
+                            textColor = MiuixTheme.colorScheme.error,
+                            leadingIcon = { Icon(Icons.Default.LinkOff, null, Modifier.size(20.dp), tint = MiuixTheme.colorScheme.error) },
                             enabled = !state.busy,
                             onClick = { overflow = false; confirmUnbind = true }
                         )
@@ -190,15 +200,15 @@ fun ElectricityScreen(
                             )
                             Text(
                                 state.dorm?.label.orEmpty(),
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MiuixTheme.textStyles.headline1,
                                 fontWeight = FontWeight.SemiBold
                             )
                             AnimatedContent(state.electric?.let { "${it.balance} $unit" } ?: "—", label = "electricBalance") { balance ->
                                 Text(
                                     balance,
-                                    style = MaterialTheme.typography.displaySmall,
+                                    style = MiuixTheme.textStyles.title1,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (low) rememberHarmonizedSemantic(electricTint) else MaterialTheme.colorScheme.onSurface,
+                                    color = if (low) rememberHarmonizedSemantic(electricTint) else MiuixTheme.colorScheme.onSurface,
                                     modifier = Modifier.testTag("electricBalance")
                                 )
                             }
@@ -209,13 +219,19 @@ fun ElectricityScreen(
                             ) {
                                 Text(
                                     state.electric?.let { "更新于 ${moneyTime(it.checkedAt)}" } ?: "暂未查询",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    FilledTonalButton(onClick = onWeb) { Text("电费充值") }
-                                    FilledTonalIconButton(onClick = controller::refreshElectricity, enabled = !state.busy) {
-                                        Icon(Icons.Default.Refresh, "刷新电费")
+                                    AppSecondaryButton(onClick = onWeb) {
+                                        Text("电费充值", color = MiuixTheme.colorScheme.onSecondaryVariant)
+                                    }
+                                    AppTonalIconButton(onClick = controller::refreshElectricity, enabled = !state.busy) {
+                                        Icon(
+                                            Icons.Default.Refresh,
+                                            "刷新电费",
+                                            tint = if (!state.busy) MiuixTheme.colorScheme.onSecondaryVariant else MiuixTheme.colorScheme.disabledOnSurface
+                                        )
                                     }
                                 }
                             }
@@ -229,22 +245,14 @@ fun ElectricityScreen(
                         footer = "每天查询余额后自动记录；含充值区间使用非充值日均值估算。"
                     ) {
                         item { shape ->
-                            Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                            Surface(shape = shape, color = MiuixTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                                        SegmentedButton(
-                                            selected = usageChart,
-                                            onClick = { usageChart = true },
-                                            shape = SegmentedButtonDefaults.itemShape(0, 2),
-                                            label = { Text(if (isAmount) "30天消费" else "30天用电") }
-                                        )
-                                        SegmentedButton(
-                                            selected = !usageChart,
-                                            onClick = { usageChart = false },
-                                            shape = SegmentedButtonDefaults.itemShape(1, 2),
-                                            label = { Text("余额趋势") }
-                                        )
-                                    }
+                                    AppSegmentedBar(
+                                        options = listOf(if (isAmount) "30天消费" else "30天用电", "余额趋势"),
+                                        selectedIndex = if (usageChart) 0 else 1,
+                                        onSelect = { usageChart = it == 0 },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
                                     if (usageChart) {
                                         ElectricUsageChart(electricUsage(state.history), isAmount = isAmount)
                                     } else {
@@ -317,24 +325,24 @@ fun ElectricityScreen(
                     enabled = !state.busy,
                     modifier = Modifier.testTag("dormSelectorClose")
                 ) {
-                    Icon(Icons.Default.Close, contentDescription = "关闭")
+                    Icon(Icons.Default.Close, contentDescription = "关闭", tint = MiuixTheme.colorScheme.onSurface)
                 }
             },
             footer = { sheet ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(
+                    AppOutlinedButton(
                         onClick = sheet.dismiss,
                         enabled = !state.busy,
                         modifier = Modifier.weight(1f)
-                    ) { Text("取消") }
-                    Button(
+                    ) { Text("取消", color = if (!state.busy) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.disabledOnSurface) }
+                    AppPrimaryButton(
                         onClick = {
                             sheet.hideKeyboard()
                             controller.bindDorm()
                         },
                         enabled = !state.busy && state.room != null,
                         modifier = Modifier.weight(1f)
-                    ) { Text("保存并查询") }
+                    ) { Text("保存并查询", color = if (!state.busy && state.room != null) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.disabledOnSurface) }
                 }
             }
         ) { sheet ->
@@ -342,11 +350,11 @@ fun ElectricityScreen(
             OptionPicker("校区", state.areas, state.area, state.busy || state.project == null, controller::area)
             OptionPicker("楼栋", state.buildings, state.building, state.busy || state.area == null, controller::building)
             if (state.building != null) {
-                OutlinedTextField(
+                AppTextField(
                     value = roomSearch,
                     onValueChange = { roomSearch = it },
-                    label = { Text("筛选房间") },
-                    supportingText = { Text("输入房间号缩小选项，最多显示 100 项") },
+                    label = "筛选房间",
+                    supportingText = "输入房间号缩小选项，最多显示 100 项",
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { sheet.hideKeyboard() }),
@@ -358,12 +366,14 @@ fun ElectricityScreen(
     }
 
     if (confirmUnbind) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { confirmUnbind = false },
-            title = { Text("解除绑定？") },
-            text = { Text("历史仍按原宿舍保存，重新绑定后可查看。") },
-            confirmButton = { TextButton(onClick = { confirmUnbind = false; controller.unbind() }) { Text("解除绑定") } },
-            dismissButton = { TextButton(onClick = { confirmUnbind = false }) { Text("取消") } }
+            title = "解除绑定？",
+            summary = "历史仍按原宿舍保存，重新绑定后可查看。",
+            confirmText = "解除绑定",
+            confirmDestructive = true,
+            onConfirm = { confirmUnbind = false; controller.unbind() },
+            dismissText = "取消"
         )
     }
 }
@@ -412,20 +422,30 @@ fun ElectricityHistoryScreen(controller: CampusController, onBack: () -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val enabled = !disabled && options.isNotEmpty()
+    val fgColor = if (enabled) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.disabledOnSurface
     Box {
-        OutlinedButton(
+        AppOutlinedButton(
             onClick = {
                 focusManager.clearFocus(force = true)
                 keyboardController?.hide()
                 expanded = true
             },
-            enabled = !disabled && options.isNotEmpty(),
+            enabled = enabled,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("$title：${selected?.name ?: if (options.isEmpty()) "暂无选项" else "请选择"}", Modifier.weight(1f))
-            Icon(Icons.Default.ArrowDropDown, null)
+            Text("$title：${selected?.name ?: if (options.isEmpty()) "暂无选项" else "请选择"}", Modifier.weight(1f), color = fgColor)
+            Icon(Icons.Default.ArrowDropDown, null, tint = fgColor)
         }
-        DropdownMenu(expanded, { expanded = false }) { options.take(100).forEach { option -> DropdownMenuItem(text = { Text(option.name) }, onClick = { expanded = false; onPick(option) }) } }
+        AppDropdownMenu(expanded, { expanded = false }) {
+            options.take(100).forEach { option ->
+                AppDropdownMenuItem(
+                    text = option.name,
+                    selected = option.id == selected?.id,
+                    onClick = { expanded = false; onPick(option) }
+                )
+            }
+        }
     }
 }
 
@@ -433,7 +453,7 @@ fun ElectricityHistoryScreen(controller: CampusController, onBack: () -> Unit) {
     val points = records.mapNotNull { r -> r.balance.toFloatOrNull()?.let { r.day to it } }
     val color = rememberHarmonizedSemantic(CampusSemanticColors.electricity(isSystemInDarkTheme()))
     if (points.isEmpty()) { InfoPanel("累计查询两天后显示趋势"); return }
-    Text(points.joinToString("；") { "${it.first.takeLast(5)} ${it.second} $unit" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(points.joinToString("；") { "${it.first.takeLast(5)} ${it.second} $unit" }, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
     Canvas(Modifier.fillMaxWidth().height(120.dp).padding(12.dp).semantics { contentDescription = if (usage) "每日用电估算图" else "每日余额趋势图" }) {
         val min = points.minOf { it.second }; val max = points.maxOf { it.second }; val range = (max - min).coerceAtLeast(1f)
         val first = LocalDate.parse(points.first().first)
@@ -476,11 +496,11 @@ fun CalendarScreen(controller: CampusController, onBack: () -> Unit, showDiagnos
         actions = {
             if (calendar != null) {
                 Box {
-                    IconButton(onClick = { overflow = true }) { Icon(Icons.Default.MoreVert, "更多选项") }
-                    DropdownMenu(expanded = overflow, onDismissRequest = { overflow = false }) {
-                        DropdownMenuItem(
-                            text = { Text("手动校正") },
-                            leadingIcon = { Icon(Icons.Default.EditCalendar, null, Modifier.size(20.dp)) },
+                    IconButton(onClick = { overflow = true }) { Icon(Icons.Default.MoreVert, "更多选项", tint = MiuixTheme.colorScheme.onSurface) }
+                    AppDropdownMenu(expanded = overflow, onDismissRequest = { overflow = false }) {
+                        AppDropdownMenuItem(
+                            text = "手动校正",
+                            leadingIcon = { Icon(Icons.Default.EditCalendar, null, Modifier.size(20.dp), tint = MiuixTheme.colorScheme.onSurface) },
                             enabled = !state.busy,
                             onClick = {
                                 overflow = false
@@ -490,9 +510,9 @@ fun CalendarScreen(controller: CampusController, onBack: () -> Unit, showDiagnos
                                 }
                             }
                         )
-                        DropdownMenuItem(
-                            text = { Text(if (raw) "收起识别文字" else "查看识别文字") },
-                            leadingIcon = { Icon(Icons.Default.Description, null, Modifier.size(20.dp)) },
+                        AppDropdownMenuItem(
+                            text = if (raw) "收起识别文字" else "查看识别文字",
+                            leadingIcon = { Icon(Icons.Default.Description, null, Modifier.size(20.dp), tint = MiuixTheme.colorScheme.onSurface) },
                             onClick = { overflow = false; raw = !raw }
                         )
                     }
@@ -535,7 +555,7 @@ fun CalendarScreen(controller: CampusController, onBack: () -> Unit, showDiagnos
                             )
                             Text(
                                 text = calendar.title,
-                                style = MaterialTheme.typography.titleLarge,
+                                style = MiuixTheme.textStyles.title4,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
@@ -619,8 +639,8 @@ fun CalendarScreen(controller: CampusController, onBack: () -> Unit, showDiagnos
                         GroupedSection(title = "备注") {
                             notes.forEach { note ->
                                 item { shape ->
-                                    Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-                                        Text(note, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+                                    Surface(shape = shape, color = MiuixTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                                        Text(note, Modifier.padding(16.dp), style = MiuixTheme.textStyles.body2)
                                     }
                                 }
                             }
@@ -632,11 +652,11 @@ fun CalendarScreen(controller: CampusController, onBack: () -> Unit, showDiagnos
                     item {
                         GroupedSection(title = "识别文字") {
                             item { shape ->
-                                Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                                Surface(shape = shape, color = MiuixTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                                     Text(
                                         calendar.rawText.ifBlank { "没有识别到文字，请查看原图。" },
                                         Modifier.padding(16.dp),
-                                        style = MaterialTheme.typography.bodySmall
+                                        style = MiuixTheme.textStyles.footnote1
                                     )
                                 }
                             }
@@ -664,30 +684,30 @@ fun CalendarScreen(controller: CampusController, onBack: () -> Unit, showDiagnos
         val pageUrl = state.calendar?.pageUrl.orEmpty()
         val canOpenBrowser = pageUrl.startsWith("http://") || pageUrl.startsWith("https://")
         val isDemoCalendar = state.calendar?.imageUrl?.startsWith("demo://") == true
-        Surface(Modifier.fillMaxSize()) {
+        Surface(Modifier.fillMaxSize(), color = MiuixTheme.colorScheme.surface) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TextButton(onClick = { image = false }) { Text("关闭") }
+                    AppTextActionButton(onClick = { image = false }) { Text("关闭", color = MiuixTheme.colorScheme.primary) }
                     Text(
                         text = "官方校历原图",
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MiuixTheme.textStyles.headline1,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f)
                     )
                     if (canOpenBrowser) {
-                        TextButton(onClick = {
+                        AppTextActionButton(onClick = {
                             runCatching {
                                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(pageUrl)))
                             }
                         }) {
-                            Text("浏览器打开")
+                            Text("浏览器打开", color = MiuixTheme.colorScheme.primary)
                         }
                     }
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.5f))
                 var loadingImage by remember(state.calendar?.imagePath) { mutableStateOf(hasLocalImage) }
                 val bitmap by produceState<android.graphics.Bitmap?>(null, state.calendar?.imagePath) {
                     val path = state.calendar?.imagePath
@@ -751,7 +771,7 @@ fun CalendarScreen(controller: CampusController, onBack: () -> Unit, showDiagnos
                                     )
                                     Text(
                                         text = if (isDemoCalendar) "示例模式暂无原图" else "本地暂未缓存校历原图",
-                                        style = MaterialTheme.typography.titleMedium,
+                                        style = MiuixTheme.textStyles.headline1,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Text(
@@ -760,21 +780,21 @@ fun CalendarScreen(controller: CampusController, onBack: () -> Unit, showDiagnos
                                         } else {
                                             "请在连接校园网后重新获取校历，或在浏览器中打开教务处原页面。"
                                         },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        style = MiuixTheme.textStyles.footnote1,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                     )
                                     if (!isDemoCalendar) {
                                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                            Button(onClick = { image = false; controller.calendar(true) }) {
-                                                Text("重新获取校历")
+                                            AppPrimaryButton(onClick = { image = false; controller.calendar(true) }) {
+                                                Text("重新获取校历", color = MiuixTheme.colorScheme.onPrimary)
                                             }
                                             if (canOpenBrowser) {
-                                                OutlinedButton(onClick = {
+                                                AppOutlinedButton(onClick = {
                                                     runCatching {
                                                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(pageUrl)))
                                                     }
                                                 }) {
-                                                    Text("浏览器打开")
+                                                    Text("浏览器打开", color = MiuixTheme.colorScheme.onSurface)
                                                 }
                                             }
                                         }
@@ -967,10 +987,11 @@ fun CalendarSyncSection(
                             modifier = Modifier.testTag("calendarSyncLayout"),
                             onClick = { layoutMenuOpen = true }
                         )
-                        DropdownMenu(layoutMenuOpen, { layoutMenuOpen = false }) {
+                        AppDropdownMenu(layoutMenuOpen, { layoutMenuOpen = false }) {
                             CalendarSyncLayout.entries.forEach { option ->
-                                DropdownMenuItem(
-                                    text = { Text(option.label) },
+                                AppDropdownMenuItem(
+                                    text = option.label,
+                                    selected = option == syncState.layout,
                                     onClick = {
                                         layoutMenuOpen = false
                                         if (option != syncState.layout) {
@@ -1052,52 +1073,62 @@ fun CalendarSyncSection(
     }
 
     if (showPermissionDialog) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showPermissionDialog = false },
-            title = { Text("需要系统日历权限") },
-            text = { Text("请在系统设置中允许 XATune 读写日历，以便写入和自动更新课程与考试日程。") },
-            confirmButton = {
-                TextButton(onClick = { showPermissionDialog = false; openAppSettings() }) { Text("前往设置") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showPermissionDialog = false }) { Text("取消") }
-            }
+            title = "需要系统日历权限",
+            summary = "请在系统设置中允许 XATune 读写日历，以便写入和自动更新课程与考试日程。",
+            confirmText = "前往设置",
+            onConfirm = { showPermissionDialog = false; openAppSettings() },
+            dismissText = "取消"
         )
     }
 
     if (showDisableDialog) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { showDisableDialog = false },
-            title = { Text("关闭写入日历日程") },
-            text = { Text("是否同时移除 XATune 创建的日历和日程？") },
-            confirmButton = {
+            title = "关闭写入日历日程",
+            summary = "是否同时移除 XATune 创建的日历和日程？"
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 TextButton(
+                    text = "移除并关闭",
                     onClick = { showDisableDialog = false; disableSync(removeCalendars = true) },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                ) { Text("移除并关闭") }
-            },
-            dismissButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = { showDisableDialog = false }) { Text("取消") }
-                    TextButton(onClick = { showDisableDialog = false; disableSync(removeCalendars = false) }) { Text("仅关闭") }
-                }
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.textButtonColors(
+                        color = MiuixTheme.colorScheme.error,
+                        textColor = MiuixTheme.colorScheme.onError
+                    )
+                )
+                TextButton(
+                    text = "仅关闭",
+                    onClick = { showDisableDialog = false; disableSync(removeCalendars = false) },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.textButtonColorsPrimary()
+                )
+                TextButton(
+                    text = "取消",
+                    onClick = { showDisableDialog = false },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.textButtonColors()
+                )
             }
-        )
+        }
     }
 
     removalError?.let { message ->
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { removalError = null },
-            title = { Text("移除日历失败") },
-            text = { Text(message) },
-            confirmButton = {
-                TextButton(onClick = { removalError = null }) { Text("好") }
-            }
+            title = "移除日历失败",
+            summary = message,
+            confirmText = "好",
+            onConfirm = { removalError = null }
         )
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReminderScreen(
     controller: CampusController,
@@ -1167,9 +1198,13 @@ fun ReminderScreen(
                                 enabled = !state.busy && options.classes,
                                 onClick = { leadMenu = "class" }
                             )
-                            DropdownMenu(leadMenu == "class", { leadMenu = null }) {
+                            AppDropdownMenu(leadMenu == "class", { leadMenu = null }) {
                                 listOf(5, 10, 15, 20, 30, 45, 60).forEach { minutes ->
-                                    DropdownMenuItem(text = { Text("$minutes 分钟") }, onClick = { leadMenu = null; update(options.copy(classLead = minutes)) })
+                                    AppDropdownMenuItem(
+                                        text = "$minutes 分钟",
+                                        selected = options.classLead == minutes,
+                                        onClick = { leadMenu = null; update(options.copy(classLead = minutes)) }
+                                    )
                                 }
                             }
                         }
@@ -1250,9 +1285,13 @@ fun ReminderScreen(
                                         value = "${options.examLead} 分钟",
                                         onClick = { leadMenu = "exam" }
                                     )
-                                    DropdownMenu(leadMenu == "exam", { leadMenu = null }) {
+                                    AppDropdownMenu(leadMenu == "exam", { leadMenu = null }) {
                                         listOf(10, 15, 20, 30, 45, 60).forEach { minutes ->
-                                            DropdownMenuItem(text = { Text("$minutes 分钟") }, onClick = { leadMenu = null; update(options.copy(examLead = minutes)) })
+                                            AppDropdownMenuItem(
+                                                text = "$minutes 分钟",
+                                                selected = options.examLead == minutes,
+                                                onClick = { leadMenu = null; update(options.copy(examLead = minutes)) }
+                                            )
                                         }
                                     }
                                 }
@@ -1287,10 +1326,11 @@ fun ReminderScreen(
                                     value = "截止前 ${formatLeadLabel(options.effectiveDdlLead)}",
                                     onClick = { leadMenu = "ddl" }
                                 )
-                                DropdownMenu(leadMenu == "ddl", { leadMenu = null }) {
+                                AppDropdownMenu(leadMenu == "ddl", { leadMenu = null }) {
                                     listOf(30, 60, 120, 360, 720, 1440).forEach { minutes ->
-                                        DropdownMenuItem(
-                                            text = { Text(formatLeadLabel(minutes)) },
+                                        AppDropdownMenuItem(
+                                            text = formatLeadLabel(minutes),
+                                            selected = options.effectiveDdlLead == minutes,
                                             onClick = { leadMenu = null; update(options.copy(ddlLead = minutes)) }
                                         )
                                     }
@@ -1346,10 +1386,11 @@ fun ReminderScreen(
                                     value = if (options.effectiveEventLead == 0) "准时" else "开始前 ${formatLeadLabel(options.effectiveEventLead)}",
                                     onClick = { leadMenu = "event" }
                                 )
-                                DropdownMenu(leadMenu == "event", { leadMenu = null }) {
+                                AppDropdownMenu(leadMenu == "event", { leadMenu = null }) {
                                     listOf(0, 10, 15, 30, 60).forEach { minutes ->
-                                        DropdownMenuItem(
-                                            text = { Text(formatLeadLabel(minutes)) },
+                                        AppDropdownMenuItem(
+                                            text = formatLeadLabel(minutes),
+                                            selected = options.effectiveEventLead == minutes,
                                             onClick = { leadMenu = null; update(options.copy(eventLead = minutes)) }
                                         )
                                     }
@@ -1409,25 +1450,22 @@ fun ReminderScreen(
             "ddlMorning" -> options.effectiveDdlMorningMinutes
             else -> options.morningMinutes
         }
-        val time = rememberTimePickerState(minutes / 60, minutes % 60, true)
-        AlertDialog(
+        AppTimePickerDialog(
+            initialHour = minutes / 60,
+            initialMinute = minutes % 60,
+            title = "设置提醒时间",
             onDismissRequest = { editingTime = null },
-            title = { Text("设置提醒时间") },
-            text = { TimeInput(time) },
-            confirmButton = {
-                TextButton(onClick = {
-                    val value = time.hour * 60 + time.minute
-                    editingTime = null
-                    update(
-                        when (kind) {
-                            "eve" -> options.copy(eveMinutes = value)
-                            "ddlMorning" -> options.copy(ddlMorningMinutes = value)
-                            else -> options.copy(morningMinutes = value)
-                        }
-                    )
-                }) { Text("保存") }
-            },
-            dismissButton = { TextButton(onClick = { editingTime = null }) { Text("取消") } }
+            onConfirm = { hour, minute ->
+                val value = hour * 60 + minute
+                editingTime = null
+                update(
+                    when (kind) {
+                        "eve" -> options.copy(eveMinutes = value)
+                        "ddlMorning" -> options.copy(ddlMorningMinutes = value)
+                        else -> options.copy(morningMinutes = value)
+                    }
+                )
+            }
         )
     }
 }
@@ -1554,12 +1592,14 @@ fun WidgetSettings(onBack: () -> Unit, state: CampusState, isStandalone: Boolean
         }
     }
     pending?.let { provider ->
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { pending = null },
-            title = { Text("申请添加桌面小组件") },
-            text = { Text(WidgetPinning.PERMISSION_HELP) },
-            confirmButton = { TextButton(onClick = { pending = null; message = WidgetPinning.request(context, provider) }) { Text("申请添加") } },
-            dismissButton = { TextButton(onClick = { openPermissions() }) { Text("先开启权限") } }
+            title = "申请添加桌面小组件",
+            summary = WidgetPinning.PERMISSION_HELP,
+            confirmText = "申请添加",
+            onConfirm = { pending = null; message = WidgetPinning.request(context, provider) },
+            dismissText = "先开启权限",
+            onDismissButton = { openPermissions() }
         )
     }
 }

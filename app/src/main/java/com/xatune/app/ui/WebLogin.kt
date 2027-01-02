@@ -4,18 +4,18 @@ import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.webkit.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.xatune.app.data.SchoolUrls
+import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @SuppressLint("SetJavaScriptEnabled")
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable fun WebLogin(account: String, onClose: () -> Unit, onComplete: () -> Unit, onError: (String) -> Unit, notice: String? = null) {
+@Composable
+fun WebLogin(account: String, onClose: () -> Unit, onComplete: () -> Unit, onError: (String) -> Unit, notice: String? = null) {
     var web by remember { mutableStateOf<WebView?>(null) }
     var documents by remember { mutableStateOf<com.xatune.app.platform.CampusWebDocuments?>(null) }
     var diagnostics by remember { mutableStateOf<com.xatune.app.platform.WebDiagnostics?>(null) }
@@ -23,15 +23,32 @@ import com.xatune.app.data.SchoolUrls
     var landed by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val backModifier = Modifier.predictiveBack { if (web?.canGoBack() == true) web?.goBack() else onClose() }
-    DisposableEffect(Unit) { onDispose {
-        documents?.close(); documents = null
-        diagnostics?.close(); diagnostics = null
-        web?.apply { stopLoading(); webViewClient = WebViewClient(); destroy() }; web = null
-    } }
-    Scaffold(modifier = backModifier, topBar = {
-        TopAppBar(title = { Text("统一身份认证") }, navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "关闭网页登录") } },
-            actions = { WebDiagnosticExport { diagnostics?.capture("export") }; TextButton(onClick = onComplete, enabled = landed && !loading) { Text("完成登录") } })
-    }) { padding ->
+    DisposableEffect(Unit) {
+        onDispose {
+            documents?.close(); documents = null
+            diagnostics?.close(); diagnostics = null
+            web?.apply { stopLoading(); webViewClient = WebViewClient(); destroy() }; web = null
+        }
+    }
+    Scaffold(
+        modifier = backModifier,
+        topBar = {
+            SmallTopAppBar(
+                title = "统一身份认证",
+                navigationIcon = { AppBackIconButton(onClick = onClose) },
+                actions = {
+                    WebDiagnosticExport { diagnostics?.capture("export") }
+                    AppTextActionButton(onClick = onComplete, enabled = landed && !loading) {
+                        Text(
+                            "完成登录",
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (landed && !loading) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.disabledOnSurface
+                        )
+                    }
+                }
+            )
+        }
+    ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             Box(Modifier.padding(16.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -41,8 +58,10 @@ import com.xatune.app.data.SchoolUrls
             }
             LoadingProgress(loading)
             error?.let { message ->
-                Text(message, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp))
-                TextButton(onClick = { error = null; web?.loadUrl(SchoolUrls.login) }) { Text("重新加载") }
+                Text(message, color = MiuixTheme.colorScheme.error, modifier = Modifier.padding(16.dp))
+                AppTextActionButton(onClick = { error = null; web?.loadUrl(SchoolUrls.login) }) {
+                    Text("重新加载", color = MiuixTheme.colorScheme.primary)
+                }
             }
             AndroidView(modifier = Modifier.weight(1f).fillMaxWidth(), factory = { context ->
                 WebView(context).apply {

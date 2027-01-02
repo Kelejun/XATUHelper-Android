@@ -3,39 +3,37 @@ package com.xatune.app.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xatune.app.data.XgYjService
@@ -43,6 +41,8 @@ import com.xatune.app.model.*
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private enum class XgYjTab(val label: String) {
     HOME("首页"),
@@ -63,7 +63,6 @@ private data class XgYjQuickModule(
     val route: String? = null
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun XgYjScreen(
     service: XgYjService,
@@ -174,7 +173,6 @@ fun XgYjScreen(
         selectedTab = XgYjTab.HOME
     }
 
-    // Sub-routes
     val currentWeb = webDest
     if (currentWeb != null) {
         BackHandler { webDest = null }
@@ -208,51 +206,52 @@ fun XgYjScreen(
         }
     }
 
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = MiuixScrollBehavior()
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(
-                title = { Text("西工印迹", fontWeight = FontWeight.SemiBold) },
+            TopAppBar(
+                title = "西工印迹",
                 scrollBehavior = scrollBehavior,
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
-                    }
-                },
+                navigationIcon = { AppBackIconButton(onClick = onBack) },
                 actions = {
                     if (auth.isConfigured) {
-                        TextButton(onClick = {
+                        AppTextActionButton(onClick = {
                             webDest = XgYjWebDest("西工印迹", XgYjConstants.HOME_URL)
                         }) {
-                            Text("原网页")
+                            Text(
+                                "原网页",
+                                color = MiuixTheme.colorScheme.primary,
+                                style = MiuixTheme.textStyles.body2,
+                                fontWeight = FontWeight.Medium
+                            )
                         }
                         Box {
                             IconButton(onClick = { showOverflow = true }) {
-                                Icon(Icons.Default.MoreVert, "更多选项")
+                                Icon(Icons.Default.MoreVert, "更多选项", tint = MiuixTheme.colorScheme.onSurface)
                             }
-                            DropdownMenu(expanded = showOverflow, onDismissRequest = { showOverflow = false }) {
-                                DropdownMenuItem(
-                                    text = { Text("刷新当前页") },
-                                    leadingIcon = { Icon(Icons.Default.Refresh, null) },
+                            AppDropdownMenu(expanded = showOverflow, onDismissRequest = { showOverflow = false }) {
+                                AppDropdownMenuItem(
+                                    text = "刷新当前页",
+                                    leadingIcon = { Icon(Icons.Default.Refresh, null, tint = MiuixTheme.colorScheme.onSurface) },
                                     onClick = {
                                         showOverflow = false
                                         scope.launch { refreshCurrentTab(force = true) }
                                     }
                                 )
-                                DropdownMenuItem(
-                                    text = { Text("网页签到页") },
-                                    leadingIcon = { Icon(Icons.Default.QrCodeScanner, null) },
+                                AppDropdownMenuItem(
+                                    text = "网页签到页",
+                                    leadingIcon = { Icon(Icons.Default.QrCodeScanner, null, tint = MiuixTheme.colorScheme.onSurface) },
                                     onClick = {
                                         showOverflow = false
                                         webDest = XgYjWebDest("待签到", "https://win.9xueqi.com/#/waitSign")
                                     }
                                 )
-                                HorizontalDivider()
-                                DropdownMenuItem(
-                                    text = { Text("退出西工印迹账号", color = MaterialTheme.colorScheme.error) },
+                                HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
+                                AppDropdownMenuItem(
+                                    text = "退出西工印迹账号",
+                                    textColor = MiuixTheme.colorScheme.error,
                                     leadingIcon = {
-                                        Icon(Icons.AutoMirrored.Filled.Logout, null, tint = MaterialTheme.colorScheme.error)
+                                        Icon(Icons.AutoMirrored.Filled.Logout, null, tint = MiuixTheme.colorScheme.error)
                                     },
                                     onClick = {
                                         showOverflow = false
@@ -277,6 +276,7 @@ fun XgYjScreen(
                 XgYjLoginView(
                     service = service,
                     defaultAccount = defaultAccount,
+                    scrollBehavior = scrollBehavior,
                     onSuccess = {
                         scope.launch { refreshCurrentTab(force = true) }
                     },
@@ -296,83 +296,95 @@ fun XgYjScreen(
                 )
             } else {
                 Column(Modifier.fillMaxSize()) {
-                    PrimaryScrollableTabRow(
-                        selectedTabIndex = selectedTab.ordinal,
-                        edgePadding = 20.dp
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 20.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         XgYjTab.entries.forEach { tab ->
-                            Tab(
+                            AppFilterChip(
                                 selected = selectedTab == tab,
                                 onClick = { selectedTab = tab },
-                                text = { Text(tab.label, maxLines = 1) }
+                                label = tab.label
                             )
                         }
                     }
 
                     val hourUnit = auth.userInfo?.effectiveHourUnit ?: "学时"
-                    ExpressiveTabContent(targetState = selectedTab, modifier = Modifier.weight(1f).fillMaxWidth(), label = "xgyjTab") { activeTab ->
-                    when (activeTab) {
-                        XgYjTab.HOME -> XgYjHomeTab(
-                            auth = auth,
-                            waitSigns = waitSigns,
-                            activities = activities,
-                            isLoading = isLoading,
-                            errorText = errorText,
-                            hourUnit = hourUnit,
-                            onRefresh = { scope.launch { loadHome() } },
-                            onRetry = { scope.launch { refreshCurrentTab(force = true) } },
-                            onSelectTab = { selectedTab = it },
-                            onOpenWeb = { title, route -> webDest = XgYjWebDest(title, route) },
-                            onOpenActivity = { id, title -> activityDest = XgYjActivityDest(id, title) }
-                        )
-                        XgYjTab.SCORE -> XgYjScoreTab(
-                            auth = auth,
-                            summary = summary,
-                            transcript = transcript,
-                            isLoading = isLoading,
-                            errorText = errorText,
-                            hourUnit = hourUnit,
-                            onRefresh = { scope.launch { loadScores() } },
-                            onRetry = { scope.launch { refreshCurrentTab(force = true) } },
-                            onOpenWebReport = {
-                                webDest = XgYjWebDest("二课成绩单", "https://win.9xueqi.com/#/scoreReport")
-                            }
-                        )
-                        XgYjTab.ACTIVITIES -> XgYjActivitiesTab(
-                            activities = activities,
-                            searchText = searchText,
-                            onSearchChange = { next ->
-                                searchText = next
-                                if (next.isEmpty()) {
-                                    scope.launch { loadActivities("") }
+                    ExpressiveTabContent(
+                        targetState = selectedTab,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        label = "xgyjTab"
+                    ) { activeTab ->
+                        when (activeTab) {
+                            XgYjTab.HOME -> XgYjHomeTab(
+                                auth = auth,
+                                waitSigns = waitSigns,
+                                activities = activities,
+                                isLoading = isLoading,
+                                errorText = errorText,
+                                hourUnit = hourUnit,
+                                scrollBehavior = scrollBehavior,
+                                onRefresh = { scope.launch { loadHome() } },
+                                onRetry = { scope.launch { refreshCurrentTab(force = true) } },
+                                onSelectTab = { selectedTab = it },
+                                onOpenWeb = { title, route -> webDest = XgYjWebDest(title, route) },
+                                onOpenActivity = { id, title -> activityDest = XgYjActivityDest(id, title) }
+                            )
+                            XgYjTab.SCORE -> XgYjScoreTab(
+                                auth = auth,
+                                summary = summary,
+                                transcript = transcript,
+                                isLoading = isLoading,
+                                errorText = errorText,
+                                hourUnit = hourUnit,
+                                scrollBehavior = scrollBehavior,
+                                onRefresh = { scope.launch { loadScores() } },
+                                onRetry = { scope.launch { refreshCurrentTab(force = true) } },
+                                onOpenWebReport = {
+                                    webDest = XgYjWebDest("二课成绩单", "https://win.9xueqi.com/#/scoreReport")
                                 }
-                            },
-                            onSearchSubmit = { scope.launch { loadActivities(searchText) } },
-                            isLoading = isLoading,
-                            errorText = errorText,
-                            hourUnit = hourUnit,
-                            onRefresh = { scope.launch { loadActivities(searchText) } },
-                            onRetry = { scope.launch { refreshCurrentTab(force = true) } },
-                            onOpenActivity = { id, title -> activityDest = XgYjActivityDest(id, title) }
-                        )
-                        XgYjTab.MINE -> XgYjMyActivitiesTab(
-                            myActivities = myActivities,
-                            isLoading = isLoading,
-                            errorText = errorText,
-                            hourUnit = hourUnit,
-                            onRefresh = { scope.launch { loadMyActivities() } },
-                            onRetry = { scope.launch { refreshCurrentTab(force = true) } },
-                            onOpenActivity = { id, title -> activityDest = XgYjActivityDest(id, title) }
-                        )
-                        XgYjTab.WAIT_SIGN -> XgYjWaitSignTab(
-                            waitSigns = waitSigns,
-                            isLoading = isLoading,
-                            errorText = errorText,
-                            onRefresh = { scope.launch { loadWaitSign() } },
-                            onRetry = { scope.launch { refreshCurrentTab(force = true) } },
-                            onOpenActivity = { id, title -> activityDest = XgYjActivityDest(id, title) }
-                        )
-                    }
+                            )
+                            XgYjTab.ACTIVITIES -> XgYjActivitiesTab(
+                                activities = activities,
+                                searchText = searchText,
+                                onSearchChange = { next ->
+                                    searchText = next
+                                    if (next.isEmpty()) {
+                                        scope.launch { loadActivities("") }
+                                    }
+                                },
+                                onSearchSubmit = { scope.launch { loadActivities(searchText) } },
+                                isLoading = isLoading,
+                                errorText = errorText,
+                                hourUnit = hourUnit,
+                                scrollBehavior = scrollBehavior,
+                                onRefresh = { scope.launch { loadActivities(searchText) } },
+                                onRetry = { scope.launch { refreshCurrentTab(force = true) } },
+                                onOpenActivity = { id, title -> activityDest = XgYjActivityDest(id, title) }
+                            )
+                            XgYjTab.MINE -> XgYjMyActivitiesTab(
+                                myActivities = myActivities,
+                                isLoading = isLoading,
+                                errorText = errorText,
+                                hourUnit = hourUnit,
+                                scrollBehavior = scrollBehavior,
+                                onRefresh = { scope.launch { loadMyActivities() } },
+                                onRetry = { scope.launch { refreshCurrentTab(force = true) } },
+                                onOpenActivity = { id, title -> activityDest = XgYjActivityDest(id, title) }
+                            )
+                            XgYjTab.WAIT_SIGN -> XgYjWaitSignTab(
+                                waitSigns = waitSigns,
+                                isLoading = isLoading,
+                                errorText = errorText,
+                                scrollBehavior = scrollBehavior,
+                                onRefresh = { scope.launch { loadWaitSign() } },
+                                onRetry = { scope.launch { refreshCurrentTab(force = true) } },
+                                onOpenActivity = { id, title -> activityDest = XgYjActivityDest(id, title) }
+                            )
+                        }
                     }
                 }
             }
@@ -384,6 +396,7 @@ fun XgYjScreen(
 private fun XgYjLoginView(
     service: XgYjService,
     defaultAccount: String,
+    scrollBehavior: ScrollBehavior,
     onSuccess: () -> Unit,
     onOpenWebLogin: () -> Unit
 ) {
@@ -407,18 +420,23 @@ private fun XgYjLoginView(
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
         contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
             ContentCard(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("登录西工印迹（第二课堂）", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "登录西工印迹（第二课堂）",
+                        style = MiuixTheme.textStyles.headline1,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MiuixTheme.colorScheme.onSurface
+                    )
                     Text(
                         "西工印迹采用与统一身份验证不同的账号密码，请重新登录",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                     )
                 }
             }
@@ -427,18 +445,17 @@ private fun XgYjLoginView(
         item {
             ContentCard(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedTextField(
+                    AppTextField(
                         value = account,
                         onValueChange = { account = it },
-                        label = { Text("学号 / 账号") },
+                        label = "学号 / 账号",
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                        modifier = Modifier.fillMaxWidth()
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
                     )
-                    OutlinedTextField(
+                    AppTextField(
                         value = password,
                         onValueChange = { password = it },
-                        label = { Text("第二课堂密码") },
+                        label = "第二课堂密码",
                         singleLine = true,
                         visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(
@@ -450,37 +467,45 @@ private fun XgYjLoginView(
                             IconButton(onClick = { showPassword = !showPassword }) {
                                 Icon(
                                     if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                    if (showPassword) "隐藏密码" else "显示密码"
+                                    if (showPassword) "隐藏密码" else "显示密码",
+                                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                 )
                             }
-                        },
-                        modifier = Modifier.fillMaxWidth()
+                        }
                     )
 
                     errorText?.let { msg ->
                         Surface(
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            shape = MaterialTheme.shapes.medium,
+                            color = MiuixTheme.colorScheme.errorContainer,
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
                                 msg,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                style = MaterialTheme.typography.bodySmall,
+                                color = MiuixTheme.colorScheme.onErrorContainer,
+                                style = MiuixTheme.textStyles.footnote1,
                                 modifier = Modifier.padding(12.dp)
                             )
                         }
                     }
 
-                    Button(
+                    val canSubmit = !isSubmitting && account.isNotBlank() && password.isNotEmpty()
+                    AppPrimaryButton(
                         onClick = { submit() },
-                        enabled = !isSubmitting && account.isNotBlank() && password.isNotEmpty(),
+                        enabled = canSubmit,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         if (isSubmitting) {
-                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                            CircularProgressIndicator(
+                                size = 18.dp,
+                                strokeWidth = 2.dp,
+                                colors = ProgressIndicatorDefaults.progressIndicatorColors(foregroundColor = MiuixTheme.colorScheme.onPrimary)
+                            )
                         } else {
-                            Text("登录")
+                            Text(
+                                "登录",
+                                color = if (canSubmit) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.disabledOnSurface
+                            )
                         }
                     }
                 }
@@ -488,17 +513,16 @@ private fun XgYjLoginView(
         }
 
         item {
-            OutlinedButton(
+            AppOutlinedButton(
                 onClick = onOpenWebLogin,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("直接打开网页版西工印迹")
+                Text("直接打开网页版西工印迹", color = MiuixTheme.colorScheme.onSurface)
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun XgYjHomeTab(
     auth: com.xatune.app.data.XgYjAuthState,
@@ -507,6 +531,7 @@ private fun XgYjHomeTab(
     isLoading: Boolean,
     errorText: String?,
     hourUnit: String,
+    scrollBehavior: ScrollBehavior,
     onRefresh: () -> Unit,
     onRetry: () -> Unit,
     onSelectTab: (XgYjTab) -> Unit,
@@ -530,9 +555,14 @@ private fun XgYjHomeTab(
         XgYjQuickModule("共建活动", Icons.Default.Apartment, rememberHarmonizedSemantic(CampusSemanticColors.library(dark)), route = "https://win.9xueqi.com/#/service/community")
     )
 
-    PullToRefreshBox(isRefreshing = isLoading, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
+    AppPullToRefresh(
+        isRefreshing = isLoading,
+        onRefresh = onRefresh,
+        topAppBarScrollBehavior = scrollBehavior,
+        modifier = Modifier.fillMaxSize()
+    ) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -548,9 +578,9 @@ private fun XgYjHomeTab(
                 item {
                     ContentCard(modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("待签到提醒", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                            Text("待签到提醒", style = MiuixTheme.textStyles.subtitle, color = MiuixTheme.colorScheme.primary)
                             waitSigns.take(3).forEachIndexed { idx, item ->
-                                if (idx > 0) HorizontalDivider()
+                                if (idx > 0) HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -562,12 +592,23 @@ private fun XgYjHomeTab(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(item.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(
+                                            item.name,
+                                            style = MiuixTheme.textStyles.body2,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MiuixTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                         if (item.startTime.isNotEmpty()) {
-                                            Text(item.startTime, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(
+                                                item.startTime,
+                                                style = MiuixTheme.textStyles.footnote1,
+                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                            )
                                         }
                                     }
-                                    Text(item.signStatusText, style = MaterialTheme.typography.labelMedium, color = warnTint)
+                                    Text(item.signStatusText, style = MiuixTheme.textStyles.footnote1, color = warnTint)
                                 }
                             }
                         }
@@ -578,7 +619,7 @@ private fun XgYjHomeTab(
             item {
                 ContentCard(modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("常用功能", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                        Text("常用功能", style = MiuixTheme.textStyles.subtitle, color = MiuixTheme.colorScheme.primary)
                         modules.chunked(4).forEach { row ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -606,7 +647,13 @@ private fun XgYjHomeTab(
                                         ) {
                                             Icon(mod.icon, contentDescription = null, tint = mod.color, modifier = Modifier.size(22.dp))
                                         }
-                                        Text(mod.title, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(
+                                            mod.title,
+                                            style = MiuixTheme.textStyles.footnote2,
+                                            color = MiuixTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
                                 }
                                 repeat(4 - row.size) {
@@ -621,16 +668,16 @@ private fun XgYjHomeTab(
             item {
                 ContentCard(modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("近期活动", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                        Text("近期活动", style = MiuixTheme.textStyles.subtitle, color = MiuixTheme.colorScheme.primary)
                         if (activities.isEmpty()) {
                             Text(
                                 if (isLoading) "正在加载近期活动…" else "暂无近期活动",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                             )
                         } else {
                             activities.take(5).forEachIndexed { idx, item ->
-                                if (idx > 0) HorizontalDivider()
+                                if (idx > 0) HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
                                 Box(
                                     Modifier
                                         .fillMaxWidth()
@@ -641,7 +688,7 @@ private fun XgYjHomeTab(
                                     XgYjActivityRow(item = item, hourUnit = hourUnit)
                                 }
                             }
-                            HorizontalDivider()
+                            HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -649,8 +696,17 @@ private fun XgYjHomeTab(
                                     .padding(vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("查看全部活动", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    "查看全部活动",
+                                    style = MiuixTheme.textStyles.body2,
+                                    color = MiuixTheme.colorScheme.primary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Icon(
+                                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    null,
+                                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                )
                             }
                         }
                     }
@@ -660,7 +716,6 @@ private fun XgYjHomeTab(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun XgYjScoreTab(
     auth: com.xatune.app.data.XgYjAuthState,
@@ -669,13 +724,19 @@ private fun XgYjScoreTab(
     isLoading: Boolean,
     errorText: String?,
     hourUnit: String,
+    scrollBehavior: ScrollBehavior,
     onRefresh: () -> Unit,
     onRetry: () -> Unit,
     onOpenWebReport: () -> Unit
 ) {
-    PullToRefreshBox(isRefreshing = isLoading, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
+    AppPullToRefresh(
+        isRefreshing = isLoading,
+        onRefresh = onRefresh,
+        topAppBarScrollBehavior = scrollBehavior,
+        modifier = Modifier.fillMaxSize()
+    ) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -696,23 +757,41 @@ private fun XgYjScoreTab(
                     val xgyjTint = rememberHarmonizedSemantic(CampusSemanticColors.xgyj(isSystemInDarkTheme()))
                     ContentCard(modifier = Modifier.fillMaxWidth(), tint = xgyjTint) {
                         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("学分概览", style = MaterialTheme.typography.titleSmall, color = xgyjTint)
+                            Text("学分概览", style = MiuixTheme.textStyles.subtitle, color = xgyjTint)
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                                 Column(Modifier.weight(1f)) {
-                                    Text("已获总$hourUnit", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(summary.totalScore, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = xgyjTint)
+                                    Text(
+                                        "已获总$hourUnit",
+                                        style = MiuixTheme.textStyles.footnote1,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                    )
+                                    Text(
+                                        summary.totalScore,
+                                        style = MiuixTheme.textStyles.title2,
+                                        fontWeight = FontWeight.Bold,
+                                        color = xgyjTint
+                                    )
                                 }
                                 if (summary.requiredScore.isNotEmpty()) {
                                     Column(horizontalAlignment = Alignment.End) {
-                                        Text("各分类累计最低", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Text(summary.requiredScore, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            "各分类累计最低",
+                                            style = MiuixTheme.textStyles.footnote1,
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                        )
+                                        Text(
+                                            summary.requiredScore,
+                                            style = MiuixTheme.textStyles.headline1,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MiuixTheme.colorScheme.onSurface
+                                        )
                                     }
                                 }
                             }
 
                             if (transcript.isNotEmpty()) {
                                 transcript.forEach { item ->
-                                    HorizontalDivider()
+                                    HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
                                     ScoreProgressRow(
                                         name = item.classifyName,
                                         statusText = item.statusText,
@@ -724,7 +803,7 @@ private fun XgYjScoreTab(
                                 }
                             } else {
                                 summary.modules.forEach { module ->
-                                    HorizontalDivider()
+                                    HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
                                     ScoreProgressRow(
                                         name = module.name,
                                         statusText = "",
@@ -755,10 +834,19 @@ private fun XgYjScoreTab(
                         modifier = Modifier.fillMaxWidth().padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.Language, null, tint = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.Default.Language, null, tint = MiuixTheme.colorScheme.primary)
                         Spacer(Modifier.width(12.dp))
-                        Text("在网页中查看完整成绩单", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            "在网页中查看完整成绩单",
+                            style = MiuixTheme.textStyles.body1,
+                            color = MiuixTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            null,
+                            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        )
                     }
                 }
             }
@@ -780,16 +868,26 @@ private fun ScoreProgressRow(
     val xgyjTint = rememberHarmonizedSemantic(CampusSemanticColors.xgyj(dark))
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+            Text(
+                name,
+                style = MiuixTheme.textStyles.body2,
+                fontWeight = FontWeight.Medium,
+                color = MiuixTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f)
+            )
             if (statusText.isNotEmpty()) {
                 Text(
                     statusText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (isQualified) successTint else MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = if (isQualified) successTint else MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier.padding(end = 8.dp)
                 )
             }
-            Text(valueText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                valueText,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+            )
         }
         if (target > 0) {
             val progress = (earned / target).toFloat().coerceIn(0f, 1f)
@@ -802,7 +900,6 @@ private fun ScoreProgressRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun XgYjActivitiesTab(
     activities: List<XgYjActivityItem>,
@@ -812,6 +909,7 @@ private fun XgYjActivitiesTab(
     isLoading: Boolean,
     errorText: String?,
     hourUnit: String,
+    scrollBehavior: ScrollBehavior,
     onRefresh: () -> Unit,
     onRetry: () -> Unit,
     onOpenActivity: (String, String) -> Unit
@@ -830,9 +928,14 @@ private fun XgYjActivitiesTab(
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
         )
 
-        PullToRefreshBox(isRefreshing = isLoading, onRefresh = onRefresh, modifier = Modifier.weight(1f).fillMaxWidth()) {
+        AppPullToRefresh(
+            isRefreshing = isLoading,
+            onRefresh = onRefresh,
+            topAppBarScrollBehavior = scrollBehavior,
+            modifier = Modifier.weight(1f).fillMaxWidth()
+        ) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -865,20 +968,25 @@ private fun XgYjActivitiesTab(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun XgYjMyActivitiesTab(
     myActivities: List<XgYjActivityItem>,
     isLoading: Boolean,
     errorText: String?,
     hourUnit: String,
+    scrollBehavior: ScrollBehavior,
     onRefresh: () -> Unit,
     onRetry: () -> Unit,
     onOpenActivity: (String, String) -> Unit
 ) {
-    PullToRefreshBox(isRefreshing = isLoading, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
+    AppPullToRefresh(
+        isRefreshing = isLoading,
+        onRefresh = onRefresh,
+        topAppBarScrollBehavior = scrollBehavior,
+        modifier = Modifier.fillMaxSize()
+    ) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -910,19 +1018,24 @@ private fun XgYjMyActivitiesTab(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun XgYjWaitSignTab(
     waitSigns: List<XgYjSignItem>,
     isLoading: Boolean,
     errorText: String?,
+    scrollBehavior: ScrollBehavior,
     onRefresh: () -> Unit,
     onRetry: () -> Unit,
     onOpenActivity: (String, String) -> Unit
 ) {
-    PullToRefreshBox(isRefreshing = isLoading, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
+    AppPullToRefresh(
+        isRefreshing = isLoading,
+        onRefresh = onRefresh,
+        topAppBarScrollBehavior = scrollBehavior,
+        modifier = Modifier.fillMaxSize()
+    ) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -950,15 +1063,31 @@ private fun XgYjWaitSignTab(
                     ) {
                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text(item.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    item.name,
+                                    style = MiuixTheme.textStyles.body1,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                                 Spacer(Modifier.width(8.dp))
                                 StatusPill(text = item.signStatusText, color = warnTint)
                             }
                             if (item.startTime.isNotEmpty()) {
-                                Text(item.startTime, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    item.startTime,
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                )
                             }
                             if (item.address.isNotEmpty()) {
-                                Text(item.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    item.address,
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                )
                             }
                         }
                     }
@@ -985,10 +1114,19 @@ private fun XgYjUserCard(info: XgYjUserInfo, fallbackAccount: String?) {
                 cornerRadius = 16.dp
             )
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(info.name.ifEmpty { fallbackAccount ?: "同学" }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    info.name.ifEmpty { fallbackAccount ?: "同学" },
+                    style = MiuixTheme.textStyles.headline1,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MiuixTheme.colorScheme.onSurface
+                )
                 val detail = listOf(info.collegeName, info.majorName, info.grade).filter { it.isNotEmpty() }.joinToString(" · ")
                 if (detail.isNotEmpty()) {
-                    Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        detail,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    )
                 }
             }
         }
@@ -1010,14 +1148,15 @@ private fun XgYjActivityRow(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 item.name,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MiuixTheme.textStyles.body1,
                 fontWeight = FontWeight.Medium,
+                color = MiuixTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
             if (item.statusLabel.isNotEmpty()) {
-                val badgeColor = if (item.statusCode == 4) successTint else MaterialTheme.colorScheme.onSurfaceVariant
+                val badgeColor = if (item.statusCode == 4) successTint else MiuixTheme.colorScheme.onSurfaceVariantSummary
                 XgYjBadge(item.statusLabel, badgeColor)
             }
         }
@@ -1042,15 +1181,21 @@ private fun XgYjActivityRow(
         if (metaLine.isNotEmpty()) {
             Text(
                 metaLine,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
         val extra = listOf(item.startTime, item.address).filter { it.isNotEmpty() }.joinToString(" · ")
         if (extra.isNotEmpty()) {
-            Text(extra, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                extra,
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -1058,16 +1203,26 @@ private fun XgYjActivityRow(
 @Composable
 private fun XgYjErrorBanner(message: String, onRetry: () -> Unit) {
     Surface(
-        color = MaterialTheme.colorScheme.errorContainer,
-        shape = MaterialTheme.shapes.medium,
+        color = MiuixTheme.colorScheme.errorContainer,
+        shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.weight(1f))
-            TextButton(onClick = onRetry) { Text("重试") }
+            Text(
+                message,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.weight(1f)
+            )
+            AppTextActionButton(
+                onClick = onRetry,
+                contentColor = MiuixTheme.colorScheme.onErrorContainer
+            ) {
+                Text("重试", color = MiuixTheme.colorScheme.onErrorContainer)
+            }
         }
     }
 }

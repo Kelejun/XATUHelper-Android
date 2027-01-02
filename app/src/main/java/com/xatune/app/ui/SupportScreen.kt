@@ -10,13 +10,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,15 +33,16 @@ import com.xatune.app.platform.SaveRewardQrResult
 import com.xatune.app.platform.SupportActions
 import com.xatune.app.platform.WechatLaunchResult
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SupportScreen(onBack: () -> Unit) {
     val dark = isSystemInDarkTheme()
     val heartColor = rememberHarmonizedSemantic(CampusSemanticColors.supportHeart(dark))
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = MiuixScrollBehavior()
     var saving by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var statusIsSuccess by remember { mutableStateOf(false) }
@@ -83,23 +82,18 @@ fun SupportScreen(onBack: () -> Unit) {
     }
 
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(
-                title = { Text("赞助支持", fontWeight = FontWeight.SemiBold) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
-                    }
-                },
+            TopAppBar(
+                title = "赞助支持",
+                navigationIcon = { AppBackIconButton(onClick = onBack) },
                 scrollBehavior = scrollBehavior
             )
         }
     ) { padding ->
         ResponsiveWidthBox(modifier = Modifier.padding(padding).fillMaxSize()) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize().testTag("supportScreen"),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection).testTag("supportScreen"),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 item {
@@ -119,14 +113,15 @@ fun SupportScreen(onBack: () -> Unit) {
                             )
                             Text(
                                 "感谢喜欢 XATune",
-                                style = MaterialTheme.typography.titleLarge,
+                                style = MiuixTheme.textStyles.title4,
                                 fontWeight = FontWeight.SemiBold,
+                                color = MiuixTheme.colorScheme.onSurface,
                                 textAlign = TextAlign.Center
                             )
                             Text(
                                 "XATune 是个用爱发电的非官方个人项目，承诺不添加广告，也不设会员专属功能。除了业余时间与精力，维护与运营也投入了不少经济成本。\n\n如果它帮到了你的校园生活，欢迎随心给开发者回回血；赞助纯属自愿，不影响任何功能与体验。",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 textAlign = TextAlign.Center
                             )
                         }
@@ -142,14 +137,14 @@ fun SupportScreen(onBack: () -> Unit) {
                         ) {
                             Text(
                                 "微信赞赏码",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
+                                style = MiuixTheme.textStyles.headline1,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MiuixTheme.colorScheme.onSurface
                             )
                             Surface(
-                                shape = RoundedCornerShape(20.dp),
+                                shape = RoundedCornerShape(18.dp),
                                 color = Color.White,
-                                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-                                tonalElevation = 0.dp,
+                                border = BorderStroke(0.5.dp, MiuixTheme.colorScheme.outline.copy(alpha = 0.6f)),
                                 shadowElevation = 0.dp,
                                 modifier = Modifier.fillMaxWidth().widthIn(max = 280.dp)
                             ) {
@@ -159,7 +154,7 @@ fun SupportScreen(onBack: () -> Unit) {
                                     contentScale = ContentScale.FillWidth,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(20.dp))
+                                        .clip(RoundedCornerShape(18.dp))
                                         .testTag("wechatRewardQr")
                                 )
                             }
@@ -168,7 +163,7 @@ fun SupportScreen(onBack: () -> Unit) {
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Button(
+                                AppPrimaryButton(
                                     onClick = {
                                         if (SupportActions.needsLegacyStoragePermission(context)) {
                                             storagePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
@@ -181,18 +176,18 @@ fun SupportScreen(onBack: () -> Unit) {
                                 ) {
                                     if (saving) {
                                         CircularProgressIndicator(
-                                            modifier = Modifier.size(18.dp),
+                                            size = 18.dp,
                                             strokeWidth = 2.dp,
-                                            color = MaterialTheme.colorScheme.onPrimary
+                                            colors = ProgressIndicatorDefaults.progressIndicatorColors(foregroundColor = MiuixTheme.colorScheme.onPrimary)
                                         )
                                     } else {
-                                        Icon(Icons.Default.Download, null, Modifier.size(18.dp))
+                                        Icon(Icons.Default.Download, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.onPrimary)
                                     }
                                     Spacer(Modifier.width(8.dp))
-                                    Text(if (saving) "正在保存..." else "保存赞赏码到相册")
+                                    Text(if (saving) "正在保存..." else "保存赞赏码到相册", color = MiuixTheme.colorScheme.onPrimary)
                                 }
 
-                                OutlinedButton(
+                                AppOutlinedButton(
                                     onClick = {
                                         when (SupportActions.openWechat(context)) {
                                             WechatLaunchResult.OPENED_SCANNER -> {
@@ -215,24 +210,24 @@ fun SupportScreen(onBack: () -> Unit) {
                                     },
                                     modifier = Modifier.fillMaxWidth().height(48.dp).testTag("openWechat")
                                 ) {
-                                    Icon(Icons.Default.QrCodeScanner, null, Modifier.size(18.dp))
+                                    Icon(Icons.Default.QrCodeScanner, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.onSurface)
                                     Spacer(Modifier.width(8.dp))
-                                    Text("打开微信")
+                                    Text("打开微信", color = MiuixTheme.colorScheme.onSurface)
                                 }
                             }
 
                             statusMessage?.let { message ->
                                 Surface(
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = RoundedCornerShape(14.dp),
                                     color = if (statusIsSuccess) {
-                                        MaterialTheme.colorScheme.secondaryContainer
+                                        MiuixTheme.colorScheme.secondaryVariant
                                     } else {
-                                        MaterialTheme.colorScheme.errorContainer
+                                        MiuixTheme.colorScheme.errorContainer
                                     },
                                     contentColor = if (statusIsSuccess) {
-                                        MaterialTheme.colorScheme.onSecondaryContainer
+                                        MiuixTheme.colorScheme.onSecondaryVariant
                                     } else {
-                                        MaterialTheme.colorScheme.onErrorContainer
+                                        MiuixTheme.colorScheme.onErrorContainer
                                     },
                                     modifier = Modifier.fillMaxWidth().testTag("supportStatus")
                                 ) {
@@ -244,17 +239,22 @@ fun SupportScreen(onBack: () -> Unit) {
                                         Icon(
                                             if (statusIsSuccess) Icons.Default.CheckCircle else Icons.Default.Info,
                                             null,
-                                            Modifier.size(20.dp)
+                                            Modifier.size(20.dp),
+                                            tint = if (statusIsSuccess) MiuixTheme.colorScheme.onSecondaryVariant else MiuixTheme.colorScheme.onErrorContainer
                                         )
-                                        Text(message, style = MaterialTheme.typography.bodySmall)
+                                        Text(
+                                            message,
+                                            style = MiuixTheme.textStyles.footnote1,
+                                            color = if (statusIsSuccess) MiuixTheme.colorScheme.onSecondaryVariant else MiuixTheme.colorScheme.onErrorContainer
+                                        )
                                     }
                                 }
                             }
 
                             Text(
                                 "使用微信扫一扫识别相册中的赞赏码，感谢每一位支持者。",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 textAlign = TextAlign.Center
                             )
                         }

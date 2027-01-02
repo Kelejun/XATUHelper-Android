@@ -4,7 +4,6 @@ import androidx.activity.ComponentActivity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.compose.runtime.*
-import androidx.compose.material3.*
 import androidx.test.platform.app.InstrumentationRegistry
 import com.xatune.app.model.*
 import androidx.compose.ui.platform.LocalUriHandler
@@ -88,7 +87,7 @@ class AppUpdateUiTest {
     @Test fun academicBannerShowsDetailsAndCanBeOpenedOrDismissed() {
         var opened = 0
         var dismissed = 0
-        compose.setContent { MaterialTheme(colorScheme = darkColorScheme()) {
+        compose.setContent { HelperTheme(darkTheme = true) {
             AcademicNotification(AcademicNotice(AcademicKind.GRADES, "all", "高等数学 90"), { opened++ }, { dismissed++ })
         } }
         compose.onNodeWithText("有新的成绩公布").assertIsDisplayed()

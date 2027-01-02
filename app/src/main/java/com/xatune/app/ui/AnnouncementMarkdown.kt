@@ -2,7 +2,6 @@ package com.xatune.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -12,6 +11,9 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal data class MarkdownBlock(val text: String, val kind: String = "paragraph", val level: Int = 0)
 internal fun markdownBlocks(text: String): List<MarkdownBlock> {
@@ -57,7 +59,7 @@ internal fun markdownInline(text: String): AnnotatedString = buildAnnotatedStrin
                 } else append(match.groupValues[1])
             }
             match.groupValues[3].isNotEmpty() || match.groupValues[4].isNotEmpty() -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(markdownInline(match.groupValues[3].ifEmpty { match.groupValues[4] })) }
-            match.groupValues[5].isNotEmpty() || match.groupValues[6].isNotEmpty() -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(match.groupValues[5].ifEmpty { match.groupValues[6] }) }
+            match.groupValues[5].isNotEmpty() || match.groupValues[6].isNotEmpty() -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(markdownInline(match.groupValues[5].ifEmpty { match.groupValues[6] })) }
             else -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace)) { append(match.groupValues[7]) }
         }
         cursor = match.range.last + 1
@@ -65,15 +67,43 @@ internal fun markdownInline(text: String): AnnotatedString = buildAnnotatedStrin
     append(text.substring(cursor))
 }
 
-@Composable internal fun AnnouncementMarkdown(text: String) {
+@Composable
+internal fun AnnouncementMarkdown(text: String) {
     val blocks = remember(text) { markdownBlocks(text) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        blocks.forEach { block -> when (block.kind) {
-            "rule" -> HorizontalDivider()
-            "code" -> Text(block.text, Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).padding(12.dp), fontFamily = FontFamily.Monospace)
-            "quote" -> Row { Box(Modifier.width(3.dp).height(28.dp).background(MaterialTheme.colorScheme.outline)); Text(markdownInline(block.text), Modifier.padding(start = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            "heading" -> Text(markdownInline(block.text), style = when (block.level) { 1 -> MaterialTheme.typography.headlineSmall; 2 -> MaterialTheme.typography.titleLarge; else -> MaterialTheme.typography.titleMedium }, fontWeight = FontWeight.Bold)
-            else -> Text(markdownInline(block.text), style = MaterialTheme.typography.bodyLarge)
-        } }
+        blocks.forEach { block ->
+            when (block.kind) {
+                "rule" -> HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
+                "code" -> Text(
+                    block.text,
+                    Modifier.fillMaxWidth().background(MiuixTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f)).padding(12.dp),
+                    fontFamily = FontFamily.Monospace,
+                    color = MiuixTheme.colorScheme.onSurface
+                )
+                "quote" -> Row {
+                    Box(Modifier.width(3.dp).height(28.dp).background(MiuixTheme.colorScheme.outline))
+                    Text(
+                        markdownInline(block.text),
+                        Modifier.padding(start = 12.dp),
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    )
+                }
+                "heading" -> Text(
+                    markdownInline(block.text),
+                    style = when (block.level) {
+                        1 -> MiuixTheme.textStyles.title3
+                        2 -> MiuixTheme.textStyles.title4
+                        else -> MiuixTheme.textStyles.headline1
+                    },
+                    fontWeight = FontWeight.Bold,
+                    color = MiuixTheme.colorScheme.onSurface
+                )
+                else -> Text(
+                    markdownInline(block.text),
+                    style = MiuixTheme.textStyles.body1,
+                    color = MiuixTheme.colorScheme.onSurface
+                )
+            }
+        }
     }
 }

@@ -23,7 +23,8 @@ import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
+import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,7 +64,6 @@ private data class CampusServiceEntry(
 )
 
 @OptIn(
-    ExperimentalMaterial3Api::class,
     ExperimentalLayoutApi::class,
     ExperimentalFoundationApi::class
 )
@@ -80,7 +80,7 @@ internal fun CampusScreen(
     val dark = isSystemInDarkTheme()
     val haptic = LocalHapticFeedback.current
     val focusManager = LocalFocusManager.current
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = MiuixScrollBehavior()
 
     var searchQuery by remember { mutableStateOf("") }
     var isEditingPins by remember { mutableStateOf(false) }
@@ -451,14 +451,17 @@ internal fun CampusScreen(
     }
 
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            LargeTopAppBar(
-                title = { Text("校园", fontWeight = FontWeight.SemiBold) },
+            TopAppBar(
+                title = "校园",
                 actions = {
                     IconButton(onClick = onSettings) {
-                        Icon(Icons.Default.Settings, contentDescription = "设置")
+                        Icon(
+                            Icons.Default.Settings,
+                            contentDescription = "设置",
+                            tint = MiuixTheme.colorScheme.onSurface
+                        )
                     }
                 },
                 scrollBehavior = scrollBehavior
@@ -484,6 +487,7 @@ internal fun CampusScreen(
                     state = gridState,
                     modifier = Modifier
                         .fillMaxSize()
+                        .nestedScroll(scrollBehavior.nestedScrollConnection)
                         .testTag("campus"),
                     contentPadding = PaddingValues(
                         start = horizontalPadding,
@@ -521,19 +525,19 @@ internal fun CampusScreen(
                                         Icon(
                                             imageVector = Icons.Default.SearchOff,
                                             contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                             modifier = Modifier.size(32.dp)
                                         )
                                         Text(
                                             text = "未找到「$trimmedQuery」相关服务",
-                                            style = MaterialTheme.typography.titleMedium,
+                                            style = MiuixTheme.textStyles.headline1,
                                             fontWeight = FontWeight.Medium,
                                             textAlign = TextAlign.Center
                                         )
                                         Text(
                                             text = "试试搜索考试、成绩、电费、空教室或图书馆",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = MiuixTheme.textStyles.footnote1,
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                             textAlign = TextAlign.Center
                                         )
                                     }
@@ -567,16 +571,19 @@ internal fun CampusScreen(
                                 ) {
                                     Text(
                                         text = "常用",
-                                        style = MaterialTheme.typography.titleSmall,
+                                        style = MiuixTheme.textStyles.subtitle,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = MiuixTheme.colorScheme.primary
                                     )
                                     Spacer(Modifier.weight(1f))
-                                    TextButton(
+                                    AppTextActionButton(
                                         onClick = { isEditingPins = !isEditingPins },
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
                                     ) {
-                                        Text(if (isEditingPins) "完成" else "管理")
+                                        Text(
+                                            if (isEditingPins) "完成" else "管理",
+                                            color = MiuixTheme.colorScheme.primary
+                                        )
                                     }
                                 }
                             }
@@ -586,8 +593,8 @@ internal fun CampusScreen(
                                     ContentCard(modifier = Modifier.fillMaxWidth()) {
                                         Text(
                                             text = "点击下方条目右侧加号添加到常用（最多 ${CampusPinnedConfig.MAX_PINNED_COUNT} 项）",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = MiuixTheme.textStyles.footnote1,
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                             textAlign = TextAlign.Center,
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -628,8 +635,8 @@ internal fun CampusScreen(
                                     item(key = "pinnedHint", span = { GridItemSpan(maxLineSpan) }) {
                                         Text(
                                             text = "拖动常用卡片可排序，点击下方条目可增减（最多 ${CampusPinnedConfig.MAX_PINNED_COUNT} 项）",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = MiuixTheme.textStyles.footnote1,
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                             modifier = Modifier.padding(start = 6.dp)
                                         )
                                     }
@@ -679,17 +686,17 @@ internal fun CampusScreen(
                                 ) {
                                     Text(
                                         text = "常用网站",
-                                        style = MaterialTheme.typography.titleSmall,
+                                        style = MiuixTheme.textStyles.subtitle,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = MiuixTheme.colorScheme.primary
                                     )
                                     Spacer(Modifier.weight(1f))
                                     if (pinnedEntries.isEmpty() && !isEditingPins) {
-                                        TextButton(
+                                        AppTextActionButton(
                                             onClick = { isEditingPins = true },
                                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
                                         ) {
-                                            Text("管理常用")
+                                            Text("管理常用", color = MiuixTheme.colorScheme.primary)
                                         }
                                     }
                                 }
@@ -710,9 +717,9 @@ internal fun CampusScreen(
                                             },
                                             tint = if (isEditingPins) {
                                                 when {
-                                                    pinned -> MaterialTheme.colorScheme.error
-                                                    canAddMore -> MaterialTheme.colorScheme.primary
-                                                    else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                                                    pinned -> MiuixTheme.colorScheme.error
+                                                    canAddMore -> MiuixTheme.colorScheme.primary
+                                                    else -> MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.4f)
                                                 }
                                             } else {
                                                 harmonized
@@ -752,9 +759,9 @@ private fun CampusPinnedCard(
     var showMenu by remember { mutableStateOf(false) }
     val bgColor by animateColorAsState(
         targetValue = if (isDragging) {
-            MaterialTheme.colorScheme.surfaceContainerHigh
+            MiuixTheme.colorScheme.surfaceContainerHighest
         } else {
-            MaterialTheme.colorScheme.surfaceContainerLow
+            MiuixTheme.colorScheme.surfaceContainer
         },
         label = "pinnedCardBg"
     )
@@ -806,17 +813,17 @@ private fun CampusPinnedCard(
                 ) {
                     Text(
                         text = entry.shortTitle,
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MiuixTheme.textStyles.subtitle,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = MiuixTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     if (entry.compactSubtitle.isNotBlank()) {
                         Text(
                             text = entry.compactSubtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -826,7 +833,7 @@ private fun CampusPinnedCard(
                     Icon(
                         imageVector = Icons.Default.DragIndicator,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.65f),
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -845,42 +852,57 @@ private fun CampusPinnedCard(
                 Icon(
                     imageVector = Icons.Default.RemoveCircle,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error,
+                    tint = MiuixTheme.colorScheme.error,
                     modifier = Modifier.size(20.dp)
                 )
             }
         }
 
-        DropdownMenu(
+        AppDropdownMenu(
             expanded = showMenu,
             onDismissRequest = { showMenu = false }
         ) {
             if (canMoveToFront) {
-                DropdownMenuItem(
-                    text = { Text("移到最前") },
-                    leadingIcon = { Icon(Icons.Default.VerticalAlignTop, null, Modifier.size(18.dp)) },
+                AppDropdownMenuItem(
+                    text = "移到最前",
+                    leadingIcon = {
+                        Icon(
+                            Icons.Default.VerticalAlignTop,
+                            null,
+                            Modifier.size(18.dp),
+                            tint = MiuixTheme.colorScheme.onSurface
+                        )
+                    },
                     onClick = {
                         showMenu = false
                         onMoveToFront()
                     }
                 )
             }
-            DropdownMenuItem(
-                text = { Text("管理常用与排序") },
-                leadingIcon = { Icon(Icons.Default.SwapVert, null, Modifier.size(18.dp)) },
+            AppDropdownMenuItem(
+                text = "管理常用与排序",
+                leadingIcon = {
+                    Icon(
+                        Icons.Default.SwapVert,
+                        null,
+                        Modifier.size(18.dp),
+                        tint = MiuixTheme.colorScheme.onSurface
+                    )
+                },
                 onClick = {
                     showMenu = false
                     onStartManage()
                 }
             )
-            DropdownMenuItem(
-                text = { Text("移出常用", color = MaterialTheme.colorScheme.error) },
+            AppDropdownMenuItem(
+                text = "移出常用",
+                textColor = MiuixTheme.colorScheme.error,
                 leadingIcon = {
                     Icon(
                         Icons.Default.RemoveCircleOutline,
                         null,
                         Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.error
+                        tint = MiuixTheme.colorScheme.error
                     )
                 },
                 onClick = {
@@ -909,7 +931,7 @@ private fun CampusServiceRow(
             .fillMaxWidth()
             .clip(shape),
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = MiuixTheme.colorScheme.surfaceContainer,
         onClick = {
             if (isEditingPins) {
                 if (canToggle) onTogglePin()
@@ -943,16 +965,16 @@ private fun CampusServiceRow(
             ) {
                 Text(
                     text = entry.title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MiuixTheme.textStyles.body1,
+                    color = MiuixTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (entry.subtitle.isNotBlank()) {
                     Text(
                         text = entry.subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -963,9 +985,9 @@ private fun CampusServiceRow(
                     imageVector = if (isPinned) Icons.Default.RemoveCircle else Icons.Default.AddCircle,
                     contentDescription = if (isPinned) "移出常用 ${entry.title}" else "加入常用 ${entry.title}",
                     tint = when {
-                        isPinned -> MaterialTheme.colorScheme.error
-                        canAddMore -> MaterialTheme.colorScheme.primary
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                        isPinned -> MiuixTheme.colorScheme.error
+                        canAddMore -> MiuixTheme.colorScheme.primary
+                        else -> MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.35f)
                     },
                     modifier = Modifier.size(22.dp)
                 )
@@ -977,7 +999,7 @@ private fun CampusServiceRow(
                         Icons.AutoMirrored.Filled.KeyboardArrowRight
                     },
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier.size(if (entry.isWeb) 18.dp else 20.dp)
                 )
             }

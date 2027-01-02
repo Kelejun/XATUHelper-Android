@@ -12,7 +12,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.NavigateNext
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
+import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -351,20 +352,21 @@ internal fun HomeScreen(
                     ) {
                         Text(
                             text = now.format(DateTimeFormatter.ofPattern("M月d日 EEEE", Locale.CHINA)),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                         )
                         Text(
                             text = campusGreeting(now.toLocalTime()),
-                            style = MaterialTheme.typography.displaySmall,
+                            style = MiuixTheme.textStyles.title1,
                             fontWeight = FontWeight.Bold,
+                            color = MiuixTheme.colorScheme.onSurface,
                             modifier = Modifier.testTag("homeGreeting")
                         )
                         if (status.isNotBlank()) {
                             Text(
                                 text = status,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                             )
                         }
                     }
@@ -403,17 +405,17 @@ internal fun HomeScreen(
                                 CardHeader(
                                     title = "已隐藏所有首页卡片",
                                     icon = Icons.Default.DashboardCustomize,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                 )
                                 Text(
                                     text = "可在「设置 → 首页卡片」中重新开启并调整顺序。",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    style = MiuixTheme.textStyles.body2,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                                 )
                                 onOpenHomeCardSettings?.let { openSettings ->
                                     Spacer(Modifier.height(2.dp))
-                                    FilledTonalButton(onClick = openSettings) {
-                                        Text("打开首页卡片设置")
+                                    AppSecondaryButton(onClick = openSettings) {
+                                        Text("打开首页卡片设置", color = MiuixTheme.colorScheme.onSecondaryVariant, fontWeight = FontWeight.Medium)
                                     }
                                 }
                             }
@@ -479,12 +481,12 @@ internal fun HomeScreen(
                                 imageVector = Icons.Default.Refresh,
                                 contentDescription = null,
                                 modifier = Modifier.size(14.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary
                             )
                             Text(
                                 text = "课表更新于 $time",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                             )
                         }
                     }
@@ -518,18 +520,19 @@ private fun HomeStandaloneEmptyCard(
             )
             Text(
                 text = "当前学期还没有课程",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
+                style = MiuixTheme.textStyles.headline1,
+                fontWeight = FontWeight.SemiBold,
+                color = MiuixTheme.colorScheme.onSurface
             )
             Text(
                 text = "支持从教务系统导入课表，或手动添加课程、日程与考试。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 textAlign = TextAlign.Center
             )
             onImportTimetable?.let { importAction ->
-                Button(onClick = importAction, modifier = Modifier.fillMaxWidth()) {
-                    Text("从教务系统导入")
+                AppPrimaryButton(onClick = importAction, modifier = Modifier.fillMaxWidth()) {
+                    Text("从教务系统导入", color = MiuixTheme.colorScheme.onPrimary, fontWeight = FontWeight.Medium)
                 }
             }
             Row(
@@ -537,22 +540,22 @@ private fun HomeStandaloneEmptyCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 onAddCourse?.let { add ->
-                    OutlinedButton(onClick = add, modifier = Modifier.weight(1f)) {
-                        Text("手动添加课程")
+                    AppOutlinedButton(onClick = add, modifier = Modifier.weight(1f)) {
+                        Text("手动添加课程", color = MiuixTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
                     }
                 }
                 onOpenTimetableSettings?.let { openSettings ->
-                    OutlinedButton(onClick = openSettings, modifier = Modifier.weight(1f)) {
-                        Text("作息与学期")
+                    AppOutlinedButton(onClick = openSettings, modifier = Modifier.weight(1f)) {
+                        Text("作息与学期", color = MiuixTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
                     }
                 }
             }
             onEditScheduleItem?.let { editSchedule ->
-                OutlinedButton(
+                AppOutlinedButton(
                     onClick = { editSchedule(null, ScheduleItemKind.EVENT) },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("添加日程 / 待办")
+                    Text("添加日程 / 待办", color = MiuixTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
                 }
             }
         }
@@ -625,14 +628,14 @@ private fun HomeFocusCourseCard(
                 )
                 Text(
                     text = if (focus.isActive) "正在上课" else "下一节课",
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MiuixTheme.textStyles.subtitle,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
                     text = relativeText,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MiuixTheme.textStyles.subtitle,
                     fontWeight = FontWeight.SemiBold,
                     color = courseColors.accent,
                     maxLines = 1
@@ -642,15 +645,16 @@ private fun HomeFocusCourseCard(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = block.name,
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MiuixTheme.textStyles.title3,
                     fontWeight = FontWeight.Bold,
+                    color = MiuixTheme.colorScheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = meta,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -726,13 +730,14 @@ private fun HomeTodayScheduleCard(
                     )
                     Text(
                         text = "明天没有日程安排",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
+                        style = MiuixTheme.textStyles.headline1,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MiuixTheme.colorScheme.onSurface
                     )
                     Text(
                         text = "点击查看日程或添加作业、考试安排",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         textAlign = TextAlign.Center
                     )
                 }
@@ -765,7 +770,7 @@ private fun HomeTodayScheduleCard(
                     if (pinnedItems.isNotEmpty() && timelineEntries.isNotEmpty()) {
                         HorizontalDivider(
                             modifier = Modifier.padding(vertical = 2.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                            color = MiuixTheme.colorScheme.dividerLine
                         )
                     }
 
@@ -889,42 +894,42 @@ private fun HomeUpcomingDeadlinesCard(
                             Surface(
                                 onClick = { showAddMenu = true },
                                 shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                                color = MiuixTheme.colorScheme.primary.copy(alpha = 0.12f),
                                 modifier = Modifier.size(28.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = Icons.Default.Add,
                                         contentDescription = "快捷添加",
-                                        tint = MaterialTheme.colorScheme.primary,
+                                        tint = MiuixTheme.colorScheme.primary,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
                             }
-                            DropdownMenu(
+                            AppDropdownMenu(
                                 expanded = showAddMenu,
                                 onDismissRequest = { showAddMenu = false }
                             ) {
                                 onEditScheduleItem?.let { editSchedule ->
-                                    DropdownMenuItem(
-                                        text = { Text("添加作业 / 待办") },
-                                        leadingIcon = { Icon(Icons.Default.Checklist, null, Modifier.size(18.dp)) },
+                                    AppDropdownMenuItem(
+                                        text = "添加作业 / 待办",
+                                        leadingIcon = { Icon(Icons.Default.Checklist, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.onSurface) },
                                         onClick = {
                                             showAddMenu = false
                                             editSchedule(null, ScheduleItemKind.HOMEWORK)
                                         }
                                     )
-                                    DropdownMenuItem(
-                                        text = { Text("添加日程") },
-                                        leadingIcon = { Icon(Icons.Default.CalendarToday, null, Modifier.size(18.dp)) },
+                                    AppDropdownMenuItem(
+                                        text = "添加日程",
+                                        leadingIcon = { Icon(Icons.Default.CalendarToday, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.onSurface) },
                                         onClick = {
                                             showAddMenu = false
                                             editSchedule(null, ScheduleItemKind.EVENT)
                                         }
                                     )
-                                    DropdownMenuItem(
-                                        text = { Text("添加自定义考试") },
-                                        leadingIcon = { Icon(Icons.Default.Description, null, Modifier.size(18.dp)) },
+                                    AppDropdownMenuItem(
+                                        text = "添加自定义考试",
+                                        leadingIcon = { Icon(Icons.Default.Description, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.onSurface) },
                                         onClick = {
                                             showAddMenu = false
                                             editSchedule(null, ScheduleItemKind.CUSTOM_EXAM)
@@ -932,10 +937,10 @@ private fun HomeUpcomingDeadlinesCard(
                                     )
                                 }
                                 onAddCourse?.let { addCourse ->
-                                    if (onEditScheduleItem != null) HorizontalDivider()
-                                    DropdownMenuItem(
-                                        text = { Text("手动添加课程") },
-                                        leadingIcon = { Icon(Icons.Default.School, null, Modifier.size(18.dp)) },
+                                    if (onEditScheduleItem != null) HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
+                                    AppDropdownMenuItem(
+                                        text = "手动添加课程",
+                                        leadingIcon = { Icon(Icons.Default.School, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.onSurface) },
                                         onClick = {
                                             showAddMenu = false
                                             addCourse()
@@ -960,7 +965,7 @@ private fun HomeUpcomingDeadlinesCard(
                     Surface(
                         onClick = { onEditScheduleItem?.invoke(item, item.kind) ?: onOpenDeadlines() },
                         shape = groupedItemShape(idx, deadlines.size),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        color = MiuixTheme.colorScheme.surfaceContainer,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -976,9 +981,9 @@ private fun HomeUpcomingDeadlinesCard(
                             ) {
                                 Text(
                                     text = item.title,
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MiuixTheme.textStyles.body2,
                                     fontWeight = FontWeight.Medium,
-                                    color = if (checked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                    color = if (checked) MiuixTheme.colorScheme.onSurfaceVariantSummary else MiuixTheme.colorScheme.onSurface,
                                     textDecoration = if (checked) TextDecoration.LineThrough else TextDecoration.None,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -990,8 +995,8 @@ private fun HomeUpcomingDeadlinesCard(
                                 if (sub.isNotBlank()) {
                                     Text(
                                         text = sub,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = MiuixTheme.textStyles.footnote1,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -999,8 +1004,8 @@ private fun HomeUpcomingDeadlinesCard(
                             }
                             Text(
                                 text = formatDeadlineRelative(ddl, now),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (isOverdue) CampusSemanticColors.overdue(dark) else MaterialTheme.colorScheme.onSurfaceVariant
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = if (isOverdue) CampusSemanticColors.overdue(dark) else MiuixTheme.colorScheme.onSurfaceVariantSummary
                             )
                             DeadlineCheckCircle(
                                 checked = checked,
@@ -1054,15 +1059,16 @@ private fun HomeScheduleItemRow(
             ) {
                 Text(
                     text = timeTop,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MiuixTheme.textStyles.subtitle,
                     fontWeight = FontWeight.SemiBold,
+                    color = MiuixTheme.colorScheme.onSurface,
                     maxLines = 1
                 )
                 if (!timeBottom.isNullOrBlank()) {
                     Text(
                         text = timeBottom,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         maxLines = 1
                     )
                 }
@@ -1080,9 +1086,9 @@ private fun HomeScheduleItemRow(
             ) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MiuixTheme.textStyles.subtitle,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (checked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                    color = if (checked) MiuixTheme.colorScheme.onSurfaceVariantSummary else MiuixTheme.colorScheme.onSurface,
                     textDecoration = if (checked) TextDecoration.LineThrough else TextDecoration.None,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -1090,8 +1096,8 @@ private fun HomeScheduleItemRow(
                 if (meta.isNotBlank()) {
                     Text(
                         text = meta,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1144,14 +1150,15 @@ private fun HomeCourseRow(
             ) {
                 Text(
                     text = range.substringBefore('–'),
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MiuixTheme.textStyles.subtitle,
                     fontWeight = FontWeight.SemiBold,
+                    color = MiuixTheme.colorScheme.onSurface,
                     maxLines = 1
                 )
                 Text(
                     text = range.substringAfter('–'),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1
                 )
             }
@@ -1168,8 +1175,9 @@ private fun HomeCourseRow(
             ) {
                 Text(
                     text = block.name,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MiuixTheme.textStyles.subtitle,
                     fontWeight = FontWeight.SemiBold,
+                    color = MiuixTheme.colorScheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1179,8 +1187,8 @@ private fun HomeCourseRow(
                 if (meta.isNotBlank()) {
                     Text(
                         text = meta,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1234,16 +1242,17 @@ private fun HomeExamOverviewCard(
                     ) {
                         Text(
                             text = exam.course.ifBlank { exam.name },
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MiuixTheme.textStyles.title4,
                             fontWeight = FontWeight.SemiBold,
+                            color = MiuixTheme.colorScheme.onSurface,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                         if (exam.time.isNotBlank()) {
                             Text(
                                 text = exam.time,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                             )
                         }
                         val place = listOf(
@@ -1253,8 +1262,8 @@ private fun HomeExamOverviewCard(
                         if (place.isNotBlank()) {
                             Text(
                                 text = place,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                             )
                         }
                     }
@@ -1263,7 +1272,7 @@ private fun HomeExamOverviewCard(
                         if (days <= 0L) {
                             Text(
                                 text = "今天",
-                                style = MaterialTheme.typography.headlineMedium,
+                                style = MiuixTheme.textStyles.title2,
                                 fontWeight = FontWeight.Bold,
                                 color = harmonizedTint
                             )
@@ -1271,14 +1280,14 @@ private fun HomeExamOverviewCard(
                             Row(verticalAlignment = Alignment.Bottom) {
                                 Text(
                                     text = "$days",
-                                    style = MaterialTheme.typography.headlineMedium,
+                                    style = MiuixTheme.textStyles.title2,
                                     fontWeight = FontWeight.Bold,
                                     color = harmonizedTint
                                 )
                                 Spacer(Modifier.width(2.dp))
                                 Text(
                                     text = "天后",
-                                    style = MaterialTheme.typography.labelLarge,
+                                    style = MiuixTheme.textStyles.body2,
                                     fontWeight = FontWeight.SemiBold,
                                     color = harmonizedTint.copy(alpha = 0.85f),
                                     modifier = Modifier.padding(bottom = 3.dp)
@@ -1290,8 +1299,8 @@ private fun HomeExamOverviewCard(
             } else {
                 Text(
                     text = if (isStandalone) "暂无待考科目 · 查看或添加考试" else "暂无待考科目",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                 )
             }
         }
@@ -1335,24 +1344,24 @@ private fun HomeElectricityCard(
             when {
                 needsCasBind -> Text(
                     text = "绑定统一身份认证后查看",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                 )
                 electric != null -> Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(
                             text = electric.balance,
-                            style = MaterialTheme.typography.headlineMedium,
+                            style = MiuixTheme.textStyles.title2,
                             fontWeight = FontWeight.Bold,
-                            color = if (low) harmonizedTint else MaterialTheme.colorScheme.onSurface,
+                            color = if (low) harmonizedTint else MiuixTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Spacer(Modifier.width(3.dp))
                         Text(
                             text = unit,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MiuixTheme.textStyles.subtitle,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             modifier = Modifier.padding(bottom = 3.dp)
                         )
                     }
@@ -1365,8 +1374,8 @@ private fun HomeElectricityCard(
                     ).joinToString(" · ")
                     Text(
                         text = caption,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1377,8 +1386,8 @@ private fun HomeElectricityCard(
                         campus.error == null -> "还没查到"
                         else -> "查询失败"
                     },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (campus.error != null) CampusSemanticColors.overdue(dark) else MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = if (campus.error != null) CampusSemanticColors.overdue(dark) else MiuixTheme.colorScheme.onSurfaceVariantSummary
                 )
             }
         }
@@ -1419,29 +1428,31 @@ private fun HomeHolidayCard(
                 if (days <= 0L) {
                     Text(
                         text = "今天",
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold
+                        style = MiuixTheme.textStyles.title2,
+                        fontWeight = FontWeight.Bold,
+                        color = MiuixTheme.colorScheme.onSurface
                     )
                 } else {
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(
                             text = "$days",
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold
+                            style = MiuixTheme.textStyles.title2,
+                            fontWeight = FontWeight.Bold,
+                            color = MiuixTheme.colorScheme.onSurface
                         )
                         Spacer(Modifier.width(3.dp))
                         Text(
                             text = "天",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MiuixTheme.textStyles.subtitle,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             modifier = Modifier.padding(bottom = 3.dp)
                         )
                     }
                 }
                 Text(
                     text = "${event.date.monthValue}月${event.date.dayOfMonth}日",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                 )
             }
         }

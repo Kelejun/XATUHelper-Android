@@ -26,7 +26,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
+import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,7 +66,6 @@ private val noticeImageClient by lazy {
         .build()
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CampusNoticeDetailScreen(
     service: CampusNoticeService,
@@ -108,22 +108,12 @@ fun CampusNoticeDetailScreen(
         load()
     }
 
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = item.sourceShortName,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
+            SmallTopAppBar(
+                title = item.sourceShortName,
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
+                    AppBackIconButton(onClick = onBack)
                 },
                 actions = {
                     IconButton(onClick = {
@@ -136,13 +126,16 @@ fun CampusNoticeDetailScreen(
                             context.startActivity(Intent.createChooser(shareIntent, "分享通知"))
                         }
                     }) {
-                        Icon(Icons.Default.Share, contentDescription = "分享")
+                        Icon(
+                            Icons.Default.Share,
+                            contentDescription = "分享",
+                            tint = MiuixTheme.colorScheme.onSurface
+                        )
                     }
-                    TextButton(onClick = { showsOriginalWeb = true }) {
-                        Text("原文")
+                    AppTextActionButton(onClick = { showsOriginalWeb = true }) {
+                        Text("原文", color = MiuixTheme.colorScheme.primary)
                     }
-                },
-                scrollBehavior = scrollBehavior
+                }
             )
         }
     ) { padding ->
@@ -161,7 +154,7 @@ fun CampusNoticeDetailScreen(
             ) {
                 NoticeDetailHeader(item)
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.6f))
 
                 when {
                     isLoading -> {
@@ -172,11 +165,11 @@ fun CampusNoticeDetailScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                            CircularProgressIndicator(size = 20.dp, strokeWidth = 2.dp)
                             Text(
                                 text = "正在解析正文…",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                             )
                         }
                     }
@@ -236,9 +229,9 @@ private fun NoticeDetailHeader(item: CampusNoticeItem) {
         SelectionContainer {
             Text(
                 text = item.title,
-                style = MaterialTheme.typography.titleLarge,
+                style = MiuixTheme.textStyles.title4,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
+                color = MiuixTheme.colorScheme.onSurface
             )
         }
         Row(
@@ -251,9 +244,9 @@ private fun NoticeDetailHeader(item: CampusNoticeItem) {
             )
             Text(
                 text = item.publishedDate,
-                style = MaterialTheme.typography.labelMedium,
+                style = MiuixTheme.textStyles.footnote1,
                 fontFamily = FontFamily.Monospace,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
             )
         }
     }
@@ -269,9 +262,9 @@ private fun NoticeBlockView(
             SelectionContainer {
                 Text(
                     text = block.text,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MiuixTheme.textStyles.body1,
                     lineHeight = 26.sp,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = MiuixTheme.colorScheme.onSurface,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -322,7 +315,7 @@ private fun NoticeRemoteImage(urlString: String, alt: String?) {
                     .padding(vertical = 20.dp),
                 contentAlignment = Alignment.Center
             ) {
-                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                CircularProgressIndicator(size = 22.dp, strokeWidth = 2.dp)
             }
         }
 
@@ -347,9 +340,9 @@ private fun NoticeRemoteImage(urlString: String, alt: String?) {
 private fun NoticeTableView(rows: List<List<String>>) {
     val colCount = rows.maxOfOrNull { it.size } ?: 1
     val colWidths = remember(rows, colCount) { computeTableColumnWidths(rows, colCount) }
-    val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-    val headerBg = MaterialTheme.colorScheme.surfaceContainerHighest
-    val bodyBg = MaterialTheme.colorScheme.surfaceContainerLow
+    val borderColor = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.6f)
+    val headerBg = MiuixTheme.colorScheme.surfaceContainerHighest
+    val bodyBg = MiuixTheme.colorScheme.surfaceContainer
 
     Box(
         modifier = Modifier
@@ -380,9 +373,9 @@ private fun NoticeTableView(rows: List<List<String>>) {
                             SelectionContainer {
                                 Text(
                                     text = cellText,
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MiuixTheme.textStyles.footnote1,
                                     fontWeight = if (rowIndex == 0) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = MiuixTheme.colorScheme.onSurface
                                 )
                             }
                         }
@@ -424,7 +417,7 @@ private fun NoticeAttachmentCard(
     val shape = RoundedCornerShape(12.dp)
     Surface(
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = MiuixTheme.colorScheme.surfaceContainer,
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
@@ -452,23 +445,23 @@ private fun NoticeAttachmentCard(
             ) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MiuixTheme.textStyles.body2,
                     fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = MiuixTheme.colorScheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = fileExtension?.let { "${it.uppercase(Locale.ROOT)} 附件 · 点击打开或下载" }
                         ?: "附件 · 点击打开或下载",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                 )
             }
             Icon(
                 imageVector = Icons.Default.Download,
                 contentDescription = "下载",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary
             )
         }
     }
@@ -490,7 +483,7 @@ private fun NoticeFallbackCard(
 ) {
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = MiuixTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -500,42 +493,46 @@ private fun NoticeFallbackCard(
             if (!title.isNullOrBlank()) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MiuixTheme.textStyles.subtitle,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MiuixTheme.colorScheme.onSurface
                 )
             }
             Text(
                 text = message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (onRetry != null) {
-                    OutlinedButton(
+                    AppOutlinedButton(
                         onClick = onRetry,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("重试")
+                        Text("重试", color = MiuixTheme.colorScheme.onSurface)
                     }
                 }
-                Button(
+                AppPrimaryButton(
                     onClick = onOpenOriginal,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Default.Language, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(
+                        Icons.Default.Language,
+                        contentDescription = null,
+                        tint = MiuixTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
                     Spacer(Modifier.width(8.dp))
-                    Text("查看原文")
+                    Text("查看原文", color = MiuixTheme.colorScheme.onPrimary)
                 }
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun CampusNoticeWebScreen(
@@ -562,13 +559,14 @@ private fun CampusNoticeWebScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            SmallTopAppBar(
+                title = title,
                 navigationIcon = {
                     IconButton(onClick = { if (canGoBack) web?.goBack() else onClose() }) {
                         Icon(
                             imageVector = if (canGoBack) Icons.AutoMirrored.Filled.ArrowBack else Icons.Default.Close,
-                            contentDescription = "关闭"
+                            contentDescription = "关闭",
+                            tint = MiuixTheme.colorScheme.onSurface
                         )
                     }
                 },
@@ -578,14 +576,22 @@ private fun CampusNoticeWebScreen(
                         loading = true
                         web?.reload()
                     }) {
-                        Icon(Icons.Default.Refresh, contentDescription = "刷新")
+                        Icon(
+                            Icons.Default.Refresh,
+                            contentDescription = "刷新",
+                            tint = MiuixTheme.colorScheme.onSurface
+                        )
                     }
                     IconButton(onClick = {
                         runCatching {
                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(web?.url ?: url)))
                         }
                     }) {
-                        Icon(Icons.Default.OpenInBrowser, contentDescription = "在浏览器打开")
+                        Icon(
+                            Icons.Default.OpenInBrowser,
+                            contentDescription = "在浏览器打开",
+                            tint = MiuixTheme.colorScheme.onSurface
+                        )
                     }
                 }
             )
@@ -598,7 +604,7 @@ private fun CampusNoticeWebScreen(
                 .fillMaxSize()
         ) {
             if (loading) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                LinearProgressIndicator(progress = null, modifier = Modifier.fillMaxWidth())
             }
             if (error != null) {
                 Box(
@@ -612,13 +618,13 @@ private fun CampusNoticeWebScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text(error.orEmpty(), color = MaterialTheme.colorScheme.error)
-                        Button(onClick = {
+                        Text(error.orEmpty(), color = MiuixTheme.colorScheme.error)
+                        AppPrimaryButton(onClick = {
                             error = null
                             loading = true
                             web?.loadUrl(url)
                         }) {
-                            Text("重试")
+                            Text("重试", color = MiuixTheme.colorScheme.onPrimary)
                         }
                     }
                 }

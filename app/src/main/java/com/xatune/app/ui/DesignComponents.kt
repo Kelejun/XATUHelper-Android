@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,22 +42,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.xatune.app.model.Semester
+import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
-private val GroupOuterRadius = 20.dp
-private val GroupInnerRadius = 4.dp
+private val GroupOuterRadius = 16.dp
 
-internal fun groupedItemShape(index: Int, count: Int): Shape = when {
-    count <= 1 -> RoundedCornerShape(GroupOuterRadius)
-    index == 0 -> RoundedCornerShape(
-        topStart = GroupOuterRadius, topEnd = GroupOuterRadius,
-        bottomStart = GroupInnerRadius, bottomEnd = GroupInnerRadius
-    )
-    index == count - 1 -> RoundedCornerShape(
-        topStart = GroupInnerRadius, topEnd = GroupInnerRadius,
-        bottomStart = GroupOuterRadius, bottomEnd = GroupOuterRadius
-    )
-    else -> RoundedCornerShape(GroupInnerRadius)
-}
+internal fun groupedItemShape(index: Int, count: Int): Shape = RoundedCornerShape(0.dp)
 
 internal class GroupedSectionScope {
     internal val rows = mutableListOf<@Composable (Shape) -> Unit>()
@@ -76,25 +66,35 @@ internal fun GroupedSection(
 ) {
     val scope = GroupedSectionScope().apply(content)
     if (scope.rows.isEmpty()) return
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(modifier = modifier.fillMaxWidth()) {
         title?.let {
-            Text(
+            SmallTitle(
                 text = it,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(start = 6.dp, top = 6.dp, bottom = 6.dp)
+                insideMargin = PaddingValues(start = 12.dp, top = 8.dp, bottom = 6.dp, end = 12.dp)
             )
         }
-        scope.rows.forEachIndexed { index, row ->
-            row(groupedItemShape(index, scope.rows.size))
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            cornerRadius = GroupOuterRadius,
+            insideMargin = PaddingValues(0.dp)
+        ) {
+            scope.rows.forEachIndexed { index, row ->
+                row(RoundedCornerShape(0.dp))
+                if (index < scope.rows.lastIndex) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        thickness = 0.5.dp,
+                        color = MiuixTheme.colorScheme.dividerLine
+                    )
+                }
+            }
         }
         footer?.let {
             Text(
                 text = it,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 6.dp, top = 6.dp, end = 6.dp)
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.padding(start = 12.dp, top = 6.dp, end = 12.dp)
             )
         }
     }
@@ -107,8 +107,8 @@ internal fun GroupedNavigationRow(
     subtitle: String? = null,
     value: String? = null,
     icon: ImageVector? = null,
-    iconContainerColor: Color = MaterialTheme.colorScheme.secondaryContainer,
-    iconTint: Color = MaterialTheme.colorScheme.onSecondaryContainer,
+    iconContainerColor: Color = MiuixTheme.colorScheme.tertiaryContainer,
+    iconTint: Color = MiuixTheme.colorScheme.onTertiaryContainer,
     iconTintColor: Color? = null,
     modifier: Modifier = Modifier,
     selectableDetail: Boolean = false,
@@ -118,7 +118,7 @@ internal fun GroupedNavigationRow(
     Surface(
         modifier = modifier.fillMaxWidth().clip(shape).clickable(enabled = enabled, onClick = onClick),
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow
+        color = Color.Transparent
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
@@ -130,14 +130,14 @@ internal fun GroupedNavigationRow(
                     SemanticIconBadge(
                         icon = it,
                         tint = iconTintColor,
-                        size = 36.dp,
-                        iconSize = 20.dp,
-                        cornerRadius = 12.dp
+                        size = 34.dp,
+                        iconSize = 19.dp,
+                        cornerRadius = 10.dp
                     )
                 } else {
-                    Surface(shape = RoundedCornerShape(12.dp), color = iconContainerColor, contentColor = iconTint) {
-                        Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                            Icon(it, null, Modifier.size(20.dp))
+                    Surface(shape = RoundedCornerShape(10.dp), color = iconContainerColor, contentColor = iconTint) {
+                        Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+                            Icon(it, null, Modifier.size(19.dp), tint = iconTint)
                         }
                     }
                 }
@@ -145,31 +145,43 @@ internal fun GroupedNavigationRow(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.headline1,
+                    fontWeight = FontWeight.Medium,
+                    color = if (enabled) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.disabledOnSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (!subtitle.isNullOrBlank()) {
                     if (selectableDetail) {
                         SelectionContainer {
-                            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(subtitle, style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                         }
                     } else {
-                        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            subtitle,
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
             if (!value.isNullOrBlank()) {
                 Text(
                     value,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                null,
+                tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                modifier = Modifier.size(20.dp)
+            )
         }
     }
 }
@@ -190,7 +202,7 @@ internal fun GroupedValueRow(
     Surface(
         modifier = modifier.fillMaxWidth().then(clickMod),
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow
+        color = Color.Transparent
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
@@ -202,30 +214,34 @@ internal fun GroupedValueRow(
                     SemanticIconBadge(
                         icon = it,
                         tint = iconTintColor,
-                        size = 36.dp,
-                        iconSize = 20.dp,
-                        cornerRadius = 12.dp
+                        size = 34.dp,
+                        iconSize = 19.dp,
+                        cornerRadius = 10.dp
                     )
                 } else {
-                    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
-                        Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                            Icon(it, null, Modifier.size(20.dp))
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MiuixTheme.colorScheme.tertiaryContainer,
+                        contentColor = MiuixTheme.colorScheme.onTertiaryContainer
+                    ) {
+                        Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+                            Icon(it, null, Modifier.size(19.dp), tint = MiuixTheme.colorScheme.onTertiaryContainer)
                         }
                     }
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = MaterialTheme.typography.bodyLarge)
+                Text(title, style = MiuixTheme.textStyles.headline1, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
                 if (!subtitle.isNullOrBlank()) {
-                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(subtitle, style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                 }
             }
             if (selectableValue) {
                 SelectionContainer {
-                    Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(value, style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                 }
             } else {
-                Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(value, style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
             }
         }
     }
@@ -247,7 +263,7 @@ internal fun GroupedToggleRow(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow
+        color = Color.Transparent
     ) {
         Row(
             modifier = Modifier
@@ -263,14 +279,18 @@ internal fun GroupedToggleRow(
                     SemanticIconBadge(
                         icon = it,
                         tint = iconTintColor,
-                        size = 36.dp,
-                        iconSize = 20.dp,
-                        cornerRadius = 12.dp
+                        size = 34.dp,
+                        iconSize = 19.dp,
+                        cornerRadius = 10.dp
                     )
                 } else {
-                    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
-                        Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                            Icon(it, null, Modifier.size(20.dp))
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MiuixTheme.colorScheme.tertiaryContainer,
+                        contentColor = MiuixTheme.colorScheme.onTertiaryContainer
+                    ) {
+                        Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+                            Icon(it, null, Modifier.size(19.dp), tint = MiuixTheme.colorScheme.onTertiaryContainer)
                         }
                     }
                 }
@@ -278,11 +298,12 @@ internal fun GroupedToggleRow(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MiuixTheme.textStyles.headline1,
+                    fontWeight = FontWeight.Medium,
+                    color = if (enabled) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.disabledOnSurface
                 )
                 if (!subtitle.isNullOrBlank()) {
-                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(subtitle, style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                 }
             }
             Switch(checked = checked, onCheckedChange = null, enabled = enabled)
@@ -310,23 +331,31 @@ internal fun ServiceRow(
     selectableDetail: Boolean = false,
     onClick: () -> Unit
 ) {
-    GroupedNavigationRow(
-        shape = RoundedCornerShape(GroupOuterRadius),
-        title = title,
-        subtitle = detail,
-        icon = icon,
-        modifier = modifier,
-        selectableDetail = selectableDetail,
-        onClick = onClick
-    )
+    Card(modifier = modifier.fillMaxWidth(), cornerRadius = GroupOuterRadius, insideMargin = PaddingValues(0.dp)) {
+        GroupedNavigationRow(
+            shape = RoundedCornerShape(GroupOuterRadius),
+            title = title,
+            subtitle = detail,
+            icon = icon,
+            selectableDetail = selectableDetail,
+            onClick = onClick
+        )
+    }
 }
 
 @Composable
 internal fun InfoPanel(text: String, icon: ImageVector = Icons.Default.Info) {
-    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
-        Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-            Icon(icon, null, Modifier.size(18.dp).padding(top = 1.dp), tint = MaterialTheme.colorScheme.primary)
-            Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MiuixTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Icon(icon, null, Modifier.size(18.dp).padding(top = 1.dp), tint = MiuixTheme.colorScheme.primary)
+            Text(text, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceSecondary)
         }
     }
 }
@@ -336,7 +365,7 @@ internal fun EmptyState(
     title: String,
     detail: String,
     icon: ImageVector = Icons.Default.Info,
-    tint: Color = MaterialTheme.colorScheme.primary,
+    tint: Color = MiuixTheme.colorScheme.primary,
     centered: Boolean = true,
     primaryActionLabel: String? = null,
     onPrimaryAction: (() -> Unit)? = null,
@@ -344,13 +373,13 @@ internal fun EmptyState(
     onSecondaryAction: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLow
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        cornerRadius = 18.dp,
+        insideMargin = PaddingValues(24.dp)
     ) {
         Column(
-            Modifier.padding(24.dp).fillMaxWidth(),
+            Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start
         ) {
@@ -359,18 +388,19 @@ internal fun EmptyState(
                 tint = tint,
                 size = 52.dp,
                 iconSize = 26.dp,
-                cornerRadius = 16.dp
+                cornerRadius = 14.dp
             )
             Text(
                 title,
-                style = MaterialTheme.typography.titleMedium,
+                style = MiuixTheme.textStyles.title4,
                 fontWeight = FontWeight.SemiBold,
+                color = MiuixTheme.colorScheme.onSurface,
                 textAlign = if (centered) TextAlign.Center else TextAlign.Start
             )
             Text(
                 detail,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 textAlign = if (centered) TextAlign.Center else TextAlign.Start
             )
             if (!primaryActionLabel.isNullOrBlank() && onPrimaryAction != null) {
@@ -378,12 +408,12 @@ internal fun EmptyState(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.padding(top = 4.dp)
                 ) {
-                    Button(onClick = onPrimaryAction, shape = CircleShape) {
-                        Text(primaryActionLabel)
+                    AppPrimaryButton(onClick = onPrimaryAction, cornerRadius = 24.dp) {
+                        Text(primaryActionLabel, color = MiuixTheme.colorScheme.onPrimary)
                     }
                     if (!secondaryActionLabel.isNullOrBlank() && onSecondaryAction != null) {
-                        FilledTonalButton(onClick = onSecondaryAction, shape = CircleShape) {
-                            Text(secondaryActionLabel)
+                        AppSecondaryButton(onClick = onSecondaryAction, cornerRadius = 24.dp) {
+                            Text(secondaryActionLabel, color = MiuixTheme.colorScheme.onSecondaryVariant)
                         }
                     }
                 }
@@ -393,16 +423,15 @@ internal fun EmptyState(
 }
 
 /**
- * Capsule search bar matching the iOS XGlassSearchBar role in native Material 3 tonal style.
+ * Capsule search bar styled natively for Miuix.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun SearchCapsuleBar(
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    containerColor: Color = MiuixTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f),
     onSearch: (() -> Unit)? = null
 ) {
     Surface(
@@ -413,7 +442,7 @@ internal fun SearchCapsuleBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 44.dp)
+                .heightIn(min = 42.dp)
                 .padding(horizontal = 14.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -421,15 +450,15 @@ internal fun SearchCapsuleBar(
             Icon(
                 imageVector = Icons.Default.Search,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.size(18.dp)
             )
             Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 if (value.isEmpty()) {
                     Text(
                         text = placeholder,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -438,10 +467,10 @@ internal fun SearchCapsuleBar(
                     value = value,
                     onValueChange = onValueChange,
                     singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(
-                        color = MaterialTheme.colorScheme.onSurface
+                    textStyle = MiuixTheme.textStyles.body2.copy(
+                        color = MiuixTheme.colorScheme.onSurface
                     ),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
                     keyboardOptions = KeyboardOptions(
                         imeAction = if (onSearch != null) ImeAction.Search else ImeAction.Done
                     ),
@@ -453,8 +482,8 @@ internal fun SearchCapsuleBar(
             }
             AnimatedVisibility(
                 visible = value.isNotEmpty(),
-                enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
-                exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())
+                enter = fadeIn(AppMotion.FastEffectsFloat),
+                exit = fadeOut(AppMotion.FastEffectsFloat)
             ) {
                 Box(
                     modifier = Modifier
@@ -466,7 +495,7 @@ internal fun SearchCapsuleBar(
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "清除",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -476,16 +505,15 @@ internal fun SearchCapsuleBar(
 }
 
 /**
- * Capsule filter pill with harmonized semantic selected fill and expressive press feedback.
+ * Capsule filter pill with harmonized semantic selected fill and spring press feedback.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun SemanticFilterPill(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    tint: Color = MaterialTheme.colorScheme.primary,
+    tint: Color = MiuixTheme.colorScheme.primary,
     harmonize: Boolean = true,
     count: Int? = null,
     leadingIcon: ImageVector? = null
@@ -493,18 +521,18 @@ internal fun SemanticFilterPill(
     val resolvedTint = if (harmonize) rememberHarmonizedSemantic(tint) else tint
     val selectedFg = resolvedTint.contrastOnColor()
     val bgColor by animateColorAsState(
-        targetValue = if (selected) resolvedTint else MaterialTheme.colorScheme.surfaceContainerLow,
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        targetValue = if (selected) resolvedTint else MiuixTheme.colorScheme.surfaceContainer,
+        animationSpec = tween(120, easing = AppMotion.Easing),
         label = "filterPillBg"
     )
     val fgColor by animateColorAsState(
-        targetValue = if (selected) selectedFg else MaterialTheme.colorScheme.onSurface,
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        targetValue = if (selected) selectedFg else MiuixTheme.colorScheme.onSurface,
+        animationSpec = tween(120, easing = AppMotion.Easing),
         label = "filterPillFg"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (selected) Color.Transparent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        targetValue = if (selected) Color.Transparent else MiuixTheme.colorScheme.outline.copy(alpha = 0.45f),
+        animationSpec = tween(120, easing = AppMotion.Easing),
         label = "filterPillBorder"
     )
     val interactionSource = remember { MutableInteractionSource() }
@@ -526,7 +554,7 @@ internal fun SemanticFilterPill(
             }
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelLarge,
+                style = MiuixTheme.textStyles.body2,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 color = fgColor,
                 maxLines = 1
@@ -534,9 +562,9 @@ internal fun SemanticFilterPill(
             if (count != null) {
                 Text(
                     text = "$count",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MiuixTheme.textStyles.footnote2,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (selected) fgColor.copy(alpha = 0.86f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (selected) fgColor.copy(alpha = 0.86f) else MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1
                 )
             }
@@ -553,7 +581,7 @@ internal fun DetailInfoRow(
     value: String,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
-    valueColor: Color = MaterialTheme.colorScheme.onSurface,
+    valueColor: Color = MiuixTheme.colorScheme.onSurface,
     selectable: Boolean = false
 ) {
     Row(
@@ -565,14 +593,14 @@ internal fun DetailInfoRow(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.size(16.dp)
             )
         }
         Text(
             text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MiuixTheme.textStyles.body2,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             modifier = Modifier.widthIn(min = 52.dp)
         )
         Spacer(Modifier.weight(1f))
@@ -580,7 +608,7 @@ internal fun DetailInfoRow(
             SelectionContainer {
                 Text(
                     text = value,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MiuixTheme.textStyles.body2,
                     fontWeight = FontWeight.Medium,
                     color = valueColor,
                     textAlign = TextAlign.End
@@ -589,7 +617,7 @@ internal fun DetailInfoRow(
         } else {
             Text(
                 text = value,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MiuixTheme.textStyles.body2,
                 fontWeight = FontWeight.Medium,
                 color = valueColor,
                 textAlign = TextAlign.End
@@ -627,27 +655,21 @@ internal fun ContentCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val containerColor = tonalCardContainerColor(tint)
-    val colors = CardDefaults.cardColors(containerColor = containerColor)
-    val shape = RoundedCornerShape(cornerRadius)
-    if (onClick == null) {
-        Card(modifier = modifier, shape = shape, colors = colors, content = content)
-    } else {
-        val interactionSource = remember { MutableInteractionSource() }
-        val scaleMod = if (pressScale) Modifier.expressivePressScale(interactionSource) else Modifier
-        Card(
-            onClick = onClick,
-            modifier = modifier.then(scaleMod),
-            shape = shape,
-            colors = colors,
-            interactionSource = interactionSource,
-            content = content
-        )
-    }
+    val colors = CardDefaults.defaultColors(color = containerColor)
+    Card(
+        modifier = modifier,
+        cornerRadius = cornerRadius,
+        insideMargin = PaddingValues(0.dp),
+        colors = colors,
+        pressFeedbackType = if (onClick != null && pressScale) PressFeedbackType.Sink else PressFeedbackType.None,
+        showIndication = onClick != null,
+        onClick = onClick,
+        content = content
+    )
 }
 
 /**
- * Compact card header matching the iOS XCardHeader grammar:
- * small semantic icon + muted title + optional count/status pill + optional trailing text or action.
+ * Compact card header: small semantic icon + muted title + optional count/status pill + trailing action.
  */
 @Composable
 internal fun CardHeader(
@@ -685,9 +707,8 @@ internal fun CardHeader(
         )
         Text(
             text = title,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MiuixTheme.textStyles.subtitle,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -698,8 +719,8 @@ internal fun CardHeader(
         if (!trailingText.isNullOrBlank()) {
             Text(
                 text = trailingText,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -709,7 +730,7 @@ internal fun CardHeader(
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -717,7 +738,7 @@ internal fun CardHeader(
 }
 
 /**
- * Rounded square semantic icon badge with soft tinted background (Material 3 tonal equivalent of XIconBadge).
+ * Rounded square semantic icon badge with soft tinted background.
  */
 @Composable
 internal fun SemanticIconBadge(
@@ -726,11 +747,11 @@ internal fun SemanticIconBadge(
     modifier: Modifier = Modifier,
     size: Dp = 36.dp,
     iconSize: Dp = 20.dp,
-    cornerRadius: Dp = 12.dp,
+    cornerRadius: Dp = 10.dp,
     harmonize: Boolean = true
 ) {
     val resolvedTint = if (harmonize) rememberHarmonizedSemantic(tint) else tint
-    val bgAlpha = if (isSystemInDarkTheme()) 0.20f else 0.13f
+    val bgAlpha = if (isSystemInDarkTheme()) 0.22f else 0.13f
     Surface(
         modifier = modifier.size(size),
         shape = RoundedCornerShape(cornerRadius),
@@ -738,7 +759,7 @@ internal fun SemanticIconBadge(
         contentColor = resolvedTint
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(iconSize))
+            Icon(icon, contentDescription = null, modifier = Modifier.size(iconSize), tint = resolvedTint)
         }
     }
 }
@@ -752,7 +773,7 @@ internal fun StatusPill(
     color: Color,
     modifier: Modifier = Modifier
 ) {
-    val bgAlpha = if (isSystemInDarkTheme()) 0.20f else 0.13f
+    val bgAlpha = if (isSystemInDarkTheme()) 0.22f else 0.13f
     Surface(
         modifier = modifier,
         shape = CircleShape,
@@ -760,7 +781,7 @@ internal fun StatusPill(
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelSmall,
+            style = MiuixTheme.textStyles.footnote2,
             fontWeight = FontWeight.SemiBold,
             color = color,
             maxLines = 1,
@@ -778,15 +799,15 @@ internal fun WebLinkCapsule(
     icon: ImageVector,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    tint: Color = MaterialTheme.colorScheme.primary
+    tint: Color = MiuixTheme.colorScheme.primary
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
         modifier = modifier.expressivePressScale(interactionSource, pressedScale = 0.97f),
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+        color = MiuixTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(0.5.dp, MiuixTheme.colorScheme.outline.copy(alpha = 0.6f)),
         interactionSource = interactionSource
     ) {
         Row(
@@ -802,8 +823,8 @@ internal fun WebLinkCapsule(
             )
             Text(
                 text = title,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface,
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -872,17 +893,18 @@ internal fun SemesterSplitMenu(
 ) {
     val hierarchy = remember(semesters, selectedId) { SemesterHierarchy(semesters, selectedId) }
     var level by remember(expanded) { mutableStateOf(SemesterMenuLevel.ROOT) }
-    DropdownMenu(
+    AppDropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
-        modifier = Modifier.width(228.dp)
+        alignment = PopupPositionProvider.Align.Start
     ) {
         if (!hierarchy.canSplit && selectedKind == null) {
             semesters.forEach { term ->
-                DropdownMenuItem(
-                    text = { Text(term.name) },
+                AppDropdownMenuItem(
+                    text = term.name,
                     enabled = enabled,
-                    trailingIcon = if (term.id == selectedId) ({ Icon(Icons.Default.Check, null, Modifier.size(18.dp)) }) else null,
+                    selected = term.id == selectedId,
+                    trailingIcon = if (term.id == selectedId) ({ Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.primary) }) else null,
                     onClick = { onDismiss(); onSelect(term) }
                 )
             }
@@ -896,78 +918,66 @@ internal fun SemesterSplitMenu(
                     when (currentLevel) {
                         SemesterMenuLevel.ROOT -> {
                             if (hierarchy.canSplit) {
-                                DropdownMenuItem(
-                                    text = {
-                                        Column {
-                                            Text("学年")
-                                            if (hierarchy.selectedYear.isNotBlank()) {
-                                                Text("${hierarchy.selectedYear}学年", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            }
-                                        }
-                                    },
+                                AppDropdownMenuItem(
+                                    text = "学年",
+                                    subtitle = hierarchy.selectedYear.takeIf { it.isNotBlank() }?.let { "${it}学年" },
                                     enabled = enabled && hierarchy.years.isNotEmpty(),
-                                    trailingIcon = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(18.dp)) },
+                                    trailingIcon = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.onSurfaceVariantActions) },
                                     onClick = { level = SemesterMenuLevel.YEAR }
                                 )
                                 val terms = hierarchy.termsFor(hierarchy.selectedYear)
-                                DropdownMenuItem(
-                                    text = {
-                                        Column {
-                                            Text("学期")
-                                            if (hierarchy.selectedTerm.isNotBlank()) {
-                                                Text(hierarchy.selectedTerm, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            }
-                                        }
-                                    },
+                                AppDropdownMenuItem(
+                                    text = "学期",
+                                    subtitle = hierarchy.selectedTerm.takeIf { it.isNotBlank() },
                                     enabled = enabled && terms.isNotEmpty(),
-                                    trailingIcon = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(18.dp)) },
+                                    trailingIcon = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.onSurfaceVariantActions) },
                                     onClick = { level = SemesterMenuLevel.TERM }
                                 )
                             } else {
                                 semesters.forEach { term ->
-                                    DropdownMenuItem(
-                                        text = { Text(term.name) },
+                                    AppDropdownMenuItem(
+                                        text = term.name,
                                         enabled = enabled,
-                                        trailingIcon = if (term.id == selectedId) ({ Icon(Icons.Default.Check, null, Modifier.size(18.dp)) }) else null,
+                                        selected = term.id == selectedId,
+                                        trailingIcon = if (term.id == selectedId) ({ Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.primary) }) else null,
                                         onClick = { onDismiss(); onSelect(term) }
                                     )
                                 }
                             }
                             if (selectedKind != null && onSelectKind != null) {
-                                if (semesters.isNotEmpty()) HorizontalDivider()
-                                DropdownMenuItem(
-                                    text = {
-                                        Column {
-                                            Text("课表类型")
-                                            Text(selectedKind.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                    },
+                                if (semesters.isNotEmpty()) HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
+                                AppDropdownMenuItem(
+                                    text = "课表类型",
+                                    subtitle = selectedKind.title,
                                     enabled = enabled,
-                                    trailingIcon = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(18.dp)) },
+                                    trailingIcon = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.onSurfaceVariantActions) },
                                     onClick = { level = SemesterMenuLevel.KIND }
                                 )
                             }
                             if (showReturnCurrent && onReturnCurrent != null) {
-                                HorizontalDivider()
-                                DropdownMenuItem(
-                                    text = { Text("返回当前学生课表", color = MaterialTheme.colorScheme.primary) },
+                                HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
+                                AppDropdownMenuItem(
+                                    text = "返回当前学生课表",
+                                    textColor = MiuixTheme.colorScheme.primary,
                                     enabled = enabled,
                                     onClick = { onDismiss(); onReturnCurrent() }
                                 )
                             }
                         }
                         SemesterMenuLevel.YEAR -> {
-                            DropdownMenuItem(
-                                text = { Text("学年", fontWeight = FontWeight.SemiBold) },
-                                leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", Modifier.size(18.dp)) },
+                            AppDropdownMenuItem(
+                                text = "学年",
+                                leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", Modifier.size(18.dp), tint = MiuixTheme.colorScheme.onSurface) },
                                 onClick = { level = SemesterMenuLevel.ROOT }
                             )
-                            HorizontalDivider()
+                            HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
                             hierarchy.years.forEach { year ->
-                                DropdownMenuItem(
-                                    text = { Text("${year}学年") },
+                                val isSelected = year == hierarchy.selectedYear
+                                AppDropdownMenuItem(
+                                    text = "${year}学年",
                                     enabled = enabled,
-                                    trailingIcon = if (year == hierarchy.selectedYear) ({ Icon(Icons.Default.Check, null, Modifier.size(18.dp)) }) else null,
+                                    selected = isSelected,
+                                    trailingIcon = if (isSelected) ({ Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.primary) }) else null,
                                     onClick = {
                                         onDismiss()
                                         hierarchy.pickYear(year)?.let(onSelect)
@@ -976,17 +986,19 @@ internal fun SemesterSplitMenu(
                             }
                         }
                         SemesterMenuLevel.TERM -> {
-                            DropdownMenuItem(
-                                text = { Text("学期", fontWeight = FontWeight.SemiBold) },
-                                leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", Modifier.size(18.dp)) },
+                            AppDropdownMenuItem(
+                                text = "学期",
+                                leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", Modifier.size(18.dp), tint = MiuixTheme.colorScheme.onSurface) },
                                 onClick = { level = SemesterMenuLevel.ROOT }
                             )
-                            HorizontalDivider()
+                            HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
                             hierarchy.termsFor(hierarchy.selectedYear).forEach { term ->
-                                DropdownMenuItem(
-                                    text = { Text(term) },
+                                val isSelected = term == hierarchy.selectedTerm
+                                AppDropdownMenuItem(
+                                    text = term,
                                     enabled = enabled,
-                                    trailingIcon = if (term == hierarchy.selectedTerm) ({ Icon(Icons.Default.Check, null, Modifier.size(18.dp)) }) else null,
+                                    selected = isSelected,
+                                    trailingIcon = if (isSelected) ({ Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.primary) }) else null,
                                     onClick = {
                                         onDismiss()
                                         hierarchy.pickTerm(term)?.let(onSelect)
@@ -995,17 +1007,19 @@ internal fun SemesterSplitMenu(
                             }
                         }
                         SemesterMenuLevel.KIND -> {
-                            DropdownMenuItem(
-                                text = { Text("课表类型", fontWeight = FontWeight.SemiBold) },
-                                leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", Modifier.size(18.dp)) },
+                            AppDropdownMenuItem(
+                                text = "课表类型",
+                                leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", Modifier.size(18.dp), tint = MiuixTheme.colorScheme.onSurface) },
                                 onClick = { level = SemesterMenuLevel.ROOT }
                             )
-                            HorizontalDivider()
+                            HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
                             com.xatune.app.model.TableKind.entries.forEach { kind ->
-                                DropdownMenuItem(
-                                    text = { Text(kind.title) },
+                                val isSelected = kind == selectedKind
+                                AppDropdownMenuItem(
+                                    text = kind.title,
                                     enabled = enabled,
-                                    trailingIcon = if (kind == selectedKind) ({ Icon(Icons.Default.Check, null, Modifier.size(18.dp)) }) else null,
+                                    selected = isSelected,
+                                    trailingIcon = if (isSelected) ({ Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.primary) }) else null,
                                     onClick = {
                                         onDismiss()
                                         onSelectKind?.invoke(kind)
