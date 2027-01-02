@@ -163,29 +163,16 @@ fun ElectricityScreen(
         ) {
             if (state.dorm == null) {
                 item {
-                    ContentCard(Modifier.fillMaxWidth()) {
-                        Column(
-                            Modifier.fillMaxWidth().padding(28.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            SemanticIconBadge(
-                                icon = Icons.Default.Bolt,
-                                tint = CampusSemanticColors.electricity(isSystemInDarkTheme()),
-                                size = 46.dp,
-                                iconSize = 24.dp,
-                                cornerRadius = 14.dp
-                            )
-                            Text("选择宿舍", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                            Text("绑定楼栋和房间后，即可查看宿舍电费余额与每日用量趋势。", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 6.dp)) {
-                                Button(onClick = { roomSearch = ""; controller.selectDorm() }, enabled = !state.busy) {
-                                    Text("选择宿舍")
-                                }
-                                OutlinedButton(onClick = onWeb) { Text("电费充值") }
-                            }
-                        }
-                    }
+                    EmptyState(
+                        title = "选择宿舍",
+                        detail = "绑定楼栋和房间后，即可查看宿舍电费余额与每日用量趋势。",
+                        icon = Icons.Default.Bolt,
+                        tint = CampusSemanticColors.electricity(isSystemInDarkTheme()),
+                        primaryActionLabel = "选择宿舍",
+                        onPrimaryAction = { if (!state.busy) { roomSearch = ""; controller.selectDorm() } },
+                        secondaryActionLabel = "电费充值",
+                        onSecondaryAction = onWeb
+                    )
                 }
             } else {
                 item {
@@ -195,7 +182,7 @@ fun ElectricityScreen(
                         modifier = Modifier.fillMaxWidth(),
                         tint = electricTint
                     ) {
-                        Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                             CardHeader(
                                 title = balanceLabel,
                                 icon = Icons.Default.Bolt,
@@ -444,7 +431,7 @@ fun ElectricityHistoryScreen(controller: CampusController, onBack: () -> Unit) {
 
 @Composable private fun BalanceChart(records: List<DailyBalance>, usage: Boolean, unit: String = "度") {
     val points = records.mapNotNull { r -> r.balance.toFloatOrNull()?.let { r.day to it } }
-    val color = MaterialTheme.colorScheme.primary
+    val color = rememberHarmonizedSemantic(CampusSemanticColors.electricity(isSystemInDarkTheme()))
     if (points.isEmpty()) { InfoPanel("累计查询两天后显示趋势"); return }
     Text(points.joinToString("；") { "${it.first.takeLast(5)} ${it.second} $unit" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Canvas(Modifier.fillMaxWidth().height(120.dp).padding(12.dp).semantics { contentDescription = if (usage) "每日用电估算图" else "每日余额趋势图" }) {
@@ -568,8 +555,7 @@ fun CalendarScreen(controller: CampusController, onBack: () -> Unit, showDiagnos
                                 title = "查看校历原图",
                                 subtitle = imageSubtitle,
                                 icon = Icons.Default.Image,
-                                iconContainerColor = CampusSemanticColors.course(dark).copy(alpha = if (dark) 0.20f else 0.13f),
-                                iconTint = CampusSemanticColors.course(dark),
+                                iconTintColor = CampusSemanticColors.holiday(dark),
                                 onClick = { image = true }
                             )
                         }
@@ -579,8 +565,7 @@ fun CalendarScreen(controller: CampusController, onBack: () -> Unit, showDiagnos
                                 title = "手动校正",
                                 subtitle = "修正识别偏差的学期起止日期或备注",
                                 icon = Icons.Default.EditCalendar,
-                                iconContainerColor = CampusSemanticColors.exam(dark).copy(alpha = if (dark) 0.20f else 0.13f),
-                                iconTint = CampusSemanticColors.exam(dark),
+                                iconTintColor = CampusSemanticColors.holiday(dark),
                                 enabled = !state.busy,
                                 onClick = {
                                     editScope.launch {
@@ -1084,26 +1069,18 @@ fun CalendarSyncSection(
         AlertDialog(
             onDismissRequest = { showDisableDialog = false },
             title = { Text("关闭写入日历日程") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("是否同时移除 XATune 创建的日历和日程？")
-                    Button(
-                        onClick = { showDisableDialog = false; disableSync(removeCalendars = true) },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.error,
-                            contentColor = MaterialTheme.colorScheme.onError
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("移除日历并关闭") }
-                    OutlinedButton(
-                        onClick = { showDisableDialog = false; disableSync(removeCalendars = false) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("保留日历并关闭") }
-                }
+            text = { Text("是否同时移除 XATune 创建的日历和日程？") },
+            confirmButton = {
+                TextButton(
+                    onClick = { showDisableDialog = false; disableSync(removeCalendars = true) },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                ) { Text("移除并关闭") }
             },
-            confirmButton = {},
             dismissButton = {
-                TextButton(onClick = { showDisableDialog = false }) { Text("取消") }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { showDisableDialog = false }) { Text("取消") }
+                    TextButton(onClick = { showDisableDialog = false; disableSync(removeCalendars = false) }) { Text("仅关闭") }
+                }
             }
         )
     }
@@ -1504,12 +1481,20 @@ fun WidgetSettings(onBack: () -> Unit, state: CampusState, isStandalone: Boolean
             modifier = Modifier.fillMaxSize()
         ) {
             item {
+                val dark = isSystemInDarkTheme()
                 GroupedSection(
                     title = "可添加的小组件",
                     footer = "数据来自本机缓存，Android 12+ 跟随系统壁纸配色与深浅模式。"
                 ) {
                     widgets.forEach { (label, detail, cls) ->
                         item { shape ->
+                            val widgetTint = when (label) {
+                                "课程" -> CampusSemanticColors.course(dark)
+                                "待办" -> CampusSemanticColors.deadline(dark)
+                                "考试倒计时" -> CampusSemanticColors.exam(dark)
+                                "宿舍电费" -> CampusSemanticColors.electricity(dark)
+                                else -> CampusSemanticColors.holiday(dark)
+                            }
                             GroupedNavigationRow(
                                 shape = shape,
                                 title = label,
@@ -1522,8 +1507,7 @@ fun WidgetSettings(onBack: () -> Unit, state: CampusState, isStandalone: Boolean
                                     "宿舍电费" -> Icons.Default.Bolt
                                     else -> Icons.Default.EventAvailable
                                 },
-                                iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                iconTintColor = widgetTint,
                                 onClick = { pending = cls }
                             )
                         }

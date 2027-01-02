@@ -5,7 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -329,15 +329,16 @@ fun LibraryScreen(
                 ) { activeTab ->
                     when (activeTab) {
                     LibraryTab.HOME -> {
+                        val dark = isSystemInDarkTheme()
                         val quickModules = listOf(
-                            LibraryQuickModule("馆藏检索", Icons.Default.Search, Color(0xFF1E88E5)) { selectedTab = LibraryTab.SEARCH },
-                            LibraryQuickModule("当前借阅", Icons.AutoMirrored.Filled.MenuBook, Color(0xFF5E35B1)) { selectedTab = LibraryTab.LOANS },
-                            LibraryQuickModule("借阅历史", Icons.Default.History, Color(0xFF00897B)) { selectedTab = LibraryTab.HISTORY },
-                            LibraryQuickModule("电子借书证", Icons.Default.QrCode, Color(0xFFFB8C00)) { openWeb("电子借书证", "/reader/eCard") },
-                            LibraryQuickModule("新书速递", Icons.Default.AutoAwesome, Color(0xFFD81B60)) { openWeb("新书速递", "/newBook") },
-                            LibraryQuickModule("推荐书单", Icons.Default.Bookmarks, Color(0xFF8E24AA)) { openWeb("推荐书单", "/booklist") },
-                            LibraryQuickModule("图书荐购", Icons.Default.AddComment, Color(0xFF43A047)) { openWeb("图书荐购", "/suggestPurchase") },
-                            LibraryQuickModule("违章/滞纳金", Icons.Default.ErrorOutline, Color(0xFFE53935)) { openWeb("滞纳金与违章", "/reader/violation") }
+                            LibraryQuickModule("馆藏检索", Icons.Default.Search, rememberHarmonizedSemantic(CampusSemanticColors.library(dark))) { selectedTab = LibraryTab.SEARCH },
+                            LibraryQuickModule("当前借阅", Icons.AutoMirrored.Filled.MenuBook, rememberHarmonizedSemantic(CampusSemanticColors.exam(dark))) { selectedTab = LibraryTab.LOANS },
+                            LibraryQuickModule("借阅历史", Icons.Default.History, rememberHarmonizedSemantic(CampusSemanticColors.onlineStudy(dark))) { selectedTab = LibraryTab.HISTORY },
+                            LibraryQuickModule("电子借书证", Icons.Default.QrCode, rememberHarmonizedSemantic(CampusSemanticColors.electricity(dark))) { openWeb("电子借书证", "/reader/eCard") },
+                            LibraryQuickModule("新书速递", Icons.Default.AutoAwesome, rememberHarmonizedSemantic(CampusSemanticColors.checkin(dark))) { openWeb("新书速递", "/newBook") },
+                            LibraryQuickModule("推荐书单", Icons.Default.Bookmarks, rememberHarmonizedSemantic(CampusSemanticColors.xgyj(dark))) { openWeb("推荐书单", "/booklist") },
+                            LibraryQuickModule("图书荐购", Icons.Default.AddComment, rememberHarmonizedSemantic(CampusSemanticColors.plan(dark))) { openWeb("图书荐购", "/suggestPurchase") },
+                            LibraryQuickModule("违章/滞纳金", Icons.Default.ErrorOutline, rememberHarmonizedSemantic(CampusSemanticColors.overdue(dark))) { openWeb("滞纳金与违章", "/reader/violation") }
                         )
                         PullToRefreshBox(
                             isRefreshing = isLoading,
@@ -519,45 +520,54 @@ fun LibraryScreen(
                     }
 
                 LibraryTab.SEARCH -> {
+                    val dark = isSystemInDarkTheme()
+                    val libraryTint = rememberHarmonizedSemantic(CampusSemanticColors.library(dark))
+                    val successTint = rememberHarmonizedSemantic(CampusSemanticColors.success(dark))
                     Column(Modifier.fillMaxSize()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Box {
-                                OutlinedButton(onClick = { fieldMenuExpanded = true }) {
-                                    Text(searchField.label, maxLines = 1)
-                                }
-                                DropdownMenu(expanded = fieldMenuExpanded, onDismissRequest = { fieldMenuExpanded = false }) {
-                                    LibrarySearchField.entries.forEach { field ->
-                                        DropdownMenuItem(
-                                            text = { Text(field.label) },
-                                            onClick = {
-                                                searchField = field
-                                                fieldMenuExpanded = false
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-
-                            OutlinedTextField(
+                            SearchCapsuleBar(
                                 value = searchText,
                                 onValueChange = { searchText = it },
-                                modifier = Modifier.weight(1f),
-                                placeholder = { Text("书名、作者或关键词") },
-                                shape = CircleShape,
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                keyboardActions = KeyboardActions(onSearch = { performSearch(true) })
+                                placeholder = "书名、作者或关键词",
+                                onSearch = { if (searchText.isNotBlank() && !isSearching) performSearch(true) }
                             )
-
-                            Button(
-                                onClick = { performSearch(true) },
-                                enabled = searchText.isNotBlank() && !isSearching
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text("搜索")
+                                Box {
+                                    SemanticFilterPill(
+                                        label = searchField.label,
+                                        selected = true,
+                                        tint = libraryTint,
+                                        harmonize = false,
+                                        leadingIcon = Icons.Default.ArrowDropDown,
+                                        onClick = { fieldMenuExpanded = true }
+                                    )
+                                    DropdownMenu(expanded = fieldMenuExpanded, onDismissRequest = { fieldMenuExpanded = false }) {
+                                        LibrarySearchField.entries.forEach { field ->
+                                            DropdownMenuItem(
+                                                text = { Text(field.label) },
+                                                onClick = {
+                                                    searchField = field
+                                                    fieldMenuExpanded = false
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                                Spacer(Modifier.weight(1f))
+                                Button(
+                                    onClick = { performSearch(true) },
+                                    shape = CircleShape,
+                                    enabled = searchText.isNotBlank() && !isSearching
+                                ) {
+                                    Text("搜索")
+                                }
                             }
                         }
 
@@ -566,19 +576,29 @@ fun LibraryScreen(
                                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                             }
                             !hasSearched -> {
-                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Text("支持按关键词、题名、责任者、主题或 ISBN 检索馆藏", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
+                                    EmptyState(
+                                        title = "检索馆藏图书",
+                                        detail = "支持按关键词、题名、责任者、主题或 ISBN 检索馆藏。",
+                                        icon = Icons.Default.Search,
+                                        tint = CampusSemanticColors.library(dark)
+                                    )
                                 }
                             }
                             searchResults.isEmpty() -> {
-                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Text("未找到相关书目", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
+                                    EmptyState(
+                                        title = "未找到相关书目",
+                                        detail = "试试更换关键词或检索字段。",
+                                        icon = Icons.Default.SearchOff,
+                                        tint = CampusSemanticColors.library(dark)
+                                    )
                                 }
                             }
                             else -> {
                                 LazyColumn(
                                     modifier = Modifier.fillMaxSize(),
-                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
                                     verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     item {
@@ -600,10 +620,9 @@ fun LibraryScreen(
                                                 }
                                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                                     Text(book.callNo, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                    Text(
-                                                        "可借 ${book.circCount}/${book.itemCount}",
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = if (book.circCount > 0) Color(0xFF16A34A) else MaterialTheme.colorScheme.onSurfaceVariant
+                                                    StatusPill(
+                                                        text = "可借 ${book.circCount}/${book.itemCount}",
+                                                        color = if (book.circCount > 0) successTint else MaterialTheme.colorScheme.onSurfaceVariant
                                                     )
                                                 }
                                             }
@@ -627,25 +646,31 @@ fun LibraryScreen(
                 }
 
                 LibraryTab.LOANS -> {
+                    val dark = isSystemInDarkTheme()
                     when {
                         isLoading && loans.isEmpty() -> {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                         }
                         loans.isEmpty() -> {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Text("当前没有在借图书", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
+                                EmptyState(
+                                    title = "当前没有在借图书",
+                                    detail = "借阅中的图书与应还日期会显示在这里。",
+                                    icon = Icons.AutoMirrored.Filled.MenuBook,
+                                    tint = CampusSemanticColors.library(dark)
+                                )
                             }
                         }
                         else -> {
                             LazyColumn(
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(16.dp),
+                                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 item {
                                     ContentCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
                                         Row(
-                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
@@ -676,15 +701,19 @@ fun LibraryScreen(
                                             if (loan.bibId.isNotEmpty()) bookRoute = LibraryBookRoute(loan.bibId, loan.title)
                                         }
                                     ) {
-                                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                             Text(loan.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                                             if (loan.author.isNotEmpty()) {
                                                 Text(loan.author, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
-                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                                Column {
-                                                    Text("借阅：${loan.loanDate}  应还：${loan.dueDate}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                    Text("条码：${loan.barCode}  已续借 ${loan.renewTimes} 次", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Row(
+                                                Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text("借阅：${loan.loanDate} · 应还：${loan.dueDate}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    Text("条码：${loan.barCode} · 已续借 ${loan.renewTimes} 次", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                 }
                                                 if (loan.canRenewTimes > 0) {
                                                     OutlinedButton(
@@ -723,19 +752,25 @@ fun LibraryScreen(
                 }
 
                 LibraryTab.HISTORY -> {
+                    val dark = isSystemInDarkTheme()
                     when {
                         isLoading && historyItems.isEmpty() -> {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                         }
                         historyItems.isEmpty() -> {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Text("暂无借阅历史", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
+                                EmptyState(
+                                    title = "暂无借阅历史",
+                                    detail = "已归还的图书记录会展示在这里。",
+                                    icon = Icons.Default.History,
+                                    tint = CampusSemanticColors.library(dark)
+                                )
                             }
                         }
                         else -> {
                             LazyColumn(
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(16.dp),
+                                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 item {

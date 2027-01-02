@@ -14,6 +14,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -106,7 +108,9 @@ fun CampusNoticeDetailScreen(
         load()
     }
 
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             TopAppBar(
                 title = {
@@ -137,7 +141,8 @@ fun CampusNoticeDetailScreen(
                     TextButton(onClick = { showsOriginalWeb = true }) {
                         Text("原文")
                     }
-                }
+                },
+                scrollBehavior = scrollBehavior
             )
         }
     ) { padding ->
@@ -240,18 +245,10 @@ private fun NoticeDetailHeader(item: CampusNoticeItem) {
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                shape = RoundedCornerShape(999.dp)
-            ) {
-                Text(
-                    text = item.sourceName,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                )
-            }
+            StatusPill(
+                text = item.sourceName,
+                color = rememberHarmonizedSemantic(CampusSemanticColors.notices(isSystemInDarkTheme()))
+            )
             Text(
                 text = item.publishedDate,
                 style = MaterialTheme.typography.labelMedium,
@@ -340,7 +337,7 @@ private fun NoticeRemoteImage(urlString: String, alt: String?) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(aspectRatio)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(12.dp))
             )
         }
     }
@@ -361,8 +358,8 @@ private fun NoticeTableView(rows: List<List<String>>) {
     ) {
         Column(
             modifier = Modifier
-                .clip(RoundedCornerShape(10.dp))
-                .border(0.5.dp, borderColor, RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(12.dp))
+                .border(0.5.dp, borderColor, RoundedCornerShape(12.dp))
         ) {
             rows.forEachIndexed { rowIndex, row ->
                 Row(
@@ -440,20 +437,15 @@ private fun NoticeAttachmentCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = attachmentIcon(fileExtension),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
+            val noticeTint = rememberHarmonizedSemantic(CampusSemanticColors.notices(isSystemInDarkTheme()))
+            SemanticIconBadge(
+                icon = attachmentIcon(fileExtension),
+                tint = noticeTint,
+                size = 36.dp,
+                iconSize = 20.dp,
+                cornerRadius = 8.dp,
+                harmonize = false
+            )
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp)

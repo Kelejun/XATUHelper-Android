@@ -1,9 +1,9 @@
 package com.xatune.app.ui
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Language
@@ -11,7 +11,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -33,6 +33,10 @@ fun LibraryBookDetailScreen(
     onOpenWeb: (String, String) -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val dark = isSystemInDarkTheme()
+    val libraryTint = rememberHarmonizedSemantic(CampusSemanticColors.library(dark))
+    val successTint = rememberHarmonizedSemantic(CampusSemanticColors.success(dark))
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     var detail by remember { mutableStateOf<LibraryBookDetail?>(null) }
     var holdings by remember { mutableStateOf<List<LibraryHoldingItem>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
@@ -59,6 +63,7 @@ fun LibraryBookDetailScreen(
     LaunchedEffect(bibId) { load() }
 
     Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             TopAppBar(
                 title = {
@@ -87,7 +92,8 @@ fun LibraryBookDetailScreen(
                         Spacer(Modifier.width(4.dp))
                         Text("网页版")
                     }
-                }
+                },
+                scrollBehavior = scrollBehavior
             )
         }
     ) { padding ->
@@ -117,8 +123,8 @@ fun LibraryBookDetailScreen(
                 ) {
                     if (d != null) {
                         item {
-                            ContentCard(modifier = Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ContentCard(modifier = Modifier.fillMaxWidth(), tint = libraryTint) {
+                                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(d.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                                     if (d.author.isNotEmpty()) {
                                         Text(d.author, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -128,8 +134,12 @@ fun LibraryBookDetailScreen(
                                         Text(pub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     HorizontalDivider()
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        Column {
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(Modifier.weight(1f)) {
                                             if (d.callNo.isNotEmpty()) {
                                                 Text("索书号：${d.callNo}", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
                                             }
@@ -137,10 +147,9 @@ fun LibraryBookDetailScreen(
                                                 Text("ISBN：${d.isbn}", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
                                             }
                                         }
-                                        Text(
-                                            "可借 $availableCount / ${holdings.size}",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = if (availableCount > 0) Color(0xFF16A34A) else MaterialTheme.colorScheme.onSurfaceVariant
+                                        StatusPill(
+                                            text = "可借 $availableCount / ${holdings.size}",
+                                            color = if (availableCount > 0) successTint else MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                 }
@@ -154,7 +163,7 @@ fun LibraryBookDetailScreen(
 
                     if (holdings.isEmpty()) {
                         item {
-                            ContentCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 14.dp) {
+                            ContentCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
                                 Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
                                     Text("暂无馆藏复本信息", color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
@@ -162,7 +171,7 @@ fun LibraryBookDetailScreen(
                         }
                     } else {
                         items(holdings, key = { it.itemId.ifBlank { it.barCode } }) { item ->
-                            ContentCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 14.dp) {
+                            ContentCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(14.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -178,7 +187,7 @@ fun LibraryBookDetailScreen(
                                             listOfNotNull(
                                                 item.callNo.takeIf { it.isNotEmpty() }?.let { "索书号：$it" },
                                                 item.barCode.takeIf { it.isNotEmpty() }?.let { "条码：$it" }
-                                            ).joinToString("  "),
+                                            ).joinToString(" · "),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -188,17 +197,10 @@ fun LibraryBookDetailScreen(
                                     }
                                     Spacer(Modifier.width(8.dp))
                                     val statusText = item.status.ifBlank { if (item.isAvailable) "可借" else "不可借" }
-                                    Surface(
-                                        color = if (item.isAvailable) Color(0xFF16A34A).copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant,
-                                        shape = RoundedCornerShape(50)
-                                    ) {
-                                        Text(
-                                            statusText,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (item.isAvailable) Color(0xFF16A34A) else MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
+                                    StatusPill(
+                                        text = statusText,
+                                        color = if (item.isAvailable) successTint else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                             }
                         }
@@ -209,7 +211,7 @@ fun LibraryBookDetailScreen(
                             Text("编目详情", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         }
                         item {
-                            ContentCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 14.dp) {
+                            ContentCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
                                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     d.detailEntries.forEachIndexed { idx, (k, v) ->
                                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

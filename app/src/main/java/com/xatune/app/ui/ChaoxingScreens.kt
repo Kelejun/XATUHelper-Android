@@ -123,34 +123,29 @@ fun ChaoxingSyncScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 item {
-                    val statusColor = when {
-                        chaoxing.authExpired -> MaterialTheme.colorScheme.errorContainer
-                        chaoxing.isConnected -> MaterialTheme.colorScheme.primaryContainer
-                        else -> MaterialTheme.colorScheme.surfaceContainerHigh
-                    }
-                    val onStatusColor = when {
-                        chaoxing.authExpired -> MaterialTheme.colorScheme.onErrorContainer
-                        chaoxing.isConnected -> MaterialTheme.colorScheme.onPrimaryContainer
-                        else -> MaterialTheme.colorScheme.onSurface
+                    val dark = isSystemInDarkTheme()
+                    val statusTint = when {
+                        chaoxing.authExpired -> rememberHarmonizedSemantic(CampusSemanticColors.warning(dark))
+                        chaoxing.isConnected -> rememberHarmonizedSemantic(CampusSemanticColors.onlineStudy(dark))
+                        else -> MaterialTheme.colorScheme.primary
                     }
                     ContentCard(
                         modifier = Modifier.fillMaxWidth(),
-                        tint = when {
-                            chaoxing.authExpired -> CampusSemanticColors.deadline(isSystemInDarkTheme())
-                            chaoxing.isConnected -> CampusSemanticColors.freeClassroom(isSystemInDarkTheme())
-                            else -> null
-                        }
+                        tint = if (chaoxing.authExpired || chaoxing.isConnected) statusTint else null
                     ) {
                         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Icon(
-                                    imageVector = when {
+                                SemanticIconBadge(
+                                    icon = when {
                                         chaoxing.authExpired -> Icons.Default.CloudOff
                                         chaoxing.isConnected -> Icons.Default.CloudDone
                                         else -> Icons.Default.CloudQueue
                                     },
-                                    contentDescription = null,
-                                    modifier = Modifier.size(28.dp)
+                                    tint = statusTint,
+                                    size = 44.dp,
+                                    iconSize = 24.dp,
+                                    cornerRadius = 16.dp,
+                                    harmonize = false
                                 )
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(
@@ -169,13 +164,17 @@ fun ChaoxingSyncScreen(
                                         if (chaoxing.isConnected) "登录成功后将自动同步作业、分组任务、主题讨论、线上考试与课程任务点"
                                         else "登录学习通后自动抓取作业、分组任务、主题讨论、线上考试与未完成任务点"
                                     }
-                                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = onStatusColor.copy(alpha = 0.85f))
+                                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                             if (chaoxing.isSyncing) {
-                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                ExpressiveLinearProgress(
+                                    progress = { 0.6f },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = statusTint
+                                )
                                 chaoxing.progressText?.let { msg ->
-                                    Text(msg, style = MaterialTheme.typography.labelMedium)
+                                    Text(msg, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                             Row(
@@ -222,17 +221,17 @@ fun ChaoxingSyncScreen(
 
                 chaoxing.error?.takeIf { it.isNotBlank() }?.let { err ->
                     item {
-                        ContentCard(
+                        Surface(
                             modifier = Modifier.fillMaxWidth(),
-                            tint = MaterialTheme.colorScheme.error,
-                            cornerRadius = 18.dp
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.errorContainer
                         ) {
                             Row(
-                                Modifier.fillMaxWidth().padding(14.dp),
+                                Modifier.fillMaxWidth().padding(16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Default.Warning, null, tint = MaterialTheme.colorScheme.error)
+                                Icon(Icons.Default.Warning, null, tint = MaterialTheme.colorScheme.onErrorContainer)
                                 Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
                             }
                         }
@@ -328,13 +327,10 @@ fun ChaoxingSyncScreen(
                                                         Text("已结课", modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp), style = MaterialTheme.typography.labelSmall)
                                                     }
                                                 }
-                                                Icon(
-                                                    if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
+                                                ExpressiveChevron(expanded = expanded)
                                             }
-                                            AnimatedVisibility(visible = expanded) {
+                                            ExpressiveExpandVisibility(visible = expanded) {
+                                                val onlineAccent = rememberHarmonizedSemantic(CampusSemanticColors.onlineStudy(isSystemInDarkTheme()))
                                                 Column(
                                                     Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
                                                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -360,7 +356,8 @@ fun ChaoxingSyncScreen(
                                                             Text(
                                                                 "${leaf.pendingCount} 个",
                                                                 style = MaterialTheme.typography.labelMedium,
-                                                                color = MaterialTheme.colorScheme.primary
+                                                                fontWeight = FontWeight.SemiBold,
+                                                                color = onlineAccent
                                                             )
                                                         }
                                                     }
@@ -397,13 +394,9 @@ fun ChaoxingSyncScreen(
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
-                                            Icon(
-                                                if (showClearedCourses) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
+                                            ExpressiveChevron(expanded = showClearedCourses)
                                         }
-                                        AnimatedVisibility(visible = showClearedCourses) {
+                                        ExpressiveExpandVisibility(visible = showClearedCourses) {
                                             Column(
                                                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                                                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -531,30 +524,29 @@ fun ChaoxingCourseSelectionDialog(
             placeholder = "搜索课程或班级名称"
         )
         Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilledTonalButton(
-                            onClick = { model.syncChaoxing(force = true, includeAllActive = true) },
-                            enabled = !chaoxing.isSyncing,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("扫描全部未结课", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        OutlinedButton(
-                            onClick = { model.resetChaoxingCourseSelection() },
-                            enabled = !chaoxing.isSyncing,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("恢复智能默认", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    Text(
-                        "已开启 $enabledCount / ${snapshot.courses.size} 门 · 开启的课程将同步任务点、分组任务与主题讨论",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
-                    )
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilledTonalButton(
+                onClick = { model.syncChaoxing(force = true, includeAllActive = true) },
+                enabled = !chaoxing.isSyncing,
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("扫描全部未结课", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            OutlinedButton(
+                onClick = { model.resetChaoxingCourseSelection() },
+                enabled = !chaoxing.isSyncing,
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("恢复智能默认", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Text(
+            "已开启 $enabledCount / ${snapshot.courses.size} 门 · 开启的课程将同步任务点、分组任务与主题讨论",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(2.dp)

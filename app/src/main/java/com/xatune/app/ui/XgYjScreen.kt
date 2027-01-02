@@ -6,7 +6,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -294,7 +298,7 @@ fun XgYjScreen(
                 Column(Modifier.fillMaxSize()) {
                     PrimaryScrollableTabRow(
                         selectedTabIndex = selectedTab.ordinal,
-                        edgePadding = 16.dp
+                        edgePadding = 20.dp
                     ) {
                         XgYjTab.entries.forEach { tab ->
                             Tab(
@@ -509,21 +513,22 @@ private fun XgYjHomeTab(
     onOpenWeb: (String, String) -> Unit,
     onOpenActivity: (String, String) -> Unit
 ) {
-    val modules = remember {
-        listOf(
-            XgYjQuickModule("二课成绩", Icons.Default.Assessment, Color(0xFF00897B), tab = XgYjTab.SCORE),
-            XgYjQuickModule("活动广场", Icons.Default.AutoAwesome, Color(0xFF1E88E5), tab = XgYjTab.ACTIVITIES),
-            XgYjQuickModule("我的活动", Icons.Default.AssignmentInd, Color(0xFF5E35B1), tab = XgYjTab.MINE),
-            XgYjQuickModule("待签到", Icons.Default.Verified, Color(0xFFFB8C00), tab = XgYjTab.WAIT_SIGN),
-            XgYjQuickModule("奖项申报", Icons.Default.EmojiEvents, Color(0xFFD81B60), route = "https://win.9xueqi.com/#/service/declare"),
-            XgYjQuickModule("学生组织", Icons.Default.Groups, Color(0xFF8E24AA), route = "https://win.9xueqi.com/#/service/organize"),
-            XgYjQuickModule("打卡", Icons.Default.EventAvailable, Color(0xFF43A047), route = "https://win.9xueqi.com/#/service/clock"),
-            XgYjQuickModule("问卷调查", Icons.Default.Quiz, Color(0xFF00ACC1), route = "https://win.9xueqi.com/#/questionList"),
-            XgYjQuickModule("学分置换", Icons.Default.SwapHoriz, Color(0xFF26A69A), route = "https://win.9xueqi.com/#/hourunitDisplaces"),
-            XgYjQuickModule("诚信分", Icons.Default.Shield, Color(0xFF6D4C41), route = "https://win.9xueqi.com/#/honestValue"),
-            XgYjQuickModule("共建活动", Icons.Default.Apartment, Color(0xFF1E88E5), route = "https://win.9xueqi.com/#/service/community")
-        )
-    }
+    val dark = isSystemInDarkTheme()
+    val xgyjTint = rememberHarmonizedSemantic(CampusSemanticColors.xgyj(dark))
+    val warnTint = rememberHarmonizedSemantic(CampusSemanticColors.warning(dark))
+    val modules = listOf(
+        XgYjQuickModule("二课成绩", Icons.Default.Assessment, rememberHarmonizedSemantic(CampusSemanticColors.onlineStudy(dark)), tab = XgYjTab.SCORE),
+        XgYjQuickModule("活动广场", Icons.Default.AutoAwesome, rememberHarmonizedSemantic(CampusSemanticColors.course(dark)), tab = XgYjTab.ACTIVITIES),
+        XgYjQuickModule("我的活动", Icons.Default.AssignmentInd, rememberHarmonizedSemantic(CampusSemanticColors.exam(dark)), tab = XgYjTab.MINE),
+        XgYjQuickModule("待签到", Icons.Default.Verified, warnTint, tab = XgYjTab.WAIT_SIGN),
+        XgYjQuickModule("奖项申报", Icons.Default.EmojiEvents, rememberHarmonizedSemantic(CampusSemanticColors.checkin(dark)), route = "https://win.9xueqi.com/#/service/declare"),
+        XgYjQuickModule("学生组织", Icons.Default.Groups, xgyjTint, route = "https://win.9xueqi.com/#/service/organize"),
+        XgYjQuickModule("打卡", Icons.Default.EventAvailable, rememberHarmonizedSemantic(CampusSemanticColors.plan(dark)), route = "https://win.9xueqi.com/#/service/clock"),
+        XgYjQuickModule("问卷调查", Icons.Default.Quiz, rememberHarmonizedSemantic(CampusSemanticColors.netfee(dark)), route = "https://win.9xueqi.com/#/questionList"),
+        XgYjQuickModule("学分置换", Icons.Default.SwapHoriz, rememberHarmonizedSemantic(CampusSemanticColors.freeClassroom(dark)), route = "https://win.9xueqi.com/#/hourunitDisplaces"),
+        XgYjQuickModule("诚信分", Icons.Default.Shield, rememberHarmonizedSemantic(CampusSemanticColors.leave(dark)), route = "https://win.9xueqi.com/#/honestValue"),
+        XgYjQuickModule("共建活动", Icons.Default.Apartment, rememberHarmonizedSemantic(CampusSemanticColors.library(dark)), route = "https://win.9xueqi.com/#/service/community")
+    )
 
     PullToRefreshBox(isRefreshing = isLoading, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -562,7 +567,7 @@ private fun XgYjHomeTab(
                                             Text(item.startTime, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
-                                    Text(item.signStatusText, style = MaterialTheme.typography.labelMedium, color = Color(0xFFFB8C00))
+                                    Text(item.signStatusText, style = MaterialTheme.typography.labelMedium, color = warnTint)
                                 }
                             }
                         }
@@ -626,8 +631,14 @@ private fun XgYjHomeTab(
                         } else {
                             activities.take(5).forEachIndexed { idx, item ->
                                 if (idx > 0) HorizontalDivider()
-                                XgYjActivityRow(item = item, hourUnit = hourUnit) {
-                                    onOpenActivity(item.id, item.name)
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable { onOpenActivity(item.id, item.name) }
+                                        .padding(vertical = 4.dp)
+                                ) {
+                                    XgYjActivityRow(item = item, hourUnit = hourUnit)
                                 }
                             }
                             HorizontalDivider()
@@ -673,23 +684,7 @@ private fun XgYjScoreTab(
             }
 
             item {
-                Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
-                    shape = MaterialTheme.shapes.large
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Icon(Icons.Default.Info, null, tint = MaterialTheme.colorScheme.primary)
-                        Text(
-                            "毕业必修要求的是教务系统的「第二课堂（创新创业）学分」，而非西工印迹里的学分/学时。「西工印迹」是校团委用于记录二课活动、生成第二课堂成绩单及统计综测分的平台。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                    }
-                }
+                InfoPanel("毕业必修要求的是教务系统的「第二课堂（创新创业）学分」，而非西工印迹里的学分/学时。「西工印迹」是校团委用于记录二课活动、生成第二课堂成绩单及统计综测分的平台。")
             }
 
             auth.userInfo?.let { info ->
@@ -698,13 +693,14 @@ private fun XgYjScoreTab(
 
             if (summary != null) {
                 item {
-                    ContentCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("学分概览", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                    val xgyjTint = rememberHarmonizedSemantic(CampusSemanticColors.xgyj(isSystemInDarkTheme()))
+                    ContentCard(modifier = Modifier.fillMaxWidth(), tint = xgyjTint) {
+                        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("学分概览", style = MaterialTheme.typography.titleSmall, color = xgyjTint)
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                                 Column(Modifier.weight(1f)) {
                                     Text("已获总$hourUnit", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(summary.totalScore, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                    Text(summary.totalScore, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = xgyjTint)
                                 }
                                 if (summary.requiredScore.isNotEmpty()) {
                                     Column(horizontalAlignment = Alignment.End) {
@@ -779,6 +775,9 @@ private fun ScoreProgressRow(
     target: Double,
     valueText: String
 ) {
+    val dark = isSystemInDarkTheme()
+    val successTint = rememberHarmonizedSemantic(CampusSemanticColors.success(dark))
+    val xgyjTint = rememberHarmonizedSemantic(CampusSemanticColors.xgyj(dark))
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
@@ -786,7 +785,7 @@ private fun ScoreProgressRow(
                 Text(
                     statusText,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (isQualified) Color(0xFF2E7D32) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (isQualified) successTint else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(end = 8.dp)
                 )
             }
@@ -794,10 +793,10 @@ private fun ScoreProgressRow(
         }
         if (target > 0) {
             val progress = (earned / target).toFloat().coerceIn(0f, 1f)
-            LinearProgressIndicator(
+            ExpressiveLinearProgress(
                 progress = { progress },
-                color = if (isQualified) Color(0xFF2E7D32) else MaterialTheme.colorScheme.primary,
-                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp))
+                color = if (isQualified) successTint else xgyjTint,
+                modifier = Modifier.fillMaxWidth()
             )
         }
     }
@@ -818,26 +817,17 @@ private fun XgYjActivitiesTab(
     onOpenActivity: (String, String) -> Unit
 ) {
     val focusManager = LocalFocusManager.current
+    val dark = isSystemInDarkTheme()
     Column(Modifier.fillMaxSize()) {
-        OutlinedTextField(
+        SearchCapsuleBar(
             value = searchText,
             onValueChange = onSearchChange,
-            placeholder = { Text("搜索二课活动") },
-            leadingIcon = { Icon(Icons.Default.Search, null) },
-            trailingIcon = {
-                if (searchText.isNotEmpty()) {
-                    IconButton(onClick = { onSearchChange("") }) {
-                        Icon(Icons.Default.Clear, "清空")
-                    }
-                }
-            },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = {
+            placeholder = "搜索二课活动",
+            onSearch = {
                 focusManager.clearFocus()
                 onSearchSubmit()
-            }),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)
+            },
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
         )
 
         PullToRefreshBox(isRefreshing = isLoading, onRefresh = onRefresh, modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -851,17 +841,21 @@ private fun XgYjActivitiesTab(
                 }
                 if (activities.isEmpty() && !isLoading) {
                     item {
-                        Box(Modifier.fillMaxWidth().padding(vertical = 48.dp), contentAlignment = Alignment.Center) {
-                            Text("暂无活动", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+                        EmptyState(
+                            title = "暂无活动",
+                            detail = "试试切换关键词或稍后下拉刷新。",
+                            icon = Icons.Default.AutoAwesome,
+                            tint = CampusSemanticColors.xgyj(dark)
+                        )
                     }
                 } else {
                     items(activities, key = { it.id }) { item ->
-                        ContentCard(modifier = Modifier.fillMaxWidth()) {
-                            Box(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                                XgYjActivityRow(item = item, hourUnit = hourUnit) {
-                                    onOpenActivity(item.id, item.name)
-                                }
+                        ContentCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { onOpenActivity(item.id, item.name) }
+                        ) {
+                            Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                                XgYjActivityRow(item = item, hourUnit = hourUnit)
                             }
                         }
                     }
@@ -893,17 +887,21 @@ private fun XgYjMyActivitiesTab(
             }
             if (myActivities.isEmpty() && !isLoading) {
                 item {
-                    Box(Modifier.fillMaxWidth().padding(vertical = 48.dp), contentAlignment = Alignment.Center) {
-                        Text("还没有报名活动", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    EmptyState(
+                        title = "还没有报名活动",
+                        detail = "去活动广场看看近期可报名的第二课堂活动。",
+                        icon = Icons.Default.AssignmentInd,
+                        tint = CampusSemanticColors.xgyj(isSystemInDarkTheme())
+                    )
                 }
             } else {
                 items(myActivities, key = { it.id }) { item ->
-                    ContentCard(modifier = Modifier.fillMaxWidth()) {
-                        Box(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                            XgYjActivityRow(item = item, hourUnit = hourUnit) {
-                                onOpenActivity(item.id, item.name)
-                            }
+                    ContentCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { onOpenActivity(item.id, item.name) }
+                    ) {
+                        Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                            XgYjActivityRow(item = item, hourUnit = hourUnit)
                         }
                     }
                 }
@@ -933,12 +931,16 @@ private fun XgYjWaitSignTab(
             }
             if (waitSigns.isEmpty() && !isLoading) {
                 item {
-                    Box(Modifier.fillMaxWidth().padding(vertical = 48.dp), contentAlignment = Alignment.Center) {
-                        Text("暂无待签到活动", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    EmptyState(
+                        title = "暂无待签到活动",
+                        detail = "需要签到的已报名活动会出现在这里。",
+                        icon = Icons.Default.Verified,
+                        tint = CampusSemanticColors.xgyj(isSystemInDarkTheme())
+                    )
                 }
             } else {
                 items(waitSigns, key = { it.id }) { item ->
+                    val warnTint = rememberHarmonizedSemantic(CampusSemanticColors.warning(isSystemInDarkTheme()))
                     ContentCard(
                         modifier = Modifier.fillMaxWidth(),
                         onClick = {
@@ -950,7 +952,7 @@ private fun XgYjWaitSignTab(
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Text(item.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 Spacer(Modifier.width(8.dp))
-                                Text(item.signStatusText, style = MaterialTheme.typography.labelMedium, color = Color(0xFFFB8C00))
+                                StatusPill(text = item.signStatusText, color = warnTint)
                             }
                             if (item.startTime.isNotEmpty()) {
                                 Text(item.startTime, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -968,21 +970,20 @@ private fun XgYjWaitSignTab(
 
 @Composable
 private fun XgYjUserCard(info: XgYjUserInfo, fallbackAccount: String?) {
-    ContentCard(modifier = Modifier.fillMaxWidth()) {
+    val xgyjTint = CampusSemanticColors.xgyj(isSystemInDarkTheme())
+    ContentCard(modifier = Modifier.fillMaxWidth(), tint = xgyjTint) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Default.Person, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
-            }
+            SemanticIconBadge(
+                icon = Icons.Default.Person,
+                tint = xgyjTint,
+                size = 44.dp,
+                iconSize = 24.dp,
+                cornerRadius = 16.dp
+            )
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(info.name.ifEmpty { fallbackAccount ?: "同学" }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 val detail = listOf(info.collegeName, info.majorName, info.grade).filter { it.isNotEmpty() }.joinToString(" · ")
@@ -997,14 +998,13 @@ private fun XgYjUserCard(info: XgYjUserInfo, fallbackAccount: String?) {
 @Composable
 private fun XgYjActivityRow(
     item: XgYjActivityItem,
-    hourUnit: String,
-    onClick: () -> Unit
+    hourUnit: String
 ) {
+    val dark = isSystemInDarkTheme()
+    val successTint = rememberHarmonizedSemantic(CampusSemanticColors.success(dark))
+    val xgyjTint = rememberHarmonizedSemantic(CampusSemanticColors.xgyj(dark))
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1017,24 +1017,40 @@ private fun XgYjActivityRow(
                 modifier = Modifier.weight(1f)
             )
             if (item.statusLabel.isNotEmpty()) {
-                val badgeColor = if (item.statusCode == 4) Color(0xFF2E7D32) else MaterialTheme.colorScheme.onSurfaceVariant
+                val badgeColor = if (item.statusCode == 4) successTint else MaterialTheme.colorScheme.onSurfaceVariant
                 XgYjBadge(item.statusLabel, badgeColor)
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        val metaLine = buildAnnotatedString {
+            var hasAny = false
             if (item.classifyName.isNotEmpty()) {
-                Text(item.classifyName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                append(item.classifyName)
+                hasAny = true
             }
             if (item.hoursText.isNotEmpty()) {
-                Text("${item.hoursText} $hourUnit", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                if (hasAny) append(" · ")
+                withStyle(SpanStyle(color = xgyjTint, fontWeight = FontWeight.Medium)) {
+                    append("${item.hoursText} $hourUnit")
+                }
+                hasAny = true
             }
             if (item.organizerName.isNotEmpty()) {
-                Text(item.organizerName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (hasAny) append(" · ")
+                append(item.organizerName)
             }
+        }
+        if (metaLine.isNotEmpty()) {
+            Text(
+                metaLine,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
         val extra = listOf(item.startTime, item.address).filter { it.isNotEmpty() }.joinToString(" · ")
         if (extra.isNotEmpty()) {
-            Text(extra, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(extra, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

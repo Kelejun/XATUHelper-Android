@@ -178,10 +178,15 @@ fun AcademicScreen(
                             else -> null
                         }
                         bannerMsg?.let { msg ->
-                            Surface(
+                            val dark = isSystemInDarkTheme()
+                            val bannerTint = rememberHarmonizedSemantic(
+                                if (chaoxing.authExpired) CampusSemanticColors.warning(dark)
+                                else CampusSemanticColors.onlineStudy(dark)
+                            )
+                            ContentCard(
                                 onClick = onOpenChaoxingSync,
-                                shape = RoundedCornerShape(16.dp),
-                                color = if (chaoxing.authExpired) Color(0xFFEA580C).copy(alpha = 0.14f) else MaterialTheme.colorScheme.secondaryContainer,
+                                tint = bannerTint,
+                                cornerRadius = 16.dp,
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)
                             ) {
                                 Row(
@@ -192,28 +197,29 @@ fun AcademicScreen(
                                     Icon(
                                         if (chaoxing.authExpired) Icons.Default.Warning else Icons.Default.Info,
                                         null,
-                                        tint = if (chaoxing.authExpired) Color(0xFFEA580C) else MaterialTheme.colorScheme.primary
+                                        tint = bannerTint
                                     )
                                     Text(msg, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                                    Text("查看", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                    Text("查看", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = bannerTint)
                                 }
                             }
                         }
                     }
                     reading.error?.let { message ->
-                        ContentCard(
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                            tint = MaterialTheme.colorScheme.error,
-                            cornerRadius = 20.dp
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.errorContainer
                         ) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(message, color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodyMedium)
-                                if (reading.data != null) Text("正在显示上次保存的数据。", style = MaterialTheme.typography.bodySmall)
+                                if (reading.data != null) Text("正在显示上次保存的数据。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f))
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    if (reading.needsLogin) TextButton(onClick = onRelogin) { Text("重新登录") }
-                                    else TextButton(onClick = { model.loadAcademic(kind, scope, true) }, enabled = !reading.loading) { Text("重试") }
+                                    val btnColors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer)
+                                    if (reading.needsLogin) TextButton(onClick = onRelogin, colors = btnColors) { Text("重新登录") }
+                                    else TextButton(onClick = { model.loadAcademic(kind, scope, true) }, enabled = !reading.loading, colors = btnColors) { Text("重试") }
                                     if (!state.isGraduate) {
-                                        TextButton(onClick = onWeb) { Text("在教务网页中查看") }
+                                        TextButton(onClick = onWeb, colors = btnColors) { Text("在教务网页中查看") }
                                     }
                                 }
                             }
@@ -345,41 +351,31 @@ private fun ExamList(
         if (visibleItems.isEmpty()) {
             item {
                 if (hiddenOnlineExamCount > 0) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        EmptyMessage(
-                            "有 $hiddenOnlineExamCount 场线上考试未在此显示",
-                            "当前未开启「考试安排显示线上考试」，仅在日程与待办中展示。"
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Button(onClick = onShowOnlineExams) { Text("显示线上考试") }
-                            OutlinedButton(onClick = { onEditExam(null) }) { Text("添加考试") }
-                        }
-                    }
+                    EmptyState(
+                        title = "有 $hiddenOnlineExamCount 场线上考试未在此显示",
+                        detail = "当前未开启「考试安排显示线上考试」，仅在日程与待办中展示。",
+                        icon = Icons.Default.Description,
+                        tint = examTint,
+                        primaryActionLabel = "显示线上考试",
+                        onPrimaryAction = onShowOnlineExams,
+                        secondaryActionLabel = "添加考试",
+                        onSecondaryAction = { onEditExam(null) }
+                    )
                 } else {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        EmptyMessage(
-                            "还没有考试安排",
-                            if (supportsOfficialExams) {
-                                "学校排考后会出现在这里，也可点击右上角 + 添加四六级或线上考试。"
-                            } else {
-                                "可点击右上角 + 手动添加考试，或同步学习通自动获取线上考试。"
-                            }
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Button(onClick = { onEditExam(null) }) { Text("添加考试") }
-                            if (!supportsOfficialExams && !demo && !chaoxing.isConnected) {
-                                OutlinedButton(onClick = onOpenChaoxingSync) { Text("同步学习通线上考试") }
-                            }
-                        }
-                    }
+                    EmptyState(
+                        title = "还没有考试安排",
+                        detail = if (supportsOfficialExams) {
+                            "学校排考后会出现在这里，也可点击右上角 + 添加四六级或线上考试。"
+                        } else {
+                            "可点击右上角 + 手动添加考试，或同步学习通自动获取线上考试。"
+                        },
+                        icon = Icons.Default.Description,
+                        tint = examTint,
+                        primaryActionLabel = "添加考试",
+                        onPrimaryAction = { onEditExam(null) },
+                        secondaryActionLabel = if (!supportsOfficialExams && !demo && !chaoxing.isConnected) "同步学习通线上考试" else null,
+                        onSecondaryAction = onOpenChaoxingSync
+                    )
                 }
             }
         } else {
@@ -478,7 +474,7 @@ private fun ExamList(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text("已结束 (${completedExams.size} 场)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
-                                    Icon(if (showCompleted) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
+                                    ExpressiveChevron(expanded = showCompleted)
                                 }
                             }
                         }
@@ -516,15 +512,11 @@ private fun ExamList(
 
 @Composable
 private fun ExamTypeBadge(isOnline: Boolean) {
-    val color = if (isOnline) Color(0xFF0D9488) else Color(0xFF5B65DC)
-    Surface(shape = RoundedCornerShape(999.dp), color = color.copy(alpha = 0.14f)) {
-        Text(
-            if (isOnline) "线上" else "自定义",
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-            style = MaterialTheme.typography.labelSmall,
-            color = color
-        )
-    }
+    val dark = isSystemInDarkTheme()
+    val color = rememberHarmonizedSemantic(
+        if (isOnline) CampusSemanticColors.onlineStudy(dark) else CampusSemanticColors.exam(dark)
+    )
+    StatusPill(text = if (isOnline) "线上" else "自定义", color = color)
 }
 
 @Composable
@@ -537,6 +529,9 @@ private fun ExamRow(
     onClick: (() -> Unit)? = null,
     onToggleOnlineCompleted: (() -> Unit)? = null
 ) {
+    val dark = isSystemInDarkTheme()
+    val examTint = rememberHarmonizedSemantic(CampusSemanticColors.exam(dark))
+    val onlineStudyTint = rememberHarmonizedSemantic(CampusSemanticColors.onlineStudy(dark))
     val exam = item.exam
     Surface(
         shape = shape,
@@ -570,7 +565,8 @@ private fun ExamRow(
                             remaining,
                             modifier = Modifier.testTag("examCountdown:${exam.id}"),
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (muted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (muted) MaterialTheme.colorScheme.onSurfaceVariant else examTint
                         )
                     }
                 }
@@ -588,7 +584,8 @@ private fun ExamRow(
             if (onToggleOnlineCompleted != null) {
                 DeadlineCheckCircle(
                     checked = item.isCompleted,
-                    accent = Color(0xFF0D9488),
+                    accent = onlineStudyTint,
+                    uncheckedTint = onlineStudyTint.copy(alpha = 0.8f),
                     onToggle = onToggleOnlineCompleted
                 )
             }
@@ -665,15 +662,11 @@ private fun GradeList(page: GradePage, scope: String, fetchedAt: Long, isGraduat
             }
         }
         item {
-            OutlinedTextField(
+            SearchCapsuleBar(
                 value = search,
                 onValueChange = { search = it },
-                singleLine = true,
-                shape = CircleShape,
-                placeholder = { Text("搜索课程或课程号") },
-                leadingIcon = { Icon(Icons.Default.Search, null) },
-                trailingIcon = if (search.isNotBlank()) ({ IconButton(onClick = { search = "" }) { Icon(Icons.Default.Close, "清除") } }) else null,
-                modifier = Modifier.fillMaxWidth().testTag("gradeSearch")
+                placeholder = "搜索课程或课程号",
+                modifier = Modifier.testTag("gradeSearch")
             )
         }
         if (filtered.isEmpty()) {
@@ -719,7 +712,7 @@ private fun GradeList(page: GradePage, scope: String, fetchedAt: Long, isGraduat
                                             Text(
                                                 grade.score.ifEmpty { "未公布" },
                                                 style = MaterialTheme.typography.titleLarge,
-                                                color = MaterialTheme.colorScheme.primary,
+                                                color = rememberHarmonizedSemantic(gradeTint),
                                                 fontWeight = FontWeight.SemiBold
                                             )
                                             if (grade.gpa.isNotBlank()) {
@@ -728,20 +721,19 @@ private fun GradeList(page: GradePage, scope: String, fetchedAt: Long, isGraduat
                                         }
                                     }
                                     if (grade.parts.isNotEmpty()) {
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                             Text(
                                                 if (expanded) "收起分项成绩" else "分项成绩",
                                                 style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.primary
+                                                color = rememberHarmonizedSemantic(gradeTint)
                                             )
-                                            Icon(
-                                                if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                                null,
-                                                Modifier.size(16.dp),
-                                                tint = MaterialTheme.colorScheme.primary
+                                            ExpressiveChevron(
+                                                expanded = expanded,
+                                                tint = rememberHarmonizedSemantic(gradeTint),
+                                                modifier = Modifier.size(18.dp)
                                             )
                                         }
-                                        Reveal(expanded) {
+                                        ExpressiveExpandVisibility(expanded) {
                                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                                 grade.parts.forEach { part ->
                                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -820,21 +812,19 @@ private fun PlanList(plan: StudyPlan, catalog: List<CourseInfo>, warning: String
         if (warning != null) item { InfoPanel(warning) }
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
+                SearchCapsuleBar(
                     value = query,
                     onValueChange = { query = it },
-                    shape = CircleShape,
-                    placeholder = { Text("搜索计划课程") },
-                    leadingIcon = { Icon(Icons.Default.Search, null) },
-                    singleLine = true,
+                    placeholder = "搜索计划课程",
                     modifier = Modifier.weight(1f).testTag("planSearch")
                 )
                 Box {
-                    FilterChip(
+                    SemanticFilterPill(
+                        label = if (term.isBlank()) "学期" else "第${term}学期",
                         selected = term.isNotBlank(),
-                        onClick = { termMenu = true },
-                        label = { Text(if (term.isBlank()) "学期" else "第${term}学期") },
-                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, null, Modifier.size(18.dp)) }
+                        tint = planTint,
+                        leadingIcon = Icons.Default.ArrowDropDown,
+                        onClick = { termMenu = true }
                     )
                     DropdownMenu(termMenu, { termMenu = false }) {
                         DropdownMenuItem(text = { Text("全部开课学期") }, onClick = { term = ""; termMenu = false })
@@ -867,22 +857,26 @@ private fun PlanList(plan: StudyPlan, catalog: List<CourseInfo>, warning: String
 
 @Composable
 private fun PlanModule(section: PlanSection, byCode: Map<String, CourseInfo>, byName: Map<String, CourseInfo>) {
+    val dark = isSystemInDarkTheme()
+    val harmonizedPlan = rememberHarmonizedSemantic(CampusSemanticColors.plan(dark))
     var expanded by rememberSaveable(section.id) { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         ContentCard(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(section.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-                    Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    ExpressiveChevron(expanded = expanded)
                 }
                 Text("${number(section.earned)} / ${number(section.required)} 学分 · ${section.allCourses().size} 门课程", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                LinearProgressIndicator(
+                ExpressiveLinearProgress(
                     progress = { if (section.required > 0) (section.earned / section.required).toFloat().coerceIn(0f, 1f) else 0f },
-                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(999.dp))
+                    modifier = Modifier.fillMaxWidth(),
+                    color = harmonizedPlan,
+                    trackColor = harmonizedPlan.copy(alpha = 0.16f)
                 )
             }
         }
-        Reveal(expanded) {
+        ExpressiveExpandVisibility(expanded) {
             Column(Modifier.padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (section.courses.isNotEmpty()) {
                     GroupedSection {
@@ -899,6 +893,8 @@ private fun PlanModule(section: PlanSection, byCode: Map<String, CourseInfo>, by
 
 @Composable
 private fun PlanCourseRow(course: PlanCourse, info: CourseInfo?, shape: androidx.compose.ui.graphics.Shape) {
+    val dark = isSystemInDarkTheme()
+    val harmonizedPlan = rememberHarmonizedSemantic(CampusSemanticColors.plan(dark))
     Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
@@ -920,7 +916,7 @@ private fun PlanCourseRow(course: PlanCourse, info: CourseInfo?, shape: androidx
                     if (course.score.isNotBlank()) course.score else if (course.passed) "已通过" else "未完成",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (course.passed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (course.passed) harmonizedPlan else MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text("${number(course.earned)}/${number(course.required)} 学分", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

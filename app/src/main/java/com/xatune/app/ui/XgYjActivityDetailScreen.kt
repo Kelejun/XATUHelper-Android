@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -77,7 +78,9 @@ fun XgYjActivityDetailScreen(
     val webUrl = currentDetail?.webRoute ?: "https://win.9xueqi.com/#/ActivityShow/$activityId"
     val pageTitle = currentDetail?.name ?: initialTitle
 
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             TopAppBar(
                 title = { Text(pageTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -93,7 +96,8 @@ fun XgYjActivityDetailScreen(
                     IconButton(onClick = { onOpenWeb(pageTitle, webUrl) }) {
                         Icon(Icons.Default.Language, "在网页中打开")
                     }
-                }
+                },
+                scrollBehavior = scrollBehavior
             )
         }
     ) { padding ->
@@ -133,24 +137,32 @@ fun XgYjActivityDetailScreen(
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         item {
-                            ContentCard(modifier = Modifier.fillMaxWidth()) {
+                            val dark = androidx.compose.foundation.isSystemInDarkTheme()
+                            val xgyjTint = rememberHarmonizedSemantic(CampusSemanticColors.xgyj(dark))
+                            val hoursTint = rememberHarmonizedSemantic(CampusSemanticColors.electricity(dark))
+                            val successTint = rememberHarmonizedSemantic(CampusSemanticColors.success(dark))
+                            ContentCard(modifier = Modifier.fillMaxWidth(), tint = xgyjTint) {
                                 Column(
-                                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(20.dp),
                                     verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     if (d.logo.startsWith("http")) {
                                         ActivityCoverImage(d.logo)
                                     }
                                     Text(d.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    @OptIn(ExperimentalLayoutApi::class)
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
                                         if (d.classifyName.isNotEmpty()) {
-                                            XgYjBadge(d.classifyName, MaterialTheme.colorScheme.primary)
+                                            XgYjBadge(d.classifyName, xgyjTint)
                                         }
                                         if (d.hoursText.isNotEmpty()) {
-                                            XgYjBadge("${d.hoursText} $hourUnit", Color(0xFFE67E22))
+                                            XgYjBadge("${d.hoursText} $hourUnit", hoursTint)
                                         }
                                         if (d.applyStatus != null) {
-                                            XgYjBadge("已报名", Color(0xFF2E7D32))
+                                            XgYjBadge("已报名", successTint)
                                         }
                                     }
                                 }
@@ -371,40 +383,8 @@ private fun ActivityCoverImage(url: String) {
 }
 
 @Composable
-private fun DetailInfoRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.Top
-    ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(72.dp)
-        )
-        Text(
-            value,
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.weight(1f)
-        )
-    }
-}
-
-@Composable
 internal fun XgYjBadge(text: String, color: Color) {
-    Surface(
-        color = color.copy(alpha = 0.12f),
-        shape = RoundedCornerShape(999.dp)
-    ) {
-        Text(
-            text = text,
-            color = color,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-        )
-    }
+    StatusPill(text = text, color = color)
 }
 
 private fun formatTimeRange(start: String, end: String): String = when {

@@ -3,6 +3,7 @@ package com.xatune.app.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -319,30 +320,17 @@ fun FreeClassroomScreen(
                 .fillMaxSize()
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
-                OutlinedTextField(
+                SearchCapsuleBar(
                     value = searchText,
                     onValueChange = { searchText = it },
-                    placeholder = { Text("筛选教室名称、教学楼或设备配置") },
-                    singleLine = true,
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (searchText.isNotEmpty()) {
-                            IconButton(onClick = { searchText = "" }) {
-                                Icon(Icons.Default.Close, contentDescription = "清除")
-                            }
-                        }
-                    },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                    placeholder = "筛选教室名称、教学楼或设备配置",
+                    onSearch = { focusManager.clearFocus() },
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
                 )
 
                 LazyRow(
                     modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -409,7 +397,7 @@ fun FreeClassroomScreen(
 
                 LazyRow(
                     modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -493,7 +481,7 @@ fun FreeClassroomScreen(
                 if (availableBuildings.isNotEmpty()) {
                     LazyRow(
                         modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -547,7 +535,7 @@ fun FreeClassroomScreen(
                         !isLoading && errorMessage == null && filteredItems.isEmpty() && currentResult != null -> {
                             LazyColumn(
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 item(key = "summary_empty") {
@@ -568,47 +556,20 @@ fun FreeClassroomScreen(
                                     )
                                 }
                                 item(key = "empty_state") {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 48.dp, horizontal = 16.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Column(
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.MeetingRoom,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(40.dp)
-                                            )
-                                            Text(
-                                                text = if (hasLocalFilters) "没有符合筛选条件的空教室" else "当前时段暂无空闲教室",
-                                                style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.SemiBold
-                                            )
-                                            Text(
-                                                text = if (hasLocalFilters) "可以放宽楼栋、类型或座位数筛选。" else "试试切换其他节次、日期或校区。",
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                            if (hasLocalFilters) {
-                                                Spacer(Modifier.height(4.dp))
-                                                Button(
-                                                    onClick = {
-                                                        selectedBuilding = ""
-                                                        selectedType = ""
-                                                        minSeats = 0
-                                                        searchText = ""
-                                                    }
-                                                ) {
-                                                    Text("清除筛选")
-                                                }
-                                            }
-                                        }
-                                    }
+                                    EmptyState(
+                                        title = if (hasLocalFilters) "没有符合筛选条件的空教室" else "当前时段暂无空闲教室",
+                                        detail = if (hasLocalFilters) "可以放宽楼栋、类型或座位数筛选。" else "试试切换其他节次、日期或校区。",
+                                        icon = Icons.Default.MeetingRoom,
+                                        tint = CampusSemanticColors.freeClassroom(isSystemInDarkTheme()),
+                                        primaryActionLabel = if (hasLocalFilters) "清除筛选" else null,
+                                        onPrimaryAction = if (hasLocalFilters) ({
+                                            selectedBuilding = ""
+                                            selectedType = ""
+                                            minSeats = 0
+                                            searchText = ""
+                                        }) else null,
+                                        modifier = Modifier.padding(top = 12.dp)
+                                    )
                                 }
                             }
                         }
@@ -616,7 +577,7 @@ fun FreeClassroomScreen(
                         else -> {
                             LazyColumn(
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 errorMessage?.let { error ->
@@ -857,47 +818,15 @@ private fun FreeClassroomChip(
     leadingIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     onClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(999.dp)
-    Surface(
-        shape = shape,
-        color = if (selected) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLow
-        },
-        modifier = Modifier
-            .clip(shape)
-            .clickable(onClick = onClick)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            leadingIcon?.let { icon ->
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = if (selected) {
-                        MaterialTheme.colorScheme.onPrimary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier.size(14.dp)
-                )
-            }
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (selected) {
-                    MaterialTheme.colorScheme.onPrimary
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                }
-            )
-        }
-    }
+    val dark = isSystemInDarkTheme()
+    val tint = if (title == "全部楼栋") MaterialTheme.colorScheme.primary else CampusSemanticColors.freeClassroom(dark)
+    SemanticFilterPill(
+        label = title,
+        selected = selected,
+        tint = tint,
+        leadingIcon = leadingIcon,
+        onClick = onClick
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -920,11 +849,11 @@ private fun CustomTimePanel(
     var showEndMenu by remember { mutableStateOf(false) }
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .padding(horizontal = 20.dp, vertical = 6.dp)
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
@@ -1056,9 +985,10 @@ private fun PeriodDropdownChip(
     text: String,
     onClick: () -> Unit
 ) {
+    val freeTint = rememberHarmonizedSemantic(CampusSemanticColors.freeClassroom(isSystemInDarkTheme()))
     Surface(
         shape = RoundedCornerShape(8.dp),
-        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+        color = freeTint.copy(alpha = 0.14f),
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
@@ -1072,12 +1002,12 @@ private fun PeriodDropdownChip(
                 text = text,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.primary
+                color = freeTint
             )
             Icon(
                 imageVector = Icons.Default.UnfoldMore,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = freeTint,
                 modifier = Modifier.size(16.dp)
             )
         }
@@ -1093,7 +1023,7 @@ private fun FreeClassroomErrorBanner(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.errorContainer,
         modifier = modifier.fillMaxWidth()
     ) {
@@ -1114,12 +1044,13 @@ private fun FreeClassroomErrorBanner(
                 color = MaterialTheme.colorScheme.onErrorContainer,
                 modifier = Modifier.weight(1f)
             )
+            val btnColors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer)
             if (needsLogin) {
-                TextButton(onClick = onRelogin) {
+                TextButton(onClick = onRelogin, colors = btnColors) {
                     Text("重新登录")
                 }
             } else {
-                TextButton(onClick = onRetry) {
+                TextButton(onClick = onRetry, colors = btnColors) {
                     Text("重试")
                 }
             }
@@ -1200,28 +1131,30 @@ private fun ActiveFilterPill(
     title: String,
     onClear: () -> Unit
 ) {
-    val shape = RoundedCornerShape(999.dp)
+    val freeTint = rememberHarmonizedSemantic(CampusSemanticColors.freeClassroom(isSystemInDarkTheme()))
+    val shape = CircleShape
     Surface(
         shape = shape,
-        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+        color = freeTint.copy(alpha = if (isSystemInDarkTheme()) 0.22f else 0.14f),
         modifier = Modifier
             .clip(shape)
             .clickable(onClick = onClear)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary
+                fontWeight = FontWeight.Medium,
+                color = freeTint
             )
             Icon(
                 imageVector = Icons.Default.Close,
                 contentDescription = "移除筛选",
-                tint = MaterialTheme.colorScheme.primary,
+                tint = freeTint,
                 modifier = Modifier.size(12.dp)
             )
         }
@@ -1233,6 +1166,7 @@ private fun BuildingSectionHeader(
     building: String,
     count: Int
 ) {
+    val freeTint = rememberHarmonizedSemantic(CampusSemanticColors.freeClassroom(isSystemInDarkTheme()))
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1243,7 +1177,7 @@ private fun BuildingSectionHeader(
             text = building,
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary,
+            color = freeTint,
             modifier = Modifier.weight(1f)
         )
         Text(
