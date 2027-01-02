@@ -974,7 +974,7 @@ private fun ScheduleItemDetailContent(
                         cornerRadius = 999.dp,
                         borderColor = accent,
                         contentColor = accent,
-                        modifier = Modifier.fillMaxWidth().height(44.dp)
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
                     ) {
                         Icon(Icons.Default.CheckCircle, null, tint = accent, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))

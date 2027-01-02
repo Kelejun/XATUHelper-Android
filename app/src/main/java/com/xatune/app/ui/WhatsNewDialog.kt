@@ -336,7 +336,7 @@ private fun WhatsNewOverviewContent(
                 AppSecondaryButton(
                     onClick = onShowChangelog,
                     cornerRadius = 24.dp,
-                    modifier = Modifier.weight(1f).height(46.dp).testTag("whatsNewFullChangelog")
+                    modifier = Modifier.weight(1f).heightIn(min = 46.dp).testTag("whatsNewFullChangelog")
                 ) {
                     Icon(Icons.Default.Description, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.onSecondaryVariant)
                     Spacer(Modifier.width(6.dp))
@@ -346,11 +346,13 @@ private fun WhatsNewOverviewContent(
                 Button(
                     onClick = onOpenSupport,
                     cornerRadius = 24.dp,
+                    minHeight = 46.dp,
+                    insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     colors = ButtonDefaults.buttonColors(
                         color = heartColor.copy(alpha = if (isSystemInDarkTheme()) 0.22f else 0.14f),
                         contentColor = heartColor
                     ),
-                    modifier = Modifier.weight(1f).height(46.dp).testTag("whatsNewSupport")
+                    modifier = Modifier.weight(1f).heightIn(min = 46.dp).testTag("whatsNewSupport")
                 ) {
                     Icon(Icons.Default.Favorite, null, Modifier.size(18.dp), tint = heartColor)
                     Spacer(Modifier.width(6.dp))

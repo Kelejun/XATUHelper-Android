@@ -1528,15 +1528,17 @@ private data class ScheduleEditorRequest(
                                     )
                                 },
                                 cornerRadius = 24.dp,
+                                minHeight = 44.dp,
+                                insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     color = courseTint.copy(alpha = if (dark) 0.22f else 0.14f),
                                     contentColor = courseTint
                                 ),
-                                modifier = Modifier.fillMaxWidth().height(44.dp).testTag("courseAddHomeworkButton")
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).testTag("courseAddHomeworkButton")
                             ) {
                                 Icon(Icons.Default.Checklist, null, Modifier.size(18.dp), tint = courseTint)
                                 Spacer(Modifier.width(8.dp))
-                                Text("为此课程添加作业 / 待办", fontWeight = FontWeight.SemiBold, color = courseTint)
+                                Text("为此课程添加作业 / 待办", style = MiuixTheme.textStyles.body1, fontWeight = FontWeight.SemiBold, color = courseTint)
                             }
                         }
                     }
@@ -1597,6 +1599,8 @@ private data class ScheduleEditorRequest(
                                 dismiss()
                             },
                             cornerRadius = 24.dp,
+                            minHeight = 44.dp,
+                            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                             colors = ButtonDefaults.buttonColors(
                                 color = MiuixTheme.colorScheme.errorContainer,
                                 contentColor = MiuixTheme.colorScheme.error
@@ -1627,6 +1631,8 @@ private data class ScheduleEditorRequest(
                                 dismiss()
                             },
                             cornerRadius = 24.dp,
+                            minHeight = 44.dp,
+                            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                             colors = ButtonDefaults.buttonColors(
                                 color = MiuixTheme.colorScheme.errorContainer,
                                 contentColor = MiuixTheme.colorScheme.error

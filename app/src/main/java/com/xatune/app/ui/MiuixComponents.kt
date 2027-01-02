@@ -395,7 +395,8 @@ fun AppPrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     cornerRadius: Dp = ButtonDefaults.CornerRadius,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 11.dp),
+    minHeight: Dp = 44.dp,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
     content: @Composable RowScope.() -> Unit
 ) {
     Button(
@@ -403,6 +404,7 @@ fun AppPrimaryButton(
         modifier = modifier,
         enabled = enabled,
         cornerRadius = cornerRadius,
+        minHeight = minHeight,
         colors = ButtonDefaults.buttonColorsPrimary(),
         insideMargin = contentPadding,
         content = content
@@ -418,7 +420,8 @@ fun AppSecondaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     cornerRadius: Dp = ButtonDefaults.CornerRadius,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 11.dp),
+    minHeight: Dp = 44.dp,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
     content: @Composable RowScope.() -> Unit
 ) {
     Button(
@@ -426,6 +429,7 @@ fun AppSecondaryButton(
         modifier = modifier,
         enabled = enabled,
         cornerRadius = cornerRadius,
+        minHeight = minHeight,
         colors = ButtonDefaults.buttonColors(),
         insideMargin = contentPadding,
         content = content
@@ -443,7 +447,7 @@ fun AppOutlinedButton(
     cornerRadius: Dp = 14.dp,
     borderColor: Color = MiuixTheme.colorScheme.outline,
     contentColor: Color = MiuixTheme.colorScheme.onSurface,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 9.dp),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
     content: @Composable RowScope.() -> Unit
 ) {
     Surface(
