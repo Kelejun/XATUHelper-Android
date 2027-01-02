@@ -47,6 +47,7 @@ private data class FocusCourseInfo(
 internal fun HomeScreen(
     state: UiState,
     model: HelperViewModel,
+    isActive: Boolean = true,
     onTable: () -> Unit,
     onOpenTimetableTab: () -> Unit,
     onOpenSchedule: (ScheduleDisplayMode) -> Unit,
@@ -63,7 +64,8 @@ internal fun HomeScreen(
 ) {
     val dark = isSystemInDarkTheme()
     var now by remember { mutableStateOf(ZonedDateTime.now(SchoolZone)) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(isActive) {
+        if (!isActive) return@LaunchedEffect
         while (true) {
             now = ZonedDateTime.now(SchoolZone)
             delay(30_000)

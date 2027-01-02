@@ -24,9 +24,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
@@ -102,6 +105,95 @@ internal fun <T> ExpressiveTabContent(
         label = label
     ) { state ->
         content(state)
+    }
+}
+
+/**
+ * Lazy-mounts each tab on first visit and keeps visited tabs alive in composition across
+ * switches. Inactive settled tabs are neither measured nor placed (zero draw, touch, or
+ * semantics overhead), while transitions use a lightweight GPU-only cross-fade without
+ * rescaling offscreen backdrop layers.
+ */
+@Composable
+internal fun <T> CachedTabHost(
+    targetState: T,
+    resetKey: Any? = Unit,
+    modifier: Modifier = Modifier,
+    backgroundColor: Color = MiuixTheme.colorScheme.surface,
+    content: @Composable (state: T, isActive: Boolean) -> Unit
+) {
+    val visited = remember(resetKey) { mutableStateListOf(targetState) }
+    if (targetState !in visited) {
+        visited.add(targetState)
+    }
+
+    var settledState by remember(resetKey) { mutableStateOf(targetState) }
+    var outgoingState by remember(resetKey) { mutableStateOf<T?>(null) }
+    val enterAlpha = remember(resetKey) { Animatable(1f) }
+
+    LaunchedEffect(resetKey, targetState) {
+        if (settledState != targetState) {
+            outgoingState = settledState
+            enterAlpha.snapTo(0f)
+            settledState = targetState
+            enterAlpha.animateTo(1f, tween(130, easing = AppMotion.Easing))
+            outgoingState = null
+        }
+    }
+
+    // While targetState just changed and LaunchedEffect has not started yet,
+    // keep settledState visible underneath and hold targetState at alpha 0f to prevent a 1-frame flash.
+    val activeOutgoing = outgoingState ?: settledState.takeIf { it != targetState }
+    val orderedVisited = visited.toList()
+
+    Layout(
+        modifier = modifier,
+        content = {
+            orderedVisited.forEach { tabKey ->
+                key(tabKey) {
+                    val isActive = tabKey == targetState
+                    val isFadingIn = isActive && activeOutgoing != null
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(
+                                if (isFadingIn) {
+                                    Modifier
+                                        .background(backgroundColor)
+                                        .graphicsLayer {
+                                            alpha = if (settledState == targetState) enterAlpha.value else 0f
+                                        }
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .then(if (!isActive) Modifier.clearAndSetSemantics { } else Modifier)
+                    ) {
+                        content(tabKey, isActive)
+                    }
+                }
+            }
+        }
+    ) { measurables, constraints ->
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val childConstraints = constraints.copy(minWidth = width, minHeight = height)
+        var outgoingPlaceable: Placeable? = null
+        var activePlaceable: Placeable? = null
+
+        orderedVisited.forEachIndexed { index, tabKey ->
+            if (index >= measurables.size) return@forEachIndexed
+            when (tabKey) {
+                targetState -> activePlaceable = measurables[index].measure(childConstraints)
+                activeOutgoing -> outgoingPlaceable = measurables[index].measure(childConstraints)
+                // Inactive & settled tabs: skip measure & place completely.
+            }
+        }
+
+        layout(width, height) {
+            outgoingPlaceable?.placeRelative(0, 0)
+            activePlaceable?.placeRelative(0, 0)
+        }
     }
 }
 

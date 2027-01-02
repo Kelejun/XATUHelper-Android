@@ -85,7 +85,8 @@ fun ScheduleScreen(
     val scope = rememberCoroutineScope()
 
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(isActive) {
+        if (!isActive) return@LaunchedEffect
         while (true) {
             nowMillis = System.currentTimeMillis()
             delay(30_000)

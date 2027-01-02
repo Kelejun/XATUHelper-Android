@@ -16,16 +16,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowDialog
 import top.yukonga.miuix.kmp.window.WindowListPopup
@@ -38,6 +43,25 @@ import java.time.ZoneOffset
  * Extra bottom clearance reserved for the floating [GlassNavigationBar] on the main tabs.
  */
 val LocalMainBottomBarPadding = compositionLocalOf { 0.dp }
+
+private class SolidColorBackdrop(private val color: Color) : Backdrop {
+    override val isCoordinatesDependent: Boolean = false
+    override fun DrawScope.drawBackdrop(
+        density: Density,
+        coordinates: LayoutCoordinates?,
+        layerBlock: (GraphicsLayerScope.() -> Unit)?,
+        blurPadding: Float
+    ) {
+        drawRect(color)
+    }
+}
+
+/**
+ * Lightweight solid-color [Backdrop] that avoids recording a full-screen offscreen layer
+ * when a glass control sits over a static opaque background.
+ */
+@Composable
+fun rememberSolidColorBackdrop(color: Color): Backdrop = remember(color) { SolidColorBackdrop(color) }
 
 /**
  * Miuix replacement for Material 3 AlertDialog using WindowDialog.
@@ -122,6 +146,9 @@ fun AppDropdownMenu(
     maxHeight: Dp? = 360.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    var everOpened by remember { mutableStateOf(expanded) }
+    if (expanded) everOpened = true
+    if (!everOpened) return
     WindowListPopup(
         show = expanded,
         popupModifier = modifier,

@@ -34,10 +34,14 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+
+private val CourseCardShape = RoundedCornerShape(12.dp)
 
 @Composable internal fun TimetableScreen(
     state: UiState,
     model: HelperViewModel,
+    isActive: Boolean = true,
     onCourse: (CourseDetailTarget) -> Unit,
     onDualSelect: (DualSlotSelection) -> Unit,
     onGroupSelect: (GroupGridRun) -> Unit,
@@ -49,7 +53,16 @@ import java.time.format.DateTimeFormatter
     val showWeekend = state.showWeekend
     var weeksOpen by remember { mutableStateOf(false) }
     val pager = rememberPagerState(initialPage = state.week - 1, pageCount = { 30 })
-    LaunchedEffect(state.week) { if (pager.currentPage != state.week - 1) pager.animateScrollToPage(state.week - 1, animationSpec = tween(AppMotion.EnterMillis, easing = AppMotion.Easing)) }
+    LaunchedEffect(state.week, isActive) {
+        val target = (state.week - 1).coerceIn(0, 29)
+        if (pager.currentPage != target) {
+            if (isActive) {
+                pager.animateScrollToPage(target, animationSpec = tween(AppMotion.EnterMillis, easing = AppMotion.Easing))
+            } else {
+                pager.scrollToPage(target)
+            }
+        }
+    }
     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.distinctUntilChanged().collect { model.changeWeek(it + 1) } }
     val isCurrentSemester = state.selectedSemester == state.currentSemester
     val currentWeekNumber = state.table?.parsedMonday()?.let { weekOf(it, schoolToday()) }
@@ -284,8 +297,12 @@ import java.time.format.DateTimeFormatter
             HorizontalPager(state = pager, modifier = Modifier.weight(1f).testTag("weekPager"), key = { it }) { page ->
                 val targetWeek = page + 1
                 val monday = baseMonday?.plusWeeks(page.toLong())
-                val active = remember(state.selectedParticipantIds, state.peerTimetables, state.table, targetWeek, state.hideRemoteCourses) {
-                    participantsForWeek(state, targetWeek)
+                val active = if (targetWeek == state.week) {
+                    currentParticipants
+                } else {
+                    remember(state.selectedParticipantIds, state.peerTimetables, state.table, targetWeek, state.hideRemoteCourses) {
+                        participantsForWeek(state, targetWeek)
+                    }
                 }
                 Box(Modifier.fillMaxSize().then(if (page == pager.currentPage) Modifier else Modifier.clearAndSetSemantics { })) {
                     when {
@@ -365,6 +382,22 @@ import java.time.format.DateTimeFormatter
     val blockGroups = remember(visibleBlocks) { groupOverlappingBlocks(visibleBlocks) }
     val periods = remember(visibleBlocks) { maxOf(visibleBlocks.maxOfOrNull { it.end } ?: 0, 4) }
     val compactText = remember { PlatformTextStyle(includeFontPadding = false) }
+    val todayDate = remember(monday) { schoolToday() }
+    val todayColumnIndex = remember(monday, days, todayDate) {
+        if (monday == null) -1 else {
+            val diff = ChronoUnit.DAYS.between(monday, todayDate).toInt()
+            if (diff in 0 until days) diff else -1
+        }
+    }
+    val monthNumStyle = remember(compactText) { TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, platformStyle = compactText) }
+    val monthUnitStyle = remember(compactText) { TextStyle(fontSize = 9.5.sp, fontWeight = FontWeight.Normal, platformStyle = compactText) }
+    val weekdayNormalStyle = remember(compactText) { TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Normal, platformStyle = compactText) }
+    val weekdayTodayStyle = remember(compactText) { TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, platformStyle = compactText) }
+    val dateNormalStyle = remember(compactText) { TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Normal, platformStyle = compactText) }
+    val dateCrossMonthStyle = remember(compactText) { TextStyle(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, platformStyle = compactText) }
+    val dateTodayStyle = remember(compactText) { TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, platformStyle = compactText) }
+    val periodNumStyle = remember(compactText) { TextStyle(fontSize = 11.5.sp, fontWeight = FontWeight.Medium, platformStyle = compactText) }
+    val periodTimeStyle = remember(compactText) { TextStyle(fontSize = 7.5.sp, lineHeight = 9.sp, platformStyle = compactText) }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val dayWidth = (maxWidth - gutter) / days
@@ -391,21 +424,21 @@ import java.time.format.DateTimeFormatter
                         ) {
                             Text(
                                 "${monday.monthValue}",
-                                style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, platformStyle = compactText),
+                                style = monthNumStyle,
                                 color = MiuixTheme.colorScheme.onSurface
                             )
                             Text(
                                 "月",
-                                style = TextStyle(fontSize = 9.5.sp, fontWeight = FontWeight.Normal, platformStyle = compactText),
+                                style = monthUnitStyle,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                             )
                         }
                     }
                 }
+                val mondayMonth = monday?.monthValue
                 repeat(days) { day ->
-                    val mondayMonth = monday?.monthValue
                     val date = monday?.plusDays(day.toLong())
-                    val today = date == schoolToday()
+                    val today = day == todayColumnIndex
                     val isCrossMonthFirstDay = date != null && date.dayOfMonth == 1 && date.monthValue != mondayMonth
                     Column(
                         Modifier.width(dayWidth).fillMaxHeight(),
@@ -414,22 +447,18 @@ import java.time.format.DateTimeFormatter
                     ) {
                         Text(
                             "一二三四五六日"[day].toString(),
-                            style = TextStyle(fontSize = 11.sp, fontWeight = if (today) FontWeight.SemiBold else FontWeight.Normal, platformStyle = compactText),
+                            style = if (today) weekdayTodayStyle else weekdayNormalStyle,
                             color = if (today) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary
                         )
                         if (date != null) {
                             Spacer(Modifier.height(1.dp))
                             Text(
                                 if (isCrossMonthFirstDay) "${date.monthValue}月" else "${date.dayOfMonth}",
-                                style = TextStyle(
-                                    fontSize = if (isCrossMonthFirstDay) 11.5.sp else 14.sp,
-                                    fontWeight = when {
-                                        today -> FontWeight.Bold
-                                        isCrossMonthFirstDay -> FontWeight.SemiBold
-                                        else -> FontWeight.Normal
-                                    },
-                                    platformStyle = compactText
-                                ),
+                                style = when {
+                                    today -> dateTodayStyle
+                                    isCrossMonthFirstDay -> dateCrossMonthStyle
+                                    else -> dateNormalStyle
+                                },
                                 maxLines = 1,
                                 softWrap = false,
                                 color = if (today) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface
@@ -453,7 +482,7 @@ import java.time.format.DateTimeFormatter
                         val g = gutter.toPx(); val step = row.toPx(); val dayW = dayWidth.toPx()
                         drawRect(color = axisBg, topLeft = androidx.compose.ui.geometry.Offset.Zero, size = androidx.compose.ui.geometry.Size(g, size.height))
                         for (d in 0 until days) {
-                            val isToday = monday?.plusDays(d.toLong()) == schoolToday()
+                            val isToday = d == todayColumnIndex
                             val fill = when {
                                 isToday -> todayTint
                                 d >= 5 -> weekendTint
@@ -481,10 +510,10 @@ import java.time.format.DateTimeFormatter
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            Text("${index + 1}", style = TextStyle(fontSize = 11.5.sp, fontWeight = FontWeight.Medium, platformStyle = compactText), color = MiuixTheme.colorScheme.onSurface)
+                            Text("${index + 1}", style = periodNumStyle, color = MiuixTheme.colorScheme.onSurface)
                             Text(
                                 startLabel.replace("/", "/\n"),
-                                style = TextStyle(fontSize = 7.5.sp, lineHeight = 9.sp, platformStyle = compactText),
+                                style = periodTimeStyle,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                 modifier = Modifier.fillMaxWidth().testTag("periodStart${index + 1}").semantics { contentDescription = startLabel }
@@ -497,15 +526,14 @@ import java.time.format.DateTimeFormatter
                             val conflictBg = warnTint.copy(alpha = if (dark) 0.24f else 0.16f)
                             val conflictAccent = warnTint
                             val conflictContent = MiuixTheme.colorScheme.onSurface
-                            Surface(
-                                onClick = { onCourses(group.blocks) },
-                                shape = RoundedCornerShape(12.dp),
-                                color = conflictBg,
-                                contentColor = conflictContent,
+                            Box(
                                 modifier = Modifier
                                     .offset(x = gutter + dayWidth * (group.day - 1) + 2.dp, y = row * (group.start - 1) + 2.dp)
                                     .width(dayWidth - 4.dp)
                                     .height(row * (group.end - group.start + 1) - 4.dp)
+                                    .clip(CourseCardShape)
+                                    .background(conflictBg)
+                                    .clickable { onCourses(group.blocks) }
                                     .semantics { contentDescription = "${group.blocks.size} 门课冲突，周${weekdayLabelFor(group.day)} 第 ${group.start}–${group.end} 节" }
                             ) {
                                 Column(
@@ -522,6 +550,7 @@ import java.time.format.DateTimeFormatter
                                     Spacer(Modifier.height(3.dp))
                                     Text(
                                         "${group.blocks.size} 门课冲突",
+                                        color = conflictContent,
                                         fontSize = 10.5.sp,
                                         lineHeight = 13.sp,
                                         fontWeight = FontWeight.SemiBold,
@@ -535,40 +564,39 @@ import java.time.format.DateTimeFormatter
                             val block = group.blocks.first()
                             val color = CoursePalette.colorFor(block, courseColors, dark)
                             val shortRoom = block.room.substringBefore('(').substringBefore('（')
-                            Surface(
-                                onClick = { onCourses(listOf(block)) },
-                                shape = RoundedCornerShape(12.dp),
-                                color = color.background,
-                                contentColor = color.content,
+                            Box(
                                 modifier = Modifier
                                     .offset(x = gutter + dayWidth * (block.day - 1) + 2.dp, y = row * (block.start - 1) + 2.dp)
                                     .width(dayWidth - 4.dp)
                                     .height(row * (block.end - block.start + 1) - 4.dp)
+                                    .clip(CourseCardShape)
+                                    .background(color.background)
+                                    .clickable { onCourses(listOf(block)) }
                                     .semantics { contentDescription = "${block.name}，${block.room}，${block.periodText}" }
                             ) {
-                                Box(Modifier.fillMaxSize()) {
-                                    Box(Modifier.fillMaxHeight().width(3.dp).background(color.accent))
-                                    Column(
-                                        Modifier.fillMaxSize().padding(start = 7.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
-                                        verticalArrangement = Arrangement.SpaceBetween
-                                    ) {
+                                Box(Modifier.fillMaxHeight().width(3.dp).background(color.accent))
+                                Column(
+                                    Modifier.fillMaxSize().padding(start = 7.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
+                                    verticalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        block.name,
+                                        color = color.content,
+                                        fontSize = 11.sp,
+                                        lineHeight = 14.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false).padding(bottom = 4.dp)
+                                    )
+                                    if (shortRoom.isNotBlank()) {
                                         Text(
-                                            block.name,
-                                            fontSize = 11.sp,
-                                            lineHeight = 14.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f, fill = false).padding(bottom = 4.dp)
+                                            shortRoom,
+                                            color = color.content,
+                                            fontSize = 9.sp,
+                                            lineHeight = 12.sp,
+                                            maxLines = 3,
+                                            overflow = TextOverflow.Ellipsis
                                         )
-                                        if (shortRoom.isNotBlank()) {
-                                            Text(
-                                                shortRoom,
-                                                fontSize = 9.sp,
-                                                lineHeight = 12.sp,
-                                                maxLines = 3,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
                                     }
                                 }
                             }

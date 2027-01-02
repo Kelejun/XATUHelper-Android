@@ -54,6 +54,7 @@ import com.xatune.app.model.TimetableParticipant
 import com.xatune.app.model.schoolToday
 import com.xatune.app.model.weekdayLabelFor
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import kotlin.math.ceil
 
 data class DualSlotSelection(
@@ -449,6 +450,22 @@ private fun MultiWeekGridScaffold(
     val weekendTint = MiuixTheme.colorScheme.surfaceContainer.copy(alpha = 0.45f)
     val axisBg = MiuixTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f)
     val compactText = remember { PlatformTextStyle(includeFontPadding = false) }
+    val todayDate = remember(monday) { schoolToday() }
+    val todayColumnIndex = remember(monday, days, todayDate) {
+        if (monday == null) -1 else {
+            val diff = ChronoUnit.DAYS.between(monday, todayDate).toInt()
+            if (diff in 0 until days) diff else -1
+        }
+    }
+    val monthNumStyle = remember(compactText) { TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, platformStyle = compactText) }
+    val monthUnitStyle = remember(compactText) { TextStyle(fontSize = 9.5.sp, fontWeight = FontWeight.Normal, platformStyle = compactText) }
+    val weekdayNormalStyle = remember(compactText) { TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Normal, platformStyle = compactText) }
+    val weekdayTodayStyle = remember(compactText) { TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, platformStyle = compactText) }
+    val dateNormalStyle = remember(compactText) { TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Normal, platformStyle = compactText) }
+    val dateCrossMonthStyle = remember(compactText) { TextStyle(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, platformStyle = compactText) }
+    val dateTodayStyle = remember(compactText) { TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, platformStyle = compactText) }
+    val periodNumStyle = remember(compactText) { TextStyle(fontSize = 11.5.sp, fontWeight = FontWeight.Medium, platformStyle = compactText) }
+    val periodTimeStyle = remember(compactText) { TextStyle(fontSize = 7.5.sp, lineHeight = 9.sp, platformStyle = compactText) }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val dayWidth = (maxWidth - gutter) / days
@@ -475,21 +492,21 @@ private fun MultiWeekGridScaffold(
                         ) {
                             Text(
                                 "${monday.monthValue}",
-                                style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, platformStyle = compactText),
+                                style = monthNumStyle,
                                 color = MiuixTheme.colorScheme.onSurface
                             )
                             Text(
                                 "月",
-                                style = TextStyle(fontSize = 9.5.sp, fontWeight = FontWeight.Normal, platformStyle = compactText),
+                                style = monthUnitStyle,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                             )
                         }
                     }
                 }
+                val mondayMonth = monday?.monthValue
                 repeat(days) { day ->
-                    val mondayMonth = monday?.monthValue
                     val date = monday?.plusDays(day.toLong())
-                    val today = date == schoolToday()
+                    val today = day == todayColumnIndex
                     val isCrossMonthFirstDay = date != null && date.dayOfMonth == 1 && date.monthValue != mondayMonth
                     Column(
                         Modifier.width(dayWidth).fillMaxHeight(),
@@ -498,22 +515,18 @@ private fun MultiWeekGridScaffold(
                     ) {
                         Text(
                             "一二三四五六日"[day].toString(),
-                            style = TextStyle(fontSize = 11.sp, fontWeight = if (today) FontWeight.SemiBold else FontWeight.Normal, platformStyle = compactText),
+                            style = if (today) weekdayTodayStyle else weekdayNormalStyle,
                             color = if (today) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary
                         )
                         if (date != null) {
                             Spacer(Modifier.height(1.dp))
                             Text(
                                 if (isCrossMonthFirstDay) "${date.monthValue}月" else "${date.dayOfMonth}",
-                                style = TextStyle(
-                                    fontSize = if (isCrossMonthFirstDay) 11.5.sp else 14.sp,
-                                    fontWeight = when {
-                                        today -> FontWeight.Bold
-                                        isCrossMonthFirstDay -> FontWeight.SemiBold
-                                        else -> FontWeight.Normal
-                                    },
-                                    platformStyle = compactText
-                                ),
+                                style = when {
+                                    today -> dateTodayStyle
+                                    isCrossMonthFirstDay -> dateCrossMonthStyle
+                                    else -> dateNormalStyle
+                                },
                                 maxLines = 1,
                                 softWrap = false,
                                 color = if (today) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface
@@ -537,7 +550,7 @@ private fun MultiWeekGridScaffold(
                         val g = gutter.toPx(); val step = row.toPx(); val dayW = dayWidth.toPx()
                         drawRect(color = axisBg, topLeft = Offset.Zero, size = Size(g, size.height))
                         for (d in 0 until days) {
-                            val isToday = monday?.plusDays(d.toLong()) == schoolToday()
+                            val isToday = d == todayColumnIndex
                             val fill = when {
                                 isToday -> todayTint
                                 d >= 5 -> weekendTint
@@ -562,10 +575,10 @@ private fun MultiWeekGridScaffold(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            Text("${index + 1}", style = TextStyle(fontSize = 11.5.sp, fontWeight = FontWeight.Medium, platformStyle = compactText), color = MiuixTheme.colorScheme.onSurface)
+                            Text("${index + 1}", style = periodNumStyle, color = MiuixTheme.colorScheme.onSurface)
                             Text(
                                 startLabel.replace("/", "/\n"),
-                                style = TextStyle(fontSize = 7.5.sp, lineHeight = 9.sp, platformStyle = compactText),
+                                style = periodTimeStyle,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.fillMaxWidth()

@@ -735,11 +735,15 @@ private data class ScheduleEditorRequest(
     val update by model.updateState.collectAsStateWithLifecycle()
     LaunchedEffect(page) { if (page != "exams" && page != "grades") academicScope = null }
     val campusState = model.campus?.state?.collectAsStateWithLifecycle()?.value ?: CampusState()
-    val titles = if (state.isStandalone) listOf("首页", "课程表", "设置") else listOf("首页", "课程表", "校园")
-    val icons = if (state.isStandalone) {
-        listOf(Icons.Default.Home, Icons.Default.CalendarMonth, Icons.Default.Settings)
-    } else {
-        listOf(Icons.Default.Home, Icons.Default.CalendarMonth, Icons.Default.AccountBalance)
+    val titles = remember(state.isStandalone) {
+        if (state.isStandalone) listOf("首页", "课程表", "设置") else listOf("首页", "课程表", "校园")
+    }
+    val icons = remember(state.isStandalone) {
+        if (state.isStandalone) {
+            listOf(Icons.Default.Home, Icons.Default.CalendarMonth, Icons.Default.Settings)
+        } else {
+            listOf(Icons.Default.Home, Icons.Default.CalendarMonth, Icons.Default.AccountBalance)
+        }
     }
 
     fun navigateBack(current: String?): String? = when (current) {
@@ -952,13 +956,13 @@ private data class ScheduleEditorRequest(
                 }
             ) { padding ->
                 CompositionLocalProvider(LocalMainBottomBarPadding provides padding.calculateBottomPadding()) {
-                    ExpressiveTabContent(
+                    CachedTabHost(
                         targetState = tab,
+                        resetKey = state.isStandalone to state.account,
                         modifier = Modifier
                             .fillMaxSize()
-                            .layerBackdrop(tabBackdrop),
-                        label = "mainTabs"
-                    ) { activeTab ->
+                            .layerBackdrop(tabBackdrop)
+                    ) { activeTab, isTabActive ->
                     when (activeTab) {
                         0 -> Column(Modifier.fillMaxSize().statusBarsPadding()) {
                             LoadingProgress(state.busy)
@@ -989,6 +993,7 @@ private data class ScheduleEditorRequest(
                                     HomeScreen(
                                         state = state,
                                         model = model,
+                                        isActive = isTabActive && page == null,
                                         onTable = { model.setTimetableHubSegment(SchedulePreferences.SEGMENT_TIMETABLE); tab = 1 },
                                         onOpenTimetableTab = { tab = 1 },
                                         onOpenSchedule = ::openSchedule,
@@ -1018,6 +1023,7 @@ private data class ScheduleEditorRequest(
                                     HomeScreen(
                                         state = state,
                                         model = model,
+                                        isActive = isTabActive && page == null,
                                         onTable = { model.setTimetableHubSegment(SchedulePreferences.SEGMENT_TIMETABLE); tab = 1 },
                                         onOpenTimetableTab = { tab = 1 },
                                         onOpenSchedule = ::openSchedule,
@@ -1036,16 +1042,21 @@ private data class ScheduleEditorRequest(
                             }
                         }
                         1 -> {
-                            val hubBackdrop = rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
+                            val topBarBackdrop = rememberSolidColorBackdrop(MiuixTheme.colorScheme.surface)
                             Box(Modifier.fillMaxSize()) {
-                                Column(Modifier.fillMaxSize().layerBackdrop(hubBackdrop)) {
+                                Column(Modifier.fillMaxSize()) {
                                     Spacer(Modifier.statusBarsPadding().height(56.dp))
-                                    if (hubSegment == SchedulePreferences.SEGMENT_SCHEDULE) {
-                                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                                    CachedTabHost(
+                                        targetState = hubSegment,
+                                        resetKey = state.isStandalone to state.account,
+                                        modifier = Modifier.weight(1f).fillMaxWidth()
+                                    ) { segment, isSegmentActive ->
+                                    if (segment == SchedulePreferences.SEGMENT_SCHEDULE) {
+                                        Box(Modifier.fillMaxSize()) {
                                             ScheduleScreen(
                                                 state = state,
                                                 model = model,
-                                                isActive = tab == 1 && page == null,
+                                                isActive = isTabActive && isSegmentActive && page == null,
                                                 showToolbarActions = false,
                                                 onCourse = { courseDetail = CourseDetailTarget(it) },
                                                 onOpenChaoxingSync = { openChaoxingSyncPage(null) },
@@ -1059,62 +1070,67 @@ private data class ScheduleEditorRequest(
                                             )
                                         }
                                     } else {
-                                        LoadingProgress(state.busy)
-                                        if (state.demo) Text(
-                                            "示例数据 · 未连接学校账号",
-                                            Modifier.fillMaxWidth().background(MiuixTheme.colorScheme.secondaryVariant).padding(horizontal = 20.dp, vertical = 6.dp),
-                                            style = MiuixTheme.textStyles.footnote1,
-                                            color = MiuixTheme.colorScheme.onSecondaryVariant
-                                        )
-                                        Reveal(state.error != null) { state.error?.let { error ->
-                                            Surface(
-                                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                                                shape = RoundedCornerShape(16.dp),
-                                                color = MiuixTheme.colorScheme.errorContainer
-                                            ) {
-                                                Column(Modifier.padding(14.dp)) {
-                                                    Text(error, color = MiuixTheme.colorScheme.onErrorContainer, style = MiuixTheme.textStyles.footnote1)
-                                                    Row {
-                                                        if (state.needsLogin) AppTextActionButton(onClick = onRelogin, contentColor = MiuixTheme.colorScheme.onErrorContainer) { Text("重新登录") }
-                                                        else if (!state.isStandalone) AppTextActionButton(onClick = model::refresh, enabled = !state.busy, contentColor = MiuixTheme.colorScheme.onErrorContainer) { Text("重试") }
-                                                        AppTextActionButton(onClick = model::clearError, contentColor = MiuixTheme.colorScheme.onErrorContainer) { Text("收起") }
+                                        Column(Modifier.fillMaxSize()) {
+                                            LoadingProgress(state.busy)
+                                            if (state.demo) Text(
+                                                "示例数据 · 未连接学校账号",
+                                                Modifier.fillMaxWidth().background(MiuixTheme.colorScheme.secondaryVariant).padding(horizontal = 20.dp, vertical = 6.dp),
+                                                style = MiuixTheme.textStyles.footnote1,
+                                                color = MiuixTheme.colorScheme.onSecondaryVariant
+                                            )
+                                            Reveal(state.error != null) { state.error?.let { error ->
+                                                Surface(
+                                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                                                    shape = RoundedCornerShape(16.dp),
+                                                    color = MiuixTheme.colorScheme.errorContainer
+                                                ) {
+                                                    Column(Modifier.padding(14.dp)) {
+                                                        Text(error, color = MiuixTheme.colorScheme.onErrorContainer, style = MiuixTheme.textStyles.footnote1)
+                                                        Row {
+                                                            if (state.needsLogin) AppTextActionButton(onClick = onRelogin, contentColor = MiuixTheme.colorScheme.onErrorContainer) { Text("重新登录") }
+                                                            else if (!state.isStandalone) AppTextActionButton(onClick = model::refresh, enabled = !state.busy, contentColor = MiuixTheme.colorScheme.onErrorContainer) { Text("重试") }
+                                                            AppTextActionButton(onClick = model::clearError, contentColor = MiuixTheme.colorScheme.onErrorContainer) { Text("收起") }
+                                                        }
                                                     }
                                                 }
-                                            }
-                                        } }
-                                        if (state.isStandalone) {
-                                            Box(Modifier.weight(1f).fillMaxWidth()) {
-                                                TimetableScreen(
-                                                    state = state,
-                                                    model = model,
-                                                    onCourse = { courseDetail = it },
-                                                    onDualSelect = { dualSelection = it },
-                                                    onGroupSelect = { groupSelection = it },
-                                                    onOpenPeerSelector = { showPeerSelector = true },
-                                                    onOpenCommonFree = { showCommonFree = true },
-                                                    onImportTimetable = { showUniversalImport = true },
-                                                    onAddCourse = { editRequest = CourseEditRequest(EditKind.ADD) }
-                                                )
-                                            }
-                                        } else {
-                                            AppPullToRefresh(
-                                                isRefreshing = state.busy,
-                                                onRefresh = model::refresh,
-                                                modifier = Modifier.weight(1f).fillMaxWidth()
-                                            ) {
-                                                TimetableScreen(
-                                                    state = state,
-                                                    model = model,
-                                                    onCourse = { courseDetail = it },
-                                                    onDualSelect = { dualSelection = it },
-                                                    onGroupSelect = { groupSelection = it },
-                                                    onOpenPeerSelector = { showPeerSelector = true },
-                                                    onOpenCommonFree = { showCommonFree = true },
-                                                    onImportTimetable = { showUniversalImport = true },
-                                                    onAddCourse = { editRequest = CourseEditRequest(EditKind.ADD) }
-                                                )
+                                            } }
+                                            if (state.isStandalone) {
+                                                Box(Modifier.weight(1f).fillMaxWidth()) {
+                                                    TimetableScreen(
+                                                        state = state,
+                                                        model = model,
+                                                        isActive = isTabActive && isSegmentActive && page == null,
+                                                        onCourse = { courseDetail = it },
+                                                        onDualSelect = { dualSelection = it },
+                                                        onGroupSelect = { groupSelection = it },
+                                                        onOpenPeerSelector = { showPeerSelector = true },
+                                                        onOpenCommonFree = { showCommonFree = true },
+                                                        onImportTimetable = { showUniversalImport = true },
+                                                        onAddCourse = { editRequest = CourseEditRequest(EditKind.ADD) }
+                                                    )
+                                                }
+                                            } else {
+                                                AppPullToRefresh(
+                                                    isRefreshing = state.busy,
+                                                    onRefresh = model::refresh,
+                                                    modifier = Modifier.weight(1f).fillMaxWidth()
+                                                ) {
+                                                    TimetableScreen(
+                                                        state = state,
+                                                        model = model,
+                                                        isActive = isTabActive && isSegmentActive && page == null,
+                                                        onCourse = { courseDetail = it },
+                                                        onDualSelect = { dualSelection = it },
+                                                        onGroupSelect = { groupSelection = it },
+                                                        onOpenPeerSelector = { showPeerSelector = true },
+                                                        onOpenCommonFree = { showCommonFree = true },
+                                                        onImportTimetable = { showUniversalImport = true },
+                                                        onAddCourse = { editRequest = CourseEditRequest(EditKind.ADD) }
+                                                    )
+                                                }
                                             }
                                         }
+                                    }
                                     }
                                 }
                                 Box(
@@ -1137,7 +1153,6 @@ private data class ScheduleEditorRequest(
                                             Box {
                                                 GlassIconButton(
                                                     onClick = { if (semesterEnabled) timetableTitleMenu = true },
-                                                    backdrop = hubBackdrop,
                                                     size = 40.dp
                                                 ) {
                                                     AppBadgeDot(visible = isNonDefaultSemester) {
@@ -1211,7 +1226,7 @@ private data class ScheduleEditorRequest(
                                                 val key = if (idx == 1) SchedulePreferences.SEGMENT_SCHEDULE else SchedulePreferences.SEGMENT_TIMETABLE
                                                 model.setTimetableHubSegment(key)
                                             },
-                                            backdrop = hubBackdrop,
+                                            backdrop = topBarBackdrop,
                                             height = 38.dp,
                                             modifier = Modifier.width(140.dp)
                                         )
@@ -1241,7 +1256,6 @@ private data class ScheduleEditorRequest(
                                                         initialDate = schoolToday()
                                                     )
                                                 },
-                                                backdrop = hubBackdrop,
                                                 size = 40.dp,
                                                 modifier = Modifier.testTag("scheduleAddButton")
                                             ) {
@@ -1251,7 +1265,6 @@ private data class ScheduleEditorRequest(
                                             if (state.isStandalone && isViewingOnlySelf) {
                                                 GlassIconButton(
                                                     onClick = { showUniversalImport = true },
-                                                    backdrop = hubBackdrop,
                                                     size = 40.dp
                                                 ) {
                                                     Icon(Icons.Default.Download, "从教务系统导入", tint = MiuixTheme.colorScheme.onSurface)
@@ -1260,7 +1273,6 @@ private data class ScheduleEditorRequest(
                                             if (isViewingOnlySelf && canEdit) {
                                                 GlassIconButton(
                                                     onClick = { editRequest = CourseEditRequest(EditKind.ADD) },
-                                                    backdrop = hubBackdrop,
                                                     size = 40.dp
                                                 ) {
                                                     Icon(Icons.Default.Add, "添加课程", tint = MiuixTheme.colorScheme.onSurface)
@@ -1268,7 +1280,6 @@ private data class ScheduleEditorRequest(
                                             } else if (soleSelectedManualPeer != null) {
                                                 GlassIconButton(
                                                     onClick = { addingManualCoursePeerId = soleSelectedManualPeer.id },
-                                                    backdrop = hubBackdrop,
                                                     size = 40.dp
                                                 ) {
                                                     Icon(Icons.Default.Add, "添加课程", tint = MiuixTheme.colorScheme.onSurface)
@@ -1277,7 +1288,6 @@ private data class ScheduleEditorRequest(
                                             Box {
                                                 GlassIconButton(
                                                     onClick = { timetableOverflow = true },
-                                                    backdrop = hubBackdrop,
                                                     size = 40.dp
                                                 ) {
                                                     AppBadgeDot(visible = canEdit && state.pendingEdits.isNotEmpty()) {
