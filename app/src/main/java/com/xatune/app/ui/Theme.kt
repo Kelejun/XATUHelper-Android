@@ -111,6 +111,7 @@ internal fun harmonizeMonetSurfaceHierarchy(
         } else {
             base.secondaryContainer
         }
+        val softAccentContainer = lerp(base.primaryContainer, Color.White, 0.22f)
         base.copy(
             background = canvas,
             surface = canvas,
@@ -122,6 +123,9 @@ internal fun harmonizeMonetSurfaceHierarchy(
             secondaryContainerVariant = lerp(secContainer, high, 0.35f),
             secondaryVariant = secVariant,
             disabledSecondaryVariant = secVariant.copy(alpha = 0.55f),
+            tertiaryContainer = softAccentContainer,
+            onTertiaryContainer = base.onPrimaryContainer,
+            tertiaryContainerVariant = base.primaryContainer,
             primaryVariant = base.primary
         )
     } else {
@@ -135,6 +139,7 @@ internal fun harmonizeMonetSurfaceHierarchy(
         } else {
             base.secondaryContainer
         }
+        val darkAccentContainer = lerp(base.primaryContainer, high, 0.22f)
         base.copy(
             background = canvas,
             surface = canvas,
@@ -146,6 +151,9 @@ internal fun harmonizeMonetSurfaceHierarchy(
             secondaryContainerVariant = lerp(secContainer, high, 0.30f),
             secondaryVariant = secVariant,
             disabledSecondaryVariant = secVariant.copy(alpha = 0.5f),
+            tertiaryContainer = darkAccentContainer,
+            onTertiaryContainer = base.onPrimaryContainer,
+            tertiaryContainerVariant = base.primaryContainer,
             primaryVariant = base.primary
         )
     }

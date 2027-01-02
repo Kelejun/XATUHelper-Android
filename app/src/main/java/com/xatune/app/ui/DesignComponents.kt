@@ -1000,213 +1000,254 @@ internal fun SemesterSplitMenu(
     extraContent: (@Composable ColumnScope.() -> Unit)? = null
 ) {
     val hierarchy = remember(semesters, selectedId) { SemesterHierarchy(semesters, selectedId) }
-    var expandedGroup by remember(expanded) { mutableStateOf<SemesterMenuLevel?>(null) }
+    var activeSubmenu by remember { mutableStateOf<SemesterMenuLevel?>(null) }
+    var renderedSubmenu by remember { mutableStateOf<SemesterMenuLevel?>(null) }
+
+    LaunchedEffect(expanded) {
+        if (!expanded) activeSubmenu = null
+    }
+    if (activeSubmenu != null) {
+        renderedSubmenu = activeSubmenu
+    }
+
+    val closeAll: () -> Unit = {
+        activeSubmenu = null
+        onDismiss()
+    }
 
     AppDropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismiss,
+        expanded = expanded && activeSubmenu == null,
+        onDismissRequest = closeAll,
         alignment = PopupPositionProvider.Align.Start,
         maxHeight = 460.dp
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .animateContentSize(animationSpec = AppMotion.DefaultSpatialIntSize)
-        ) {
-            if (standaloneMode) {
-                val selectedName = hierarchy.selected?.name ?: "选择学期"
+        if (standaloneMode) {
+            val selectedName = hierarchy.selected?.name ?: "选择学期"
+            AppDropdownMenuItem(
+                text = "学期",
+                subtitle = selectedName,
+                enabled = enabled && semesters.isNotEmpty(),
+                trailingIcon = {
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        null,
+                        Modifier.size(18.dp),
+                        tint = MiuixTheme.colorScheme.onSurfaceVariantActions
+                    )
+                },
+                onClick = { activeSubmenu = SemesterMenuLevel.STANDALONE }
+            )
+            standaloneActions?.invoke(this)
+        } else {
+            if (hierarchy.canSplit) {
+                val years = hierarchy.years
+                val terms = hierarchy.termsFor(hierarchy.selectedYear)
                 AppDropdownMenuItem(
-                    text = "学期",
-                    subtitle = selectedName,
-                    enabled = enabled && semesters.isNotEmpty(),
+                    text = "学年",
+                    subtitle = hierarchy.selectedYear.takeIf { it.isNotBlank() }?.let { "${it}学年" },
+                    enabled = enabled && years.isNotEmpty(),
                     trailingIcon = {
-                        ExpressiveChevron(
-                            expanded = expandedGroup == SemesterMenuLevel.STANDALONE,
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            null,
+                            Modifier.size(18.dp),
                             tint = MiuixTheme.colorScheme.onSurfaceVariantActions
                         )
                     },
-                    onClick = {
-                        expandedGroup = if (expandedGroup == SemesterMenuLevel.STANDALONE) null else SemesterMenuLevel.STANDALONE
-                    }
+                    onClick = { activeSubmenu = SemesterMenuLevel.YEAR }
                 )
-                ExpressiveExpandVisibility(visible = expandedGroup == SemesterMenuLevel.STANDALONE) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(MiuixTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.42f))
-                    ) {
-                        semesters.forEach { semester ->
-                            val isSelected = semester.id == selectedId
-                            AppDropdownMenuItem(
-                                text = semester.name,
-                                enabled = enabled,
-                                selected = isSelected,
-                                modifier = Modifier.padding(start = 12.dp),
-                                trailingIcon = if (isSelected) ({
-                                    Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.primary)
-                                }) else null,
-                                onClick = {
-                                    onDismiss()
-                                    onSelect(semester)
-                                }
-                            )
-                        }
-                    }
-                }
-                standaloneActions?.invoke(this)
-            } else {
-                if (hierarchy.canSplit) {
-                    val years = hierarchy.years
-                    val terms = hierarchy.termsFor(hierarchy.selectedYear)
-                    AppDropdownMenuItem(
-                        text = "学年",
-                        subtitle = hierarchy.selectedYear.takeIf { it.isNotBlank() }?.let { "${it}学年" },
-                        enabled = enabled && years.isNotEmpty(),
-                        trailingIcon = {
-                            ExpressiveChevron(
-                                expanded = expandedGroup == SemesterMenuLevel.YEAR,
-                                tint = MiuixTheme.colorScheme.onSurfaceVariantActions
-                            )
-                        },
-                        onClick = {
-                            expandedGroup = if (expandedGroup == SemesterMenuLevel.YEAR) null else SemesterMenuLevel.YEAR
-                        }
-                    )
-                    ExpressiveExpandVisibility(visible = expandedGroup == SemesterMenuLevel.YEAR) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(MiuixTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.42f))
-                        ) {
-                            years.forEach { year ->
-                                val isSelected = year == hierarchy.selectedYear
-                                AppDropdownMenuItem(
-                                    text = "${year}学年",
-                                    enabled = enabled,
-                                    selected = isSelected,
-                                    modifier = Modifier.padding(start = 12.dp),
-                                    trailingIcon = if (isSelected) ({
-                                        Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.primary)
-                                    }) else null,
-                                    onClick = {
-                                        onDismiss()
-                                        hierarchy.pickYear(year)?.let(onSelect)
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    AppDropdownMenuItem(
-                        text = "学期",
-                        subtitle = hierarchy.selectedTerm.takeIf { it.isNotBlank() },
-                        enabled = enabled && terms.isNotEmpty(),
-                        trailingIcon = {
-                            ExpressiveChevron(
-                                expanded = expandedGroup == SemesterMenuLevel.TERM,
-                                tint = MiuixTheme.colorScheme.onSurfaceVariantActions
-                            )
-                        },
-                        onClick = {
-                            expandedGroup = if (expandedGroup == SemesterMenuLevel.TERM) null else SemesterMenuLevel.TERM
-                        }
-                    )
-                    ExpressiveExpandVisibility(visible = expandedGroup == SemesterMenuLevel.TERM) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(MiuixTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.42f))
-                        ) {
-                            terms.forEach { term ->
-                                val isSelected = term == hierarchy.selectedTerm
-                                AppDropdownMenuItem(
-                                    text = term,
-                                    enabled = enabled,
-                                    selected = isSelected,
-                                    modifier = Modifier.padding(start = 12.dp),
-                                    trailingIcon = if (isSelected) ({
-                                        Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.primary)
-                                    }) else null,
-                                    onClick = {
-                                        onDismiss()
-                                        hierarchy.pickTerm(term)?.let(onSelect)
-                                    }
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    semesters.forEach { term ->
-                        val isSelected = term.id == selectedId
-                        AppDropdownMenuItem(
-                            text = term.name,
-                            enabled = enabled,
-                            selected = isSelected,
-                            trailingIcon = if (isSelected) ({
-                                Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.primary)
-                            }) else null,
-                            onClick = { onDismiss(); onSelect(term) }
+                AppDropdownMenuItem(
+                    text = "学期",
+                    subtitle = hierarchy.selectedTerm.takeIf { it.isNotBlank() },
+                    enabled = enabled && terms.isNotEmpty(),
+                    trailingIcon = {
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            null,
+                            Modifier.size(18.dp),
+                            tint = MiuixTheme.colorScheme.onSurfaceVariantActions
                         )
-                    }
-                }
-
-                if (selectedKind != null && onSelectKind != null) {
-                    if (semesters.isNotEmpty()) HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
+                    },
+                    onClick = { activeSubmenu = SemesterMenuLevel.TERM }
+                )
+            } else {
+                semesters.forEach { term ->
+                    val isSelected = term.id == selectedId
                     AppDropdownMenuItem(
-                        text = "课表类型",
-                        subtitle = selectedKind.title,
+                        text = term.name,
                         enabled = enabled,
-                        trailingIcon = {
-                            ExpressiveChevron(
-                                expanded = expandedGroup == SemesterMenuLevel.KIND,
-                                tint = MiuixTheme.colorScheme.onSurfaceVariantActions
-                            )
-                        },
-                        onClick = {
-                            expandedGroup = if (expandedGroup == SemesterMenuLevel.KIND) null else SemesterMenuLevel.KIND
-                        }
-                    )
-                    ExpressiveExpandVisibility(visible = expandedGroup == SemesterMenuLevel.KIND) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(MiuixTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.42f))
-                        ) {
-                            com.xatune.app.model.TableKind.entries.forEach { kind ->
-                                val isSelected = kind == selectedKind
-                                AppDropdownMenuItem(
-                                    text = kind.title,
-                                    enabled = enabled,
-                                    selected = isSelected,
-                                    modifier = Modifier.padding(start = 12.dp),
-                                    trailingIcon = if (isSelected) ({
-                                        Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.primary)
-                                    }) else null,
-                                    onClick = {
-                                        onDismiss()
-                                        onSelectKind(kind)
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (showReturnCurrent && onReturnCurrent != null) {
-                    HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
-                    AppDropdownMenuItem(
-                        text = "返回当前学生课表",
-                        textColor = MiuixTheme.colorScheme.primary,
-                        enabled = enabled,
-                        onClick = { onDismiss(); onReturnCurrent() }
+                        selected = isSelected,
+                        trailingIcon = if (isSelected) ({
+                            Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.primary)
+                        }) else null,
+                        onClick = { closeAll(); onSelect(term) }
                     )
                 }
             }
 
-            if (extraContent != null) {
+            if (selectedKind != null && onSelectKind != null) {
+                if (semesters.isNotEmpty()) HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
+                AppDropdownMenuItem(
+                    text = "课表类型",
+                    subtitle = selectedKind.title,
+                    enabled = enabled,
+                    trailingIcon = {
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            null,
+                            Modifier.size(18.dp),
+                            tint = MiuixTheme.colorScheme.onSurfaceVariantActions
+                        )
+                    },
+                    onClick = { activeSubmenu = SemesterMenuLevel.KIND }
+                )
+            }
+
+            if (showReturnCurrent && onReturnCurrent != null) {
                 HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
-                extraContent(this)
+                AppDropdownMenuItem(
+                    text = "返回当前学生课表",
+                    textColor = MiuixTheme.colorScheme.primary,
+                    enabled = enabled,
+                    onClick = { closeAll(); onReturnCurrent() }
+                )
             }
+        }
+
+        if (extraContent != null) {
+            HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
+            extraContent(this)
+        }
+    }
+
+    AppDropdownMenu(
+        expanded = expanded && activeSubmenu != null,
+        onDismissRequest = closeAll,
+        alignment = PopupPositionProvider.Align.Start,
+        maxHeight = 420.dp
+    ) {
+        when (renderedSubmenu) {
+            SemesterMenuLevel.STANDALONE -> {
+                AppDropdownMenuItem(
+                    text = "学期",
+                    leadingIcon = {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            "返回",
+                            Modifier.size(18.dp),
+                            tint = MiuixTheme.colorScheme.onSurface
+                        )
+                    },
+                    onClick = { activeSubmenu = null }
+                )
+                HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
+                semesters.forEach { semester ->
+                    val isSelected = semester.id == selectedId
+                    AppDropdownMenuItem(
+                        text = semester.name,
+                        enabled = enabled,
+                        selected = isSelected,
+                        trailingIcon = if (isSelected) ({
+                            Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.primary)
+                        }) else null,
+                        onClick = {
+                            closeAll()
+                            onSelect(semester)
+                        }
+                    )
+                }
+            }
+            SemesterMenuLevel.YEAR -> {
+                AppDropdownMenuItem(
+                    text = "学年",
+                    leadingIcon = {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            "返回",
+                            Modifier.size(18.dp),
+                            tint = MiuixTheme.colorScheme.onSurface
+                        )
+                    },
+                    onClick = { activeSubmenu = null }
+                )
+                HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
+                hierarchy.years.forEach { year ->
+                    val isSelected = year == hierarchy.selectedYear
+                    AppDropdownMenuItem(
+                        text = "${year}学年",
+                        enabled = enabled,
+                        selected = isSelected,
+                        trailingIcon = if (isSelected) ({
+                            Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.primary)
+                        }) else null,
+                        onClick = {
+                            closeAll()
+                            hierarchy.pickYear(year)?.let(onSelect)
+                        }
+                    )
+                }
+            }
+            SemesterMenuLevel.TERM -> {
+                AppDropdownMenuItem(
+                    text = "学期",
+                    leadingIcon = {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            "返回",
+                            Modifier.size(18.dp),
+                            tint = MiuixTheme.colorScheme.onSurface
+                        )
+                    },
+                    onClick = { activeSubmenu = null }
+                )
+                HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
+                hierarchy.termsFor(hierarchy.selectedYear).forEach { term ->
+                    val isSelected = term == hierarchy.selectedTerm
+                    AppDropdownMenuItem(
+                        text = term,
+                        enabled = enabled,
+                        selected = isSelected,
+                        trailingIcon = if (isSelected) ({
+                            Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.primary)
+                        }) else null,
+                        onClick = {
+                            closeAll()
+                            hierarchy.pickTerm(term)?.let(onSelect)
+                        }
+                    )
+                }
+            }
+            SemesterMenuLevel.KIND -> {
+                AppDropdownMenuItem(
+                    text = "课表类型",
+                    leadingIcon = {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            "返回",
+                            Modifier.size(18.dp),
+                            tint = MiuixTheme.colorScheme.onSurface
+                        )
+                    },
+                    onClick = { activeSubmenu = null }
+                )
+                HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
+                com.xatune.app.model.TableKind.entries.forEach { kind ->
+                    val isSelected = kind == selectedKind
+                    AppDropdownMenuItem(
+                        text = kind.title,
+                        enabled = enabled,
+                        selected = isSelected,
+                        trailingIcon = if (isSelected) ({
+                            Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.primary)
+                        }) else null,
+                        onClick = {
+                            closeAll()
+                            onSelectKind?.invoke(kind)
+                        }
+                    )
+                }
+            }
+            else -> Unit
         }
     }
 }

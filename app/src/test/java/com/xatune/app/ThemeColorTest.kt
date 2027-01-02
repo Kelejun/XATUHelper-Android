@@ -100,6 +100,26 @@ class ThemeColorTest {
     }
 
     @Test
+    fun lightTertiaryContainerStaysInPrimaryHueFamilyInsteadOfPink() {
+        val raw = lightColorScheme(
+            primary = Color(AppThemePresets.defaultSeedArgb),
+            primaryContainer = Color(0xFFD9E5FF),
+            onPrimaryContainer = Color(0xFF12315F),
+            tertiaryContainer = Color(0xFFFFD8EE),
+            onTertiaryContainer = Color(0xFF3B1128),
+            surfaceContainer = Color(0xFFF1F3F8),
+            surfaceContainerHigh = Color(0xFFE9ECF3)
+        )
+        val mapped = harmonizeMonetSurfaceHierarchy(raw, dark = false)
+        assertTrue(
+            "Default blue light tertiaryContainer should stay sky-blue rather than pink: ${mapped.tertiaryContainer}",
+            mapped.tertiaryContainer.blue > mapped.tertiaryContainer.red
+        )
+        assertEquals(raw.onPrimaryContainer, mapped.onTertiaryContainer)
+        assertEquals(raw.primaryContainer, mapped.tertiaryContainerVariant)
+    }
+
+    @Test
     fun presetSummaryLabelNeverContainsMonetKeyword() {
         for (source in AppColorSource.entries) {
             for (style in AppPaletteStyle.entries) {

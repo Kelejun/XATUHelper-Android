@@ -1023,17 +1023,17 @@ private data class ScheduleEditorRequest(
                                                     }
                                                 }
                                             }
-                                            Box(
+                                            val hubFontScale = LocalDensity.current.fontScale.coerceIn(1f, 1.25f)
+                                            Layout(
                                                 modifier = Modifier
                                                     .align(Alignment.TopCenter)
                                                     .fillMaxWidth()
                                                     .background(GlassTopAppBarDefaults.bandBrush(MiuixTheme.colorScheme.surface))
                                                     .statusBarsPadding()
                                                     .height(56.dp)
-                                                    .padding(horizontal = 12.dp)
-                                            ) {
+                                                    .padding(horizontal = 12.dp),
+                                                content = {
                                                 Row(
-                                                    modifier = Modifier.align(Alignment.CenterStart),
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
                                                     if (hubSegment == SchedulePreferences.SEGMENT_TIMETABLE) {
@@ -1118,7 +1118,7 @@ private data class ScheduleEditorRequest(
                                                         }
                                                     }
                                                 }
-                                                Box(modifier = Modifier.align(Alignment.Center)) {
+                                                Box {
                                                     GlassSegmentedTabRow(
                                                         tabs = listOf("课表", "日程"),
                                                         selectedIndex = if (hubSegment == SchedulePreferences.SEGMENT_SCHEDULE) 1 else 0,
@@ -1128,11 +1128,10 @@ private data class ScheduleEditorRequest(
                                                         },
                                                         backdrop = topBarBackdrop,
                                                         height = 38.dp,
-                                                        modifier = Modifier.width(132.dp)
+                                                        modifier = Modifier.fillMaxWidth()
                                                     )
                                                 }
                                                 Row(
-                                                    modifier = Modifier.align(Alignment.CenterEnd),
                                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
@@ -1252,6 +1251,38 @@ private data class ScheduleEditorRequest(
                                                             }
                                                         }
                                                     }
+                                                }
+                                                }
+                                            ) { measurables, constraints ->
+                                                val totalWidth = constraints.maxWidth
+                                                val totalHeight = constraints.maxHeight
+                                                val gapPx = 8.dp.roundToPx()
+                                                val loose = constraints.copy(minWidth = 0, minHeight = 0)
+                                                val leftPlaceable = measurables[0].measure(loose)
+                                                val rightPlaceable = measurables[2].measure(loose)
+                                                val desiredCenterPx = (160.dp * hubFontScale).roundToPx()
+                                                val minCenterPx = 148.dp.roundToPx()
+                                                val availablePx = (totalWidth - leftPlaceable.width - rightPlaceable.width - gapPx * 2)
+                                                    .coerceAtLeast(minCenterPx)
+                                                val centerWidth = desiredCenterPx.coerceAtMost(availablePx)
+                                                val centerPlaceable = measurables[1].measure(
+                                                    loose.copy(minWidth = centerWidth, maxWidth = centerWidth)
+                                                )
+                                                val idealX = (totalWidth - centerPlaceable.width) / 2
+                                                val minX = leftPlaceable.width + gapPx
+                                                val maxX = totalWidth - rightPlaceable.width - gapPx - centerPlaceable.width
+                                                val centerX = if (minX <= maxX) {
+                                                    idealX.coerceIn(minX, maxX)
+                                                } else {
+                                                    minX.coerceAtMost(maxX)
+                                                }
+                                                layout(totalWidth, totalHeight) {
+                                                    leftPlaceable.placeRelative(0, (totalHeight - leftPlaceable.height) / 2)
+                                                    centerPlaceable.placeRelative(centerX, (totalHeight - centerPlaceable.height) / 2)
+                                                    rightPlaceable.placeRelative(
+                                                        totalWidth - rightPlaceable.width,
+                                                        (totalHeight - rightPlaceable.height) / 2
+                                                    )
                                                 }
                                             }
                                         }

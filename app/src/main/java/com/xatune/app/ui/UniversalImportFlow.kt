@@ -9,12 +9,6 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -157,19 +151,9 @@ fun UniversalImportDialog(
         ApplyDialogTransition()
         BackHandler { popOrDismiss() }
         Surface(Modifier.fillMaxSize(), color = MiuixTheme.colorScheme.surface) {
-            AnimatedContent(
-                targetState = backStack.last(),
-                transitionSpec = {
-                    val push = navDirection >= 0
-                    val enter = slideInHorizontally(AppMotion.DefaultSpatialIntOffset) { w ->
-                        if (push) w / 4 else -w / 6
-                    } + fadeIn(AppMotion.DefaultEffectsFloat)
-                    val exit = slideOutHorizontally(AppMotion.DefaultSpatialIntOffset) { w ->
-                        if (push) -w / 6 else w / 4
-                    } + fadeOut(AppMotion.FastEffectsFloat)
-                    enter togetherWith exit
-                },
-                label = "universalImportRoute"
+            ScreenTransition(
+                target = backStack.last(),
+                direction = navDirection
             ) { route ->
                 when (route) {
                     ImportRoute.SchoolPicker -> SchoolPickerStep(
@@ -1309,19 +1293,9 @@ fun CampusAIImportDialog(
             if (preview != null) preview = null else onDismiss()
         }
         Surface(Modifier.fillMaxSize(), color = MiuixTheme.colorScheme.surface) {
-            AnimatedContent(
-                targetState = preview,
-                transitionSpec = {
-                    val push = targetState != null
-                    val enter = slideInHorizontally(AppMotion.DefaultSpatialIntOffset) { w ->
-                        if (push) w / 4 else -w / 6
-                    } + fadeIn(AppMotion.DefaultEffectsFloat)
-                    val exit = slideOutHorizontally(AppMotion.DefaultSpatialIntOffset) { w ->
-                        if (push) -w / 6 else w / 4
-                    } + fadeOut(AppMotion.FastEffectsFloat)
-                    enter togetherWith exit
-                },
-                label = "campusAiImportRoute"
+            ScreenTransition(
+                target = preview,
+                direction = if (preview != null) 1 else -1
             ) { currentPreview ->
                 if (currentPreview == null) {
                     AIImportSetupStep(
