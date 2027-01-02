@@ -24,6 +24,7 @@ import top.yukonga.miuix.kmp.theme.ThemeController
 import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
 
 val LocalUnifiedPrimaryStyle = compositionLocalOf { false }
+val LocalBroadUnifiedStyle = compositionLocalOf { false }
 val LocalSingleLayerIcons = compositionLocalOf { false }
 
 internal fun AppPaletteStyle.toMiuixPaletteStyle(): ThemePaletteStyle = when (this) {
@@ -63,22 +64,30 @@ fun HelperTheme(
         )
     }
     val template = controller.currentColors()
+    val tintedBackground = if (dark) effective.tintedDarkBackground else effective.tintedLightBackground
+    val tintedPanels = if (dark) effective.tintedDarkPanels else effective.tintedLightPanels
     val colors = remember(context, configuration, dark, effective, template) {
         if (supportsSystemDynamic &&
             effective.source == AppColorSource.SYSTEM &&
             effective.paletteStyle == AppPaletteStyle.TONAL_SPOT
         ) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                applyAndroid34SystemColors(context, template, dark, effective.tintedLightCards)
+                applyAndroid34SystemColors(context, template, dark, tintedBackground, tintedPanels)
             } else {
-                applyAndroid31SystemColors(context, template, dark, effective.tintedLightCards)
+                applyAndroid31SystemColors(context, template, dark, tintedBackground, tintedPanels)
             }
         } else {
-            harmonizeMonetSurfaceHierarchy(template, dark, tintedLightCards = effective.tintedLightCards)
+            harmonizeMonetSurfaceHierarchy(
+                template,
+                dark,
+                tintedBackground = tintedBackground,
+                tintedPanels = tintedPanels
+            )
         }
     }
     CompositionLocalProvider(
         LocalUnifiedPrimaryStyle provides effective.unifiedPrimaryStyle,
+        LocalBroadUnifiedStyle provides (effective.unifiedPrimaryStyle && effective.broadUnifiedStyle),
         LocalSingleLayerIcons provides effective.singleLayerIcons
     ) {
         MiuixTheme(colors = colors, content = content)
@@ -95,7 +104,8 @@ fun HelperTheme(
 internal fun harmonizeMonetSurfaceHierarchy(
     base: Colors,
     dark: Boolean,
-    tintedLightCards: Boolean = true,
+    tintedBackground: Boolean = true,
+    tintedPanels: Boolean = true,
     lightCanvasOverride: Color? = null,
     lightCardOverride: Color? = null,
     lightHighOverride: Color? = null,
@@ -108,20 +118,24 @@ internal fun harmonizeMonetSurfaceHierarchy(
     return if (!dark) {
         val tintedSeed = lerp(base.primary, base.primaryContainer, 0.55f)
         val rawCanvas = lightCanvasOverride ?: base.surfaceContainer
-        val canvas = if (tintedLightCards) {
-            if (rawCanvas.luminanceApprox() > 0.93f) {
-                lerp(base.surfaceContainerHigh, tintedSeed, 0.12f)
+        val canvas = if (tintedBackground) {
+            if (tintedPanels) {
+                if (rawCanvas.luminanceApprox() > 0.93f) {
+                    lerp(base.surfaceContainerHigh, tintedSeed, 0.12f)
+                } else {
+                    lerp(rawCanvas, tintedSeed, 0.06f)
+                }
             } else {
-                lerp(rawCanvas, tintedSeed, 0.06f)
+                if (rawCanvas.luminanceApprox() > 0.94f) {
+                    lerp(base.surfaceContainerHigh, lerp(base.primary, base.secondaryContainer, 0.55f), 0.08f)
+                } else {
+                    rawCanvas
+                }
             }
         } else {
-            if (rawCanvas.luminanceApprox() > 0.94f) {
-                lerp(base.surfaceContainerHigh, lerp(base.primary, base.secondaryContainer, 0.55f), 0.08f)
-            } else {
-                rawCanvas
-            }
+            Color(0xFFF3F4F6)
         }
-        val card = if (tintedLightCards) {
+        val card = if (tintedPanels) {
             val softTint = lerp(base.primaryContainer, Color.White, 0.56f)
             val baseCard = lightCardOverride ?: Color.White
             val blended = lerp(baseCard, softTint, 0.52f)
@@ -131,11 +145,11 @@ internal fun harmonizeMonetSurfaceHierarchy(
                 blended
             }
         } else {
-            lightCardOverride ?: lerp(Color.White, canvas, 0.16f)
+            Color.White
         }
-        val high = lightHighOverride ?: base.surfaceContainerHigh
-        val highest = lightHighestOverride ?: base.surfaceContainerHighest
-        val secVariant = lerp(high, base.secondaryContainer, 0.42f)
+        val high = if (tintedPanels) (lightHighOverride ?: base.surfaceContainerHigh) else Color(0xFFEBECEF)
+        val highest = if (tintedPanels) (lightHighestOverride ?: base.surfaceContainerHighest) else Color(0xFFE2E4E8)
+        val secVariant = lerp(high, base.secondaryContainer, if (tintedPanels) 0.42f else 0.18f)
         val secContainer = if (base.secondaryContainer.isNearlyNeutralSameAs(base.surfaceContainer)) {
             lerp(base.primaryContainer, base.surfaceContainerHigh, 0.32f)
         } else {
@@ -159,11 +173,15 @@ internal fun harmonizeMonetSurfaceHierarchy(
             primaryVariant = base.primary
         )
     } else {
-        val canvas = darkCanvasOverride ?: base.background
-        val card = darkCardOverride ?: lerp(base.surfaceContainer, base.surfaceContainerHigh, 0.18f)
-        val high = darkHighOverride ?: base.surfaceContainerHigh
-        val highest = darkHighestOverride ?: base.surfaceContainerHighest
-        val secVariant = lerp(high, base.secondaryContainer, 0.36f)
+        val canvas = if (tintedBackground) (darkCanvasOverride ?: base.background) else Color(0xFF0B0C0E)
+        val card = if (tintedPanels) {
+            darkCardOverride ?: lerp(base.surfaceContainer, base.surfaceContainerHigh, 0.18f)
+        } else {
+            Color(0xFF1B1C1F)
+        }
+        val high = if (tintedPanels) (darkHighOverride ?: base.surfaceContainerHigh) else Color(0xFF25262A)
+        val highest = if (tintedPanels) (darkHighestOverride ?: base.surfaceContainerHighest) else Color(0xFF303237)
+        val secVariant = lerp(high, base.secondaryContainer, if (tintedPanels) 0.36f else 0.16f)
         val secContainer = if (base.secondaryContainer.isNearlyNeutralSameAs(base.surfaceContainer)) {
             lerp(base.primaryContainer, base.surfaceContainerHigh, 0.40f)
         } else {
@@ -190,7 +208,13 @@ internal fun harmonizeMonetSurfaceHierarchy(
 }
 
 @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-private fun applyAndroid34SystemColors(context: Context, template: Colors, dark: Boolean, tintedLightCards: Boolean): Colors {
+private fun applyAndroid34SystemColors(
+    context: Context,
+    template: Colors,
+    dark: Boolean,
+    tintedBackground: Boolean,
+    tintedPanels: Boolean
+): Colors {
     fun sys(resId: Int, fallback: Color): Color = systemColorOrNull(context, resId) ?: fallback
     val primary = sys(if (dark) android.R.color.system_primary_dark else android.R.color.system_primary_light, template.primary)
     val onPrimary = sys(if (dark) android.R.color.system_on_primary_dark else android.R.color.system_on_primary_light, template.onPrimary)
@@ -243,7 +267,8 @@ private fun applyAndroid34SystemColors(context: Context, template: Colors, dark:
     return harmonizeMonetSurfaceHierarchy(
         base = merged,
         dark = dark,
-        tintedLightCards = tintedLightCards,
+        tintedBackground = tintedBackground,
+        tintedPanels = tintedPanels,
         lightCanvasOverride = sysContainer,
         lightCardOverride = sysLowest,
         lightHighOverride = sysHigh,
@@ -256,7 +281,13 @@ private fun applyAndroid34SystemColors(context: Context, template: Colors, dark:
 }
 
 @RequiresApi(Build.VERSION_CODES.S)
-private fun applyAndroid31SystemColors(context: Context, template: Colors, dark: Boolean, tintedLightCards: Boolean): Colors {
+private fun applyAndroid31SystemColors(
+    context: Context,
+    template: Colors,
+    dark: Boolean,
+    tintedBackground: Boolean,
+    tintedPanels: Boolean
+): Colors {
     fun sys(resId: Int, fallback: Color): Color = systemColorOrNull(context, resId) ?: fallback
     val a1 = { shade: Int, fb: Color -> sys(shade, fb) }
 
@@ -326,7 +357,8 @@ private fun applyAndroid31SystemColors(context: Context, template: Colors, dark:
     return harmonizeMonetSurfaceHierarchy(
         base = merged,
         dark = dark,
-        tintedLightCards = tintedLightCards,
+        tintedBackground = tintedBackground,
+        tintedPanels = tintedPanels,
         lightCanvasOverride = lightCanvas,
         lightCardOverride = lightCard,
         lightHighOverride = n1_100,

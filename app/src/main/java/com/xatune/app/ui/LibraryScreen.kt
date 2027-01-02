@@ -395,13 +395,14 @@ fun LibraryScreen(
                                                     verticalAlignment = Alignment.CenterVertically,
                                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                                 ) {
-                                                    if (LocalUnifiedPrimaryStyle.current || LocalSingleLayerIcons.current) {
+                                                    if (LocalBroadUnifiedStyle.current || LocalSingleLayerIcons.current) {
                                                         SemanticIconBadge(
                                                             icon = Icons.Default.Person,
-                                                            tint = if (LocalUnifiedPrimaryStyle.current) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onTertiaryContainer,
+                                                            tint = MiuixTheme.colorScheme.onTertiaryContainer,
                                                             size = 44.dp,
                                                             iconSize = 24.dp,
-                                                            cornerRadius = 22.dp
+                                                            cornerRadius = 22.dp,
+                                                            neutral = true
                                                         )
                                                     } else {
                                                         Box(

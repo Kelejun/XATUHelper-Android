@@ -235,7 +235,7 @@ fun SettingsScreen(
                 }
 
                 item {
-                    GroupedSection(title = "通用") {
+                    GroupedSection(title = "外观与页面") {
                         if (onThemeSettings != null) {
                             item { shape ->
                                 GroupedNavigationRow(
@@ -294,7 +294,6 @@ fun SettingsScreen(
                                 )
                             }
                         }
-
                         if (onScheduleSettings != null) {
                             item { shape ->
                                 GroupedNavigationRow(
@@ -307,22 +306,55 @@ fun SettingsScreen(
                                 )
                             }
                         }
+                    }
+                }
 
-                        if (!state.demo && onChaoxingSync != null) {
+                item {
+                    GroupedSection(title = "提醒与系统") {
+                        if (!state.demo) {
                             item { shape ->
                                 GroupedNavigationRow(
                                     shape = shape,
-                                    title = "学习通同步",
-                                    subtitle = "同步作业、分组任务、主题讨论、线上考试与课程任务点",
-                                    value = chaoxingStatusText,
-                                    icon = Icons.Default.CloudSync,
-                                    iconTintColor = CampusSemanticColors.onlineStudy(dark),
-                                    onClick = onChaoxingSync
+                                    title = "提醒",
+                                    subtitle = if (state.isStandalone || state.isGraduate) "上课提醒、系统日历与通知权限" else "上课、考试与系统通知权限",
+                                    icon = Icons.Default.Notifications,
+                                    iconTintColor = CampusSemanticColors.notices(dark),
+                                    onClick = onReminders
                                 )
                             }
                         }
+                        item { shape ->
+                            GroupedNavigationRow(
+                                shape = shape,
+                                title = "桌面小组件",
+                                subtitle = when {
+                                    state.isStandalone -> "在桌面查看课程、待办与考试"
+                                    else -> "在桌面查看课程、待办、考试与假期"
+                                },
+                                icon = Icons.Default.Widgets,
+                                iconTintColor = CampusSemanticColors.plan(dark),
+                                onClick = onWidgets
+                            )
+                        }
+                    }
+                }
 
-                        if (!state.demo) {
+                if (!state.demo && (onChaoxingSync != null || !state.isStandalone)) {
+                    item {
+                        GroupedSection(title = "数据与同步") {
+                            if (onChaoxingSync != null) {
+                                item { shape ->
+                                    GroupedNavigationRow(
+                                        shape = shape,
+                                        title = "学习通同步",
+                                        subtitle = "同步作业、分组任务、主题讨论、线上考试与课程任务点",
+                                        value = chaoxingStatusText,
+                                        icon = Icons.Default.CloudSync,
+                                        iconTintColor = CampusSemanticColors.onlineStudy(dark),
+                                        onClick = onChaoxingSync
+                                    )
+                                }
+                            }
                             if (!state.isStandalone) {
                                 if (onInformationUpdates != null) {
                                     item { shape ->
@@ -357,37 +389,52 @@ fun SettingsScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
 
+                item {
+                    GroupedSection(title = "支持与交流") {
+                        if (onSupport != null) {
                             item { shape ->
                                 GroupedNavigationRow(
                                     shape = shape,
-                                    title = "提醒",
-                                    subtitle = if (state.isStandalone || state.isGraduate) "上课提醒、系统日历与通知权限" else "上课、考试与系统通知权限",
-                                    icon = Icons.Default.Notifications,
-                                    iconTintColor = CampusSemanticColors.notices(dark),
-                                    onClick = onReminders
+                                    title = "赞助支持",
+                                    icon = Icons.Default.Favorite,
+                                    iconTintColor = CampusSemanticColors.supportHeart(dark),
+                                    modifier = Modifier.testTag("supportEntry"),
+                                    onClick = onSupport
                                 )
                             }
                         }
-
                         item { shape ->
                             GroupedNavigationRow(
                                 shape = shape,
-                                title = "桌面小组件",
-                                subtitle = when {
-                                    state.isStandalone -> "在桌面查看课程、待办与考试"
-                                    else -> "在桌面查看课程、待办、考试与假期"
-                                },
-                                icon = Icons.Default.Widgets,
-                                iconTintColor = CampusSemanticColors.plan(dark),
-                                onClick = onWidgets
+                                title = "QQ 讨论群",
+                                subtitle = "群号：$settingsQqGroupNumber",
+                                icon = ImageVector.vectorResource(R.drawable.ic_qq_outline),
+                                iconTintColor = CampusSemanticColors.netfee(dark),
+                                modifier = Modifier.testTag("qqDiscussionGroup"),
+                                selectableDetail = true,
+                                onClick = { uriHandler.openUri(settingsQqGroupJoinUrl) }
+                            )
+                        }
+                        item { shape ->
+                            GroupedNavigationRow(
+                                shape = shape,
+                                title = "GitHub 仓库",
+                                subtitle = "Kelejun/XATUHelper-Android",
+                                icon = Icons.Default.Code,
+                                iconTintColor = CampusSemanticColors.exam(dark),
+                                modifier = Modifier.testTag("githubRepository"),
+                                onClick = { uriHandler.openUri("https://github.com/Kelejun/XATUHelper-Android") }
                             )
                         }
                     }
                 }
 
                 item {
-                    GroupedSection(title = "应用") {
+                    GroupedSection(title = "关于") {
                         if (onAppUpdates != null) {
                             item { shape ->
                                 GroupedNavigationRow(
@@ -431,6 +478,20 @@ fun SettingsScreen(
                             }
                         }
                         item { shape ->
+                            GroupedToggleRow(
+                                shape = shape,
+                                title = "参与使用统计",
+                                checked = statisticsEnabled,
+                                onCheckedChange = {
+                                    statistics.enabled = it
+                                    statisticsEnabled = it
+                                },
+                                icon = Icons.Default.BarChart,
+                                iconTintColor = CampusSemanticColors.onlineStudy(dark),
+                                switchModifier = Modifier.testTag("dailyStatisticsSetting")
+                            )
+                        }
+                        item { shape ->
                             GroupedNavigationRow(
                                 shape = shape,
                                 title = "隐私政策",
@@ -449,55 +510,6 @@ fun SettingsScreen(
                                     onClick = onOpenSourceLicenses
                                 )
                             }
-                        }
-                        if (onSupport != null) {
-                            item { shape ->
-                                GroupedNavigationRow(
-                                    shape = shape,
-                                    title = "赞助支持",
-                                    icon = Icons.Default.Favorite,
-                                    iconTintColor = CampusSemanticColors.supportHeart(dark),
-                                    modifier = Modifier.testTag("supportEntry"),
-                                    onClick = onSupport
-                                )
-                            }
-                        }
-                        item { shape ->
-                            GroupedToggleRow(
-                                shape = shape,
-                                title = "参与使用统计",
-                                checked = statisticsEnabled,
-                                onCheckedChange = {
-                                    statistics.enabled = it
-                                    statisticsEnabled = it
-                                },
-                                icon = Icons.Default.BarChart,
-                                iconTintColor = CampusSemanticColors.onlineStudy(dark),
-                                switchModifier = Modifier.testTag("dailyStatisticsSetting")
-                            )
-                        }
-                        item { shape ->
-                            GroupedNavigationRow(
-                                shape = shape,
-                                title = "QQ 讨论群",
-                                subtitle = "群号：$settingsQqGroupNumber",
-                                icon = ImageVector.vectorResource(R.drawable.ic_qq_outline),
-                                iconTintColor = CampusSemanticColors.netfee(dark),
-                                modifier = Modifier.testTag("qqDiscussionGroup"),
-                                selectableDetail = true,
-                                onClick = { uriHandler.openUri(settingsQqGroupJoinUrl) }
-                            )
-                        }
-                        item { shape ->
-                            GroupedNavigationRow(
-                                shape = shape,
-                                title = "GitHub 仓库",
-                                subtitle = "Kelejun/XATUHelper-Android",
-                                icon = Icons.Default.Code,
-                                iconTintColor = CampusSemanticColors.exam(dark),
-                                modifier = Modifier.testTag("githubRepository"),
-                                onClick = { uriHandler.openUri("https://github.com/Kelejun/XATUHelper-Android") }
-                            )
                         }
                         item { shape ->
                             GroupedValueRow(
@@ -639,13 +651,14 @@ private fun AnnouncementSettingsGroup(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    if (LocalUnifiedPrimaryStyle.current || LocalSingleLayerIcons.current) {
+                    if (LocalBroadUnifiedStyle.current || LocalSingleLayerIcons.current) {
                         SemanticIconBadge(
                             icon = Icons.Default.Campaign,
-                            tint = if (LocalUnifiedPrimaryStyle.current) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSecondaryVariant,
+                            tint = MiuixTheme.colorScheme.onSecondaryVariant,
                             size = 34.dp,
                             iconSize = 19.dp,
-                            cornerRadius = 10.dp
+                            cornerRadius = 10.dp,
+                            neutral = true
                         )
                     } else {
                         Surface(

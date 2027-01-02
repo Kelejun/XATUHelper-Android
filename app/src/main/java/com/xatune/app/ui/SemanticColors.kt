@@ -70,6 +70,15 @@ internal fun rememberHarmonizedSemantic(semantic: Color, ratio: Float = 0.12f): 
     }
 }
 
+@Composable
+internal fun chromeIconTint(
+    defaultTint: Color = MiuixTheme.colorScheme.onSurface
+): Color = if (LocalBroadUnifiedStyle.current) MiuixTheme.colorScheme.primary else defaultTint
+
+@Composable
+internal fun mutedChromeIconTint(): Color =
+    if (LocalBroadUnifiedStyle.current) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary
+
 /**
  * Flat Miuix card container color with an optional subtle semantic tint.
  */

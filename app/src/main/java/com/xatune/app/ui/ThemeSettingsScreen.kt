@@ -1,6 +1,12 @@
 package com.xatune.app.ui
 
 import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,11 +18,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Colorize
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Tonality
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -224,16 +233,19 @@ fun ThemeSettingsScreen(
                                 subtitle = if (isCustom) "当前色值 $hexLabel" else "自由调节色相、饱和度与明度",
                                 selected = isCustom,
                                 leading = {
-                                    if (LocalUnifiedPrimaryStyle.current || LocalSingleLayerIcons.current) {
+                                    if (LocalBroadUnifiedStyle.current || (LocalSingleLayerIcons.current && !isCustom)) {
                                         SemanticIconBadge(
                                             icon = Icons.Default.Colorize,
-                                            tint = if (LocalUnifiedPrimaryStyle.current) {
-                                                MiuixTheme.colorScheme.primary
-                                            } else if (isCustom) {
-                                                Color(config.seedArgb)
-                                            } else {
-                                                MiuixTheme.colorScheme.primary
-                                            },
+                                            tint = if (isCustom) Color(config.seedArgb) else MiuixTheme.colorScheme.onSurface,
+                                            size = 34.dp,
+                                            iconSize = 18.dp,
+                                            cornerRadius = 10.dp,
+                                            neutral = !isCustom
+                                        )
+                                    } else if (LocalSingleLayerIcons.current && isCustom) {
+                                        SemanticIconBadge(
+                                            icon = Icons.Default.Colorize,
+                                            tint = Color(config.seedArgb),
                                             size = 34.dp,
                                             iconSize = 18.dp,
                                             cornerRadius = 10.dp
@@ -293,18 +305,69 @@ fun ThemeSettingsScreen(
                 item {
                     GroupedSection(title = "界面细节") {
                         item { shape ->
-                            GroupedToggleRow(
-                                shape = shape,
-                                title = "统一主题色",
-                                subtitle = "将界面语义色统一为主色",
-                                checked = config.unifiedPrimaryStyle,
-                                onCheckedChange = { enabled ->
-                                    onUpdateConfig(config.copy(unifiedPrimaryStyle = enabled))
-                                },
-                                icon = Icons.Default.Palette,
-                                iconTintColor = MiuixTheme.colorScheme.primary,
-                                switchModifier = Modifier.testTag("unifiedPrimaryStyleToggle")
-                            )
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                GroupedToggleRow(
+                                    shape = shape,
+                                    title = "统一主题色",
+                                    subtitle = "将界面色彩统一为主色",
+                                    checked = config.unifiedPrimaryStyle,
+                                    onCheckedChange = { enabled ->
+                                        onUpdateConfig(config.copy(unifiedPrimaryStyle = enabled))
+                                    },
+                                    icon = Icons.Default.Palette,
+                                    iconTintColor = MiuixTheme.colorScheme.primary,
+                                    switchModifier = Modifier.testTag("unifiedPrimaryStyleToggle")
+                                )
+                                AnimatedVisibility(
+                                    visible = config.unifiedPrimaryStyle,
+                                    enter = expandVertically() + fadeIn(),
+                                    exit = shrinkVertically() + fadeOut()
+                                ) {
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        HorizontalDivider(
+                                            modifier = Modifier.padding(start = 64.dp, end = 16.dp),
+                                            thickness = 0.5.dp,
+                                            color = MiuixTheme.colorScheme.dividerLine
+                                        )
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("broadUnifiedStyleToggle")
+                                                .clickable {
+                                                    onUpdateConfig(config.copy(broadUnifiedStyle = !config.broadUnifiedStyle))
+                                                }
+                                                .padding(start = 28.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .width(3.dp)
+                                                    .height(28.dp)
+                                                    .clip(RoundedCornerShape(2.dp))
+                                                    .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.45f))
+                                            )
+                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                Text(
+                                                    "更广泛的统一",
+                                                    style = MiuixTheme.textStyles.body1,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = MiuixTheme.colorScheme.onSurface
+                                                )
+                                                Text(
+                                                    "将原本为白色的图标也统一为主色",
+                                                    style = MiuixTheme.textStyles.footnote1,
+                                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                                )
+                                            }
+                                            Switch(
+                                                checked = config.broadUnifiedStyle,
+                                                onCheckedChange = null
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                         item { shape ->
                             GroupedToggleRow(
@@ -320,19 +383,72 @@ fun ThemeSettingsScreen(
                                 switchModifier = Modifier.testTag("singleLayerIconsToggle")
                             )
                         }
-                        item { shape ->
-                            GroupedToggleRow(
-                                shape = shape,
-                                title = "浅色卡片着色",
-                                subtitle = "浅色模式下为卡片叠加主题浅色层次",
-                                checked = config.tintedLightCards,
-                                onCheckedChange = { enabled ->
-                                    onUpdateConfig(config.copy(tintedLightCards = enabled))
-                                },
-                                icon = Icons.Default.Tonality,
-                                iconTintColor = MiuixTheme.colorScheme.primary,
-                                switchModifier = Modifier.testTag("tintedLightCardsToggle")
-                            )
+                    }
+                }
+
+                item {
+                    GroupedSection(
+                        title = "主题色应用范围",
+                        footer = "按浅色与深色模式分别控制页面背景和内容面板是否叠加主题色层次。"
+                    ) {
+                        item { _ ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    ThemeScopeTile(
+                                        modeLabel = "应用到浅色模式",
+                                        targetLabel = "背景",
+                                        icon = Icons.Default.LightMode,
+                                        selected = config.tintedLightBackground,
+                                        onClick = {
+                                            onUpdateConfig(config.copy(tintedLightBackground = !config.tintedLightBackground))
+                                        },
+                                        modifier = Modifier.weight(1f).testTag("tintedLightBackgroundToggle")
+                                    )
+                                    ThemeScopeTile(
+                                        modeLabel = "应用到浅色模式",
+                                        targetLabel = "面板",
+                                        icon = Icons.Default.LightMode,
+                                        selected = config.tintedLightPanels,
+                                        onClick = {
+                                            onUpdateConfig(config.copy(tintedLightPanels = !config.tintedLightPanels))
+                                        },
+                                        modifier = Modifier.weight(1f).testTag("tintedLightPanelsToggle")
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    ThemeScopeTile(
+                                        modeLabel = "应用到深色模式",
+                                        targetLabel = "背景",
+                                        icon = Icons.Default.DarkMode,
+                                        selected = config.tintedDarkBackground,
+                                        onClick = {
+                                            onUpdateConfig(config.copy(tintedDarkBackground = !config.tintedDarkBackground))
+                                        },
+                                        modifier = Modifier.weight(1f).testTag("tintedDarkBackgroundToggle")
+                                    )
+                                    ThemeScopeTile(
+                                        modeLabel = "应用到深色模式",
+                                        targetLabel = "面板",
+                                        icon = Icons.Default.DarkMode,
+                                        selected = config.tintedDarkPanels,
+                                        onClick = {
+                                            onUpdateConfig(config.copy(tintedDarkPanels = !config.tintedDarkPanels))
+                                        },
+                                        modifier = Modifier.weight(1f).testTag("tintedDarkPanelsToggle")
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -599,6 +715,78 @@ private fun ThemeChoiceRow(
                     contentDescription = "已选中",
                     tint = MiuixTheme.colorScheme.primary,
                     modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemeScopeTile(
+    modeLabel: String,
+    targetLabel: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val dark = isSystemInDarkTheme()
+    val containerColor = if (selected) {
+        MiuixTheme.colorScheme.primary.copy(alpha = if (dark) 0.16f else 0.10f)
+    } else {
+        MiuixTheme.colorScheme.surfaceContainerHigh
+    }
+    val borderColor = if (selected) {
+        MiuixTheme.colorScheme.primary.copy(alpha = if (dark) 0.48f else 0.36f)
+    } else {
+        MiuixTheme.colorScheme.dividerLine
+    }
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = containerColor,
+        border = BorderStroke(if (selected) 1.dp else 0.5.dp, borderColor),
+        modifier = modifier.semantics { contentDescription = "$modeLabel$targetLabel" }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Icon(
+                    imageVector = if (selected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                    contentDescription = null,
+                    tint = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.5f),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = modeLabel,
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = targetLabel,
+                    style = MiuixTheme.textStyles.body1,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MiuixTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

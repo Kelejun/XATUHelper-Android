@@ -440,7 +440,7 @@ internal fun CampusScreen(
                         Icon(
                             Icons.Default.Settings,
                             contentDescription = "设置",
-                            tint = MiuixTheme.colorScheme.onSurface
+                            tint = chromeIconTint()
                         )
                     }
                 }

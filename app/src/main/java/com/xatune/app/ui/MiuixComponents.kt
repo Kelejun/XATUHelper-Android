@@ -692,7 +692,7 @@ fun AppBadgeDot(
 fun AppBackIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    tint: Color = MiuixTheme.colorScheme.onSurface
+    tint: Color = chromeIconTint()
 ) {
     IconButton(onClick = onClick, modifier = modifier) {
         Icon(
@@ -724,7 +724,7 @@ fun AppCloseIconButton(
         Icon(
             imageVector = Icons.Default.Close,
             contentDescription = contentDescription,
-            tint = if (enabled) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.disabledOnSurface,
+            tint = if (enabled) chromeIconTint() else MiuixTheme.colorScheme.disabledOnSurface,
             modifier = Modifier.size(18.dp)
         )
     }

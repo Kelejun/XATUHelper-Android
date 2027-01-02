@@ -1049,7 +1049,7 @@ private data class ScheduleEditorRequest(
                                                                     Icon(
                                                                         Icons.Default.Menu,
                                                                         "课表菜单",
-                                                                        tint = MiuixTheme.colorScheme.onSurface
+                                                                        tint = chromeIconTint()
                                                                     )
                                                                 }
                                                             }
@@ -1148,7 +1148,7 @@ private data class ScheduleEditorRequest(
                                                                 size = 38.dp,
                                                                 modifier = Modifier.testTag("scheduleAddButton")
                                                             ) {
-                                                                Icon(Icons.Default.Add, "添加", tint = MiuixTheme.colorScheme.onSurface)
+                                                                Icon(Icons.Default.Add, "添加", tint = chromeIconTint())
                                                             }
                                                             CampusQuickAddMenu(
                                                                 expanded = scheduleAddMenu,
@@ -1188,7 +1188,7 @@ private data class ScheduleEditorRequest(
                                                                 },
                                                                 size = 38.dp
                                                             ) {
-                                                                Icon(Icons.Default.Download, "导入课表", tint = MiuixTheme.colorScheme.onSurface)
+                                                                Icon(Icons.Default.Download, "导入课表", tint = chromeIconTint())
                                                             }
                                                         }
                                                         if (!state.demo && !state.isStandalone && TimetableMemberID.SELF_ID in state.selectedParticipantIds) {
@@ -1200,7 +1200,7 @@ private data class ScheduleEditorRequest(
                                                                 if (state.busy) {
                                                                     CircularProgressIndicator(size = 18.dp, strokeWidth = 2.dp)
                                                                 } else {
-                                                                    Icon(Icons.Default.Refresh, "刷新课表", tint = MiuixTheme.colorScheme.onSurface)
+                                                                    Icon(Icons.Default.Refresh, "刷新课表", tint = chromeIconTint())
                                                                 }
                                                             }
                                                         }
@@ -1211,7 +1211,7 @@ private data class ScheduleEditorRequest(
                                                                     size = 38.dp,
                                                                     modifier = Modifier.testTag("timetableAddButton")
                                                                 ) {
-                                                                    Icon(Icons.Default.Add, "添加", tint = MiuixTheme.colorScheme.onSurface)
+                                                                    Icon(Icons.Default.Add, "添加", tint = chromeIconTint())
                                                                 }
                                                                 CampusQuickAddMenu(
                                                                     expanded = timetableAddMenu,
@@ -1247,7 +1247,7 @@ private data class ScheduleEditorRequest(
                                                                 onClick = { addingManualCoursePeerId = soleSelectedManualPeer.id },
                                                                 size = 38.dp
                                                             ) {
-                                                                Icon(Icons.Default.Add, "添加课程", tint = MiuixTheme.colorScheme.onSurface)
+                                                                Icon(Icons.Default.Add, "添加课程", tint = chromeIconTint())
                                                             }
                                                         }
                                                     }

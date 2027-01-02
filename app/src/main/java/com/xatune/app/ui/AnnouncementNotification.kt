@@ -220,7 +220,7 @@ internal fun AnnouncementHistoryScreen(model: AnnouncementViewModel, onBack: () 
                                         )
                                     }
                                     IconButton(onClick = { model.delete(record) }) {
-                                        Icon(Icons.Default.Delete, "删除公告", tint = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                                        Icon(Icons.Default.Delete, "删除公告", tint = mutedChromeIconTint())
                                     }
                                 }
                                 if (index < records.lastIndex) {

@@ -143,18 +143,27 @@ internal fun GroupedNavigationRow(
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             icon?.let {
-                if (iconTintColor != null || LocalUnifiedPrimaryStyle.current || LocalSingleLayerIcons.current) {
+                if (iconTintColor != null) {
                     SemanticIconBadge(
                         icon = it,
-                        tint = iconTintColor ?: MiuixTheme.colorScheme.primary,
+                        tint = iconTintColor,
                         size = 34.dp,
                         iconSize = 19.dp,
                         cornerRadius = 10.dp
                     )
+                } else if (LocalBroadUnifiedStyle.current || LocalSingleLayerIcons.current) {
+                    SemanticIconBadge(
+                        icon = it,
+                        tint = MiuixTheme.colorScheme.onSecondaryVariant,
+                        size = 34.dp,
+                        iconSize = 19.dp,
+                        cornerRadius = 10.dp,
+                        neutral = true
+                    )
                 } else {
-                    Surface(shape = RoundedCornerShape(10.dp), color = iconContainerColor, contentColor = iconTint) {
+                    Surface(shape = RoundedCornerShape(10.dp), color = MiuixTheme.colorScheme.secondaryVariant, contentColor = MiuixTheme.colorScheme.onSecondaryVariant) {
                         Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
-                            Icon(it, null, Modifier.size(19.dp), tint = iconTint)
+                            Icon(it, null, Modifier.size(19.dp), tint = MiuixTheme.colorScheme.onSecondaryVariant)
                         }
                     }
                 }
@@ -227,22 +236,31 @@ internal fun GroupedValueRow(
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             icon?.let {
-                if (iconTintColor != null || LocalUnifiedPrimaryStyle.current || LocalSingleLayerIcons.current) {
+                if (iconTintColor != null) {
                     SemanticIconBadge(
                         icon = it,
-                        tint = iconTintColor ?: MiuixTheme.colorScheme.primary,
+                        tint = iconTintColor,
                         size = 34.dp,
                         iconSize = 19.dp,
                         cornerRadius = 10.dp
                     )
+                } else if (LocalBroadUnifiedStyle.current || LocalSingleLayerIcons.current) {
+                    SemanticIconBadge(
+                        icon = it,
+                        tint = MiuixTheme.colorScheme.onSecondaryVariant,
+                        size = 34.dp,
+                        iconSize = 19.dp,
+                        cornerRadius = 10.dp,
+                        neutral = true
+                    )
                 } else {
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = MiuixTheme.colorScheme.tertiaryContainer,
-                        contentColor = MiuixTheme.colorScheme.onTertiaryContainer
+                        color = MiuixTheme.colorScheme.secondaryVariant,
+                        contentColor = MiuixTheme.colorScheme.onSecondaryVariant
                     ) {
                         Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
-                            Icon(it, null, Modifier.size(19.dp), tint = MiuixTheme.colorScheme.onTertiaryContainer)
+                            Icon(it, null, Modifier.size(19.dp), tint = MiuixTheme.colorScheme.onSecondaryVariant)
                         }
                     }
                 }
@@ -292,22 +310,31 @@ internal fun GroupedToggleRow(
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             icon?.let {
-                if (iconTintColor != null || LocalUnifiedPrimaryStyle.current || LocalSingleLayerIcons.current) {
+                if (iconTintColor != null) {
                     SemanticIconBadge(
                         icon = it,
-                        tint = iconTintColor ?: MiuixTheme.colorScheme.primary,
+                        tint = iconTintColor,
                         size = 34.dp,
                         iconSize = 19.dp,
                         cornerRadius = 10.dp
                     )
+                } else if (LocalBroadUnifiedStyle.current || LocalSingleLayerIcons.current) {
+                    SemanticIconBadge(
+                        icon = it,
+                        tint = MiuixTheme.colorScheme.onSecondaryVariant,
+                        size = 34.dp,
+                        iconSize = 19.dp,
+                        cornerRadius = 10.dp,
+                        neutral = true
+                    )
                 } else {
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = MiuixTheme.colorScheme.tertiaryContainer,
-                        contentColor = MiuixTheme.colorScheme.onTertiaryContainer
+                        color = MiuixTheme.colorScheme.secondaryVariant,
+                        contentColor = MiuixTheme.colorScheme.onSecondaryVariant
                     ) {
                         Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
-                            Icon(it, null, Modifier.size(19.dp), tint = MiuixTheme.colorScheme.onTertiaryContainer)
+                            Icon(it, null, Modifier.size(19.dp), tint = MiuixTheme.colorScheme.onSecondaryVariant)
                         }
                     }
                 }
@@ -778,11 +805,14 @@ internal fun SemanticIconBadge(
     size: Dp = 36.dp,
     iconSize: Dp = 20.dp,
     cornerRadius: Dp = 10.dp,
-    harmonize: Boolean = true
+    harmonize: Boolean = true,
+    neutral: Boolean = false
 ) {
     val unified = LocalUnifiedPrimaryStyle.current
+    val broadUnified = LocalBroadUnifiedStyle.current
     val singleLayer = LocalSingleLayerIcons.current
     val resolvedTint = when {
+        neutral -> if (broadUnified) MiuixTheme.colorScheme.primary else tint
         unified -> MiuixTheme.colorScheme.primary
         harmonize -> rememberHarmonizedSemantic(tint)
         else -> tint

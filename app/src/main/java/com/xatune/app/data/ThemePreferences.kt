@@ -64,8 +64,12 @@ data class AppThemeConfig(
     val seedArgb: Int = AppThemePresets.defaultSeedArgb,
     val paletteStyle: AppPaletteStyle = AppPaletteStyle.TONAL_SPOT,
     val unifiedPrimaryStyle: Boolean = false,
+    val broadUnifiedStyle: Boolean = false,
     val singleLayerIcons: Boolean = false,
-    val tintedLightCards: Boolean = true
+    val tintedLightBackground: Boolean = true,
+    val tintedLightPanels: Boolean = true,
+    val tintedDarkBackground: Boolean = true,
+    val tintedDarkPanels: Boolean = true
 ) {
     fun normalized(supportsSystemDynamic: Boolean): AppThemeConfig {
         val safeSource = if (source == AppColorSource.SYSTEM && !supportsSystemDynamic) {
@@ -96,8 +100,12 @@ data class AppThemeConfig(
                 seedArgb = AppThemePresets.defaultSeedArgb,
                 paletteStyle = AppPaletteStyle.TONAL_SPOT,
                 unifiedPrimaryStyle = false,
+                broadUnifiedStyle = false,
                 singleLayerIcons = false,
-                tintedLightCards = true
+                tintedLightBackground = true,
+                tintedLightPanels = true,
+                tintedDarkBackground = true,
+                tintedDarkPanels = true
             )
     }
 }
@@ -132,8 +140,12 @@ class ThemePreferences(
                 .putInt(KEY_SEED_ARGB, normalized.seedArgb)
                 .putString(KEY_PALETTE_STYLE, normalized.paletteStyle.wireName)
                 .putBoolean(KEY_UNIFIED_PRIMARY_STYLE, normalized.unifiedPrimaryStyle)
+                .putBoolean(KEY_BROAD_UNIFIED_STYLE, normalized.broadUnifiedStyle)
                 .putBoolean(KEY_SINGLE_LAYER_ICONS, normalized.singleLayerIcons)
-                .putBoolean(KEY_TINTED_LIGHT_CARDS, normalized.tintedLightCards)
+                .putBoolean(KEY_TINTED_LIGHT_BACKGROUND, normalized.tintedLightBackground)
+                .putBoolean(KEY_TINTED_LIGHT_PANELS, normalized.tintedLightPanels)
+                .putBoolean(KEY_TINTED_DARK_BACKGROUND, normalized.tintedDarkBackground)
+                .putBoolean(KEY_TINTED_DARK_PANELS, normalized.tintedDarkPanels)
                 .apply()
             mutableConfig.value = normalized
         }
@@ -147,13 +159,29 @@ class ThemePreferences(
         }
         val style = AppPaletteStyle.fromWire(prefs.getString(KEY_PALETTE_STYLE, null))
         val unifiedPrimaryStyle = prefs.getBoolean(KEY_UNIFIED_PRIMARY_STYLE, false)
+        val broadUnifiedStyle = prefs.getBoolean(KEY_BROAD_UNIFIED_STYLE, false)
         val singleLayerIcons = if (prefs.contains(KEY_SINGLE_LAYER_ICONS)) {
             prefs.getBoolean(KEY_SINGLE_LAYER_ICONS, false)
         } else {
             unifiedPrimaryStyle
         }
-        val tintedLightCards = if (prefs.contains(KEY_TINTED_LIGHT_CARDS)) {
-            prefs.getBoolean(KEY_TINTED_LIGHT_CARDS, true)
+        val tintedLightBackground = if (prefs.contains(KEY_TINTED_LIGHT_BACKGROUND)) {
+            prefs.getBoolean(KEY_TINTED_LIGHT_BACKGROUND, true)
+        } else {
+            true
+        }
+        val tintedLightPanels = when {
+            prefs.contains(KEY_TINTED_LIGHT_PANELS) -> prefs.getBoolean(KEY_TINTED_LIGHT_PANELS, true)
+            prefs.contains(KEY_LEGACY_TINTED_LIGHT_CARDS) -> prefs.getBoolean(KEY_LEGACY_TINTED_LIGHT_CARDS, true)
+            else -> true
+        }
+        val tintedDarkBackground = if (prefs.contains(KEY_TINTED_DARK_BACKGROUND)) {
+            prefs.getBoolean(KEY_TINTED_DARK_BACKGROUND, true)
+        } else {
+            true
+        }
+        val tintedDarkPanels = if (prefs.contains(KEY_TINTED_DARK_PANELS)) {
+            prefs.getBoolean(KEY_TINTED_DARK_PANELS, true)
         } else {
             true
         }
@@ -162,8 +190,12 @@ class ThemePreferences(
             seedArgb = seedArgb,
             paletteStyle = style,
             unifiedPrimaryStyle = unifiedPrimaryStyle,
+            broadUnifiedStyle = broadUnifiedStyle,
             singleLayerIcons = singleLayerIcons,
-            tintedLightCards = tintedLightCards
+            tintedLightBackground = tintedLightBackground,
+            tintedLightPanels = tintedLightPanels,
+            tintedDarkBackground = tintedDarkBackground,
+            tintedDarkPanels = tintedDarkPanels
         ).normalized(supportsSystemDynamic)
     }
 
@@ -173,7 +205,12 @@ class ThemePreferences(
         private const val KEY_SEED_ARGB = "themeSeedArgb"
         private const val KEY_PALETTE_STYLE = "themePaletteStyle"
         private const val KEY_UNIFIED_PRIMARY_STYLE = "themeUnifiedPrimaryStyle"
+        private const val KEY_BROAD_UNIFIED_STYLE = "themeBroadUnifiedStyle"
         private const val KEY_SINGLE_LAYER_ICONS = "themeSingleLayerIcons"
-        private const val KEY_TINTED_LIGHT_CARDS = "themeTintedLightCards"
+        private const val KEY_LEGACY_TINTED_LIGHT_CARDS = "themeTintedLightCards"
+        private const val KEY_TINTED_LIGHT_BACKGROUND = "themeTintedLightBackground"
+        private const val KEY_TINTED_LIGHT_PANELS = "themeTintedLightPanels"
+        private const val KEY_TINTED_DARK_BACKGROUND = "themeTintedDarkBackground"
+        private const val KEY_TINTED_DARK_PANELS = "themeTintedDarkPanels"
     }
 }

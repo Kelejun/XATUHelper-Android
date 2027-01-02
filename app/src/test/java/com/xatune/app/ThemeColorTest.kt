@@ -25,15 +25,23 @@ class ThemeColorTest {
         assertEquals(AppColorSource.SYSTEM, api31.source)
         assertEquals(AppPaletteStyle.TONAL_SPOT, api31.paletteStyle)
         assertFalse(api31.unifiedPrimaryStyle)
+        assertFalse(api31.broadUnifiedStyle)
         assertFalse(api31.singleLayerIcons)
-        assertTrue(api31.tintedLightCards)
+        assertTrue(api31.tintedLightBackground)
+        assertTrue(api31.tintedLightPanels)
+        assertTrue(api31.tintedDarkBackground)
+        assertTrue(api31.tintedDarkPanels)
 
         val api28 = AppThemeConfig.defaultForSdk(28)
         assertEquals(AppColorSource.PRESET, api28.source)
         assertEquals(AppPaletteStyle.TONAL_SPOT, api28.paletteStyle)
         assertFalse(api28.unifiedPrimaryStyle)
+        assertFalse(api28.broadUnifiedStyle)
         assertFalse(api28.singleLayerIcons)
-        assertTrue(api28.tintedLightCards)
+        assertTrue(api28.tintedLightBackground)
+        assertTrue(api28.tintedLightPanels)
+        assertTrue(api28.tintedDarkBackground)
+        assertTrue(api28.tintedDarkPanels)
     }
 
     @Test
@@ -149,8 +157,8 @@ class ThemeColorTest {
     }
 
     @Test
-    fun tintedLightCardsAreVisiblyTintedYetBrighterThanCanvas() {
-        val raw = lightColorScheme(
+    fun tintedPanelsAndBackgroundsRespectLightAndDarkSwitches() {
+        val rawLight = lightColorScheme(
             primary = Color(AppThemePresets.defaultSeedArgb),
             primaryContainer = Color(0xFFD9E5FF),
             secondaryContainer = Color(0xFFDDE5F7),
@@ -159,14 +167,31 @@ class ThemeColorTest {
             surfaceContainerHigh = Color(0xFFECEFF6),
             surfaceContainerHighest = Color(0xFFE3E7F1)
         )
-        val tinted = harmonizeMonetSurfaceHierarchy(raw, dark = false, tintedLightCards = true)
-        val untinted = harmonizeMonetSurfaceHierarchy(raw, dark = false, tintedLightCards = false)
+        val tintedLight = harmonizeMonetSurfaceHierarchy(rawLight, dark = false, tintedBackground = true, tintedPanels = true)
+        val untintedLightPanels = harmonizeMonetSurfaceHierarchy(rawLight, dark = false, tintedBackground = true, tintedPanels = false)
+        val untintedLightBg = harmonizeMonetSurfaceHierarchy(rawLight, dark = false, tintedBackground = false, tintedPanels = true)
 
-        val tintedCardDist = colorDistance(tinted.surfaceContainer, Color.White)
-        val untintedCardDist = colorDistance(untinted.surfaceContainer, Color.White)
-        assertTrue("Tinted light card should visibly differ from white (dist=$tintedCardDist)", tintedCardDist > 0.035f)
-        assertTrue("Tinted light card should be more tinted than untinted ($tintedCardDist vs $untintedCardDist)", tintedCardDist > untintedCardDist)
-        assertTrue("Tinted light card should remain brighter than canvas", luminance(tinted.surfaceContainer) > luminance(tinted.surface))
+        val tintedCardDist = colorDistance(tintedLight.surfaceContainer, Color.White)
+        val untintedCardDist = colorDistance(untintedLightPanels.surfaceContainer, Color.White)
+        assertTrue("Tinted light panel should visibly differ from white (dist=$tintedCardDist)", tintedCardDist > 0.035f)
+        assertTrue("Tinted light panel should be more tinted than untinted ($tintedCardDist vs $untintedCardDist)", tintedCardDist > untintedCardDist)
+        assertTrue("Tinted light panel should remain brighter than canvas", luminance(tintedLight.surfaceContainer) > luminance(tintedLight.surface))
+        assertEquals(Color(0xFFF3F4F6), untintedLightBg.surface)
+        assertEquals(Color.White, untintedLightPanels.surfaceContainer)
+
+        val rawDark = darkColorScheme(
+            primary = Color(0xFFACC7FF),
+            secondaryContainer = Color(0xFF3D4758),
+            background = Color(0xFF101318),
+            surface = Color(0xFF101318),
+            surfaceContainer = Color(0xFF1B1F27),
+            surfaceContainerHigh = Color(0xFF262A33),
+            surfaceContainerHighest = Color(0xFF313640)
+        )
+        val untintedDark = harmonizeMonetSurfaceHierarchy(rawDark, dark = true, tintedBackground = false, tintedPanels = false)
+        assertEquals(Color(0xFF0B0C0E), untintedDark.surface)
+        assertEquals(Color(0xFF1B1C1F), untintedDark.surfaceContainer)
+        assertTrue("Untinted dark panel must stay lighter than canvas", luminance(untintedDark.surfaceContainer) > luminance(untintedDark.surface))
     }
 
     @Test
@@ -175,7 +200,13 @@ class ThemeColorTest {
             for (style in AppPaletteStyle.entries) {
                 for (unified in listOf(false, true)) {
                     for (singleLayer in listOf(false, true)) {
-                        val label = AppThemeConfig(source, AppThemePresets.defaultSeedArgb, style, unified, singleLayer).summaryLabel()
+                        val label = AppThemeConfig(
+                            source = source,
+                            seedArgb = AppThemePresets.defaultSeedArgb,
+                            paletteStyle = style,
+                            unifiedPrimaryStyle = unified,
+                            singleLayerIcons = singleLayer
+                        ).summaryLabel()
                         assertTrue("Label should not mention Monet: $label", !label.contains("莫奈") && !label.contains("monet", ignoreCase = true))
                     }
                 }
