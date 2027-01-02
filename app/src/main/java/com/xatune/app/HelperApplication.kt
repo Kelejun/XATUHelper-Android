@@ -24,6 +24,7 @@ class HelperApplication : Application() {
     val freeClassroomService by lazy { FreeClassroomService(cookies) }
     val scheduleStore by lazy { ScheduleStore(this) }
     val schedulePreferences by lazy { SchedulePreferences(this) }
+    val themePreferences by lazy { ThemePreferences(this) }
     val chaoxingStore by lazy { ChaoxingStore(this) }
     val chaoxingCredentialStore: ChaoxingCredentialStorage by lazy { EncryptedChaoxingCredentialStore(this) }
     val chaoxingClient by lazy { ChaoxingClient() }

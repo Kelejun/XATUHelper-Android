@@ -124,7 +124,7 @@ fun ElectricityScreen(
     showDiagnostics: Boolean = false
 ) {
     val state by controller.state.collectAsStateWithLifecycle()
-    val listState = rememberLazyListState()
+    val listState = rememberPersistedLazyListState("electricity")
     LaunchedEffect(state.electric?.checkedAt) { if (state.electric != null) listState.animateScrollToItem(0) }
     var confirmUnbind by remember { mutableStateOf(false) }
     var usageChart by rememberSaveable { mutableStateOf(true) }
@@ -687,10 +687,11 @@ fun CalendarScreen(controller: CampusController, onBack: () -> Unit, showDiagnos
         Surface(Modifier.fillMaxSize(), color = MiuixTheme.colorScheme.surface) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    AppTextActionButton(onClick = { image = false }) { Text("关闭", color = MiuixTheme.colorScheme.primary) }
+                    AppCloseIconButton(onClick = { image = false }, contentDescription = "关闭")
                     Text(
                         text = "官方校历原图",
                         style = MiuixTheme.textStyles.headline1,
@@ -698,12 +699,20 @@ fun CalendarScreen(controller: CampusController, onBack: () -> Unit, showDiagnos
                         modifier = Modifier.weight(1f)
                     )
                     if (canOpenBrowser) {
-                        AppTextActionButton(onClick = {
-                            runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(pageUrl)))
-                            }
-                        }) {
-                            Text("浏览器打开", color = MiuixTheme.colorScheme.primary)
+                        AppTonalIconButton(
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(pageUrl)))
+                                }
+                            },
+                            size = 36.dp
+                        ) {
+                            Icon(
+                                Icons.Default.OpenInNew,
+                                contentDescription = "浏览器打开",
+                                tint = MiuixTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
                 }

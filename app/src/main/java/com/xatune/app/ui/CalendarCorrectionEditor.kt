@@ -35,15 +35,14 @@ fun CalendarCorrectionEditor(
         skipPartiallyExpanded = true,
         sheetTestTag = "calendarEditor",
         headerActions = { sheet ->
-            TextButton(text = "取消", onClick = sheet.dismiss, enabled = !busy)
-            TextButton(
-                text = "保存",
+            AppCloseIconButton(onClick = sheet.dismiss, enabled = !busy, contentDescription = "取消")
+            AppConfirmIconButton(
                 onClick = {
                     sheet.hideKeyboard()
                     save(draft)
                 },
                 enabled = error == null && !busy,
-                colors = ButtonDefaults.textButtonColorsPrimary(),
+                contentDescription = "保存",
                 modifier = Modifier.testTag("saveCalendar")
             )
         }

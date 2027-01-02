@@ -11,6 +11,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -697,6 +700,61 @@ fun AppBackIconButton(
             contentDescription = "返回",
             tint = tint,
             modifier = Modifier.size(22.dp)
+        )
+    }
+}
+
+/**
+ * Compact circular close/dismiss icon button for dialogs, sheets, and full-screen overlays.
+ */
+@Composable
+fun AppCloseIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    contentDescription: String = "关闭"
+) {
+    AppTonalIconButton(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        size = 36.dp,
+        containerColor = MiuixTheme.colorScheme.secondaryVariant
+    ) {
+        Icon(
+            imageVector = Icons.Default.Close,
+            contentDescription = contentDescription,
+            tint = if (enabled) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.disabledOnSurface,
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}
+
+/**
+ * Compact circular confirm/save icon button for editors, sheets, and top app bars.
+ */
+@Composable
+fun AppConfirmIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    destructive: Boolean = false,
+    icon: ImageVector = if (destructive) Icons.Default.DeleteOutline else Icons.Default.Check,
+    contentDescription: String = if (destructive) "确认删除" else "保存"
+) {
+    val accent = if (destructive) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.primary
+    AppTonalIconButton(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        size = 36.dp,
+        containerColor = if (enabled) accent.copy(alpha = 0.14f) else MiuixTheme.colorScheme.secondaryVariant.copy(alpha = 0.6f)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = if (enabled) accent else MiuixTheme.colorScheme.disabledOnSurface,
+            modifier = Modifier.size(18.dp)
         )
     }
 }

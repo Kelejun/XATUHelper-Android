@@ -282,21 +282,21 @@ fun TimetableEditDialog(
         dismissEnabled = !state.busy,
         sheetTestTag = "courseEditor",
         headerActions = { sheet ->
-            AppTextActionButton(
+            AppCloseIconButton(
                 onClick = sheet.dismiss,
-                enabled = !state.busy
-            ) { Text("取消") }
-            AppTextActionButton(
+                enabled = !state.busy,
+                contentDescription = "取消"
+            )
+            AppConfirmIconButton(
                 onClick = {
                     sheet.hideKeyboard()
                     save()
                 },
                 enabled = !state.busy,
-                contentColor = if (kind == EditKind.REMOVE) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.primary,
+                destructive = kind == EditKind.REMOVE,
+                contentDescription = if (kind == EditKind.REMOVE) "确认移除" else "保存",
                 modifier = Modifier.testTag("saveCourseEdit")
-            ) {
-                Text(if (kind == EditKind.REMOVE) "确认移除" else "保存", fontWeight = FontWeight.SemiBold)
-            }
+            )
         }
     ) { _ ->
         Column(
@@ -639,7 +639,7 @@ fun TimetableHistoryDialog(
                     color = MiuixTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f)
                 )
-                AppTextActionButton(onClick = dismiss) { Text("完成") }
+                AppCloseIconButton(onClick = dismiss, contentDescription = "完成")
             }
             Column(
                 modifier = Modifier

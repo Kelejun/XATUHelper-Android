@@ -86,12 +86,7 @@ fun GraduateReloginSheet(
         dismissEnabled = !busy,
         skipPartiallyExpanded = true,
         headerActions = { sheet ->
-            AppTextActionButton(onClick = sheet.dismiss, enabled = !busy) {
-                Text(
-                    "取消",
-                    color = if (!busy) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.disabledOnSurface
-                )
-            }
+            AppCloseIconButton(onClick = sheet.dismiss, enabled = !busy, contentDescription = "取消")
         },
         footer = { sheet ->
             AppPrimaryButton(

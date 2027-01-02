@@ -359,6 +359,7 @@ private fun ExamList(
     var showCompleted by rememberSaveable { mutableStateOf(false) }
 
     LazyColumn(
+        state = rememberPersistedLazyListState("academic:exams"),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize().testTag("examsList")
@@ -644,6 +645,7 @@ private fun GradeList(page: GradePage, scope: String, fetchedAt: Long, isGraduat
     val dark = isSystemInDarkTheme()
     val gradeTint = CampusSemanticColors.grade(dark)
     LazyColumn(
+        state = rememberPersistedLazyListState("academic:grades"),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize().testTag("gradesList")
@@ -815,6 +817,7 @@ private fun PlanList(plan: StudyPlan, catalog: List<CourseInfo>, warning: String
     val planTint = CampusSemanticColors.plan(dark)
     val harmonizedPlan = rememberHarmonizedSemantic(planTint)
     LazyColumn(
+        state = rememberPersistedLazyListState("academic:plan"),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize().testTag("planList")

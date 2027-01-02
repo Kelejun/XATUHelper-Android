@@ -556,9 +556,7 @@ fun ChaoxingCourseSelectionDialog(
         onDismissRequest = onDismiss,
         skipPartiallyExpanded = true,
         headerActions = { sheet ->
-            AppTextActionButton(onClick = sheet.dismiss) {
-                Text("完成", color = MiuixTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
-            }
+            AppCloseIconButton(onClick = sheet.dismiss, contentDescription = "完成")
         }
     ) { _ ->
         if (chaoxing.isSyncing) {

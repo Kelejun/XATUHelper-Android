@@ -25,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
@@ -147,7 +148,7 @@ fun PeerSelectorSheet(
                     Text("多人课表", style = MiuixTheme.textStyles.title4, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface)
                     Text(modeSummary, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                 }
-                AppTextActionButton(onClick = dismiss) { Text("完成") }
+                AppCloseIconButton(onClick = dismiss, contentDescription = "完成")
             }
 
             // 成员列表
@@ -442,8 +443,9 @@ fun PeerImportConfirmDialog(
         onDismissRequest = onDismiss,
         skipPartiallyExpanded = true,
         headerActions = { sheet ->
-            AppTextActionButton(onClick = sheet.dismiss) { Text("取消") }
-            AppTextActionButton(
+            AppCloseIconButton(onClick = sheet.dismiss, contentDescription = "取消")
+            AppConfirmIconButton(
+                contentDescription = if (targetExisting == null) "保存" else "更新",
                 onClick = {
                     sheet.hideKeyboard()
                     val cleanName = nickname.trim().ifEmpty { payload.nickname }
@@ -467,9 +469,7 @@ fun PeerImportConfirmDialog(
                     onSave(peer, targetExisting?.id, isDifferentLocalSemester)
                     sheet.dismiss()
                 }
-            ) {
-                Text(if (targetExisting == null) "保存" else "更新", fontWeight = FontWeight.SemiBold)
-            }
+            )
         }
     ) { _ ->
         Column(
@@ -633,8 +633,9 @@ fun PeerEditDialog(
         onDismissRequest = onDismiss,
         skipPartiallyExpanded = true,
         headerActions = { sheet ->
-            AppTextActionButton(onClick = sheet.dismiss) { Text("取消") }
-            AppTextActionButton(
+            AppCloseIconButton(onClick = sheet.dismiss, contentDescription = "取消")
+            AppConfirmIconButton(
+                contentDescription = "保存",
                 onClick = {
                     sheet.hideKeyboard()
                     val clean = nickname.trim().ifEmpty { peer.nickname }
@@ -646,51 +647,67 @@ fun PeerEditDialog(
                     )
                     sheet.dismiss()
                 }
-            ) { Text("保存", fontWeight = FontWeight.SemiBold) }
+            )
         }
     ) { _ ->
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-                AppTextField(
-                    value = nickname,
-                    onValueChange = { nickname = if (it.length > 20) it.take(20) else it },
-                    label = "昵称",
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                AppTextField(
-                    value = schoolName,
-                    onValueChange = { schoolName = if (it.length > 24) it.take(24) else it },
-                    label = "学校名称（选填）",
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                PeerColorPickerRow(colorIndex = colorIndex, onSelect = { colorIndex = it })
+            ContentCard(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CardHeader(
+                        title = "成员信息",
+                        icon = Icons.Default.Person,
+                        tint = MiuixTheme.colorScheme.primary
+                    )
+                    AppTextField(
+                        value = nickname,
+                        onValueChange = { nickname = if (it.length > 20) it.take(20) else it },
+                        label = "昵称",
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    AppTextField(
+                        value = schoolName,
+                        onValueChange = { schoolName = if (it.length > 24) it.take(24) else it },
+                        label = "学校名称（选填）",
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    PeerColorPickerRow(colorIndex = colorIndex, onSelect = { colorIndex = it })
+                }
+            }
 
-                Spacer(Modifier.height(4.dp))
-                Text("开学周次", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                Box {
-                    AppOutlinedButton(onClick = { offsetMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text("周次对齐：${PeerTimetable.weekOffsetLabel(weekOffset)}", color = MiuixTheme.colorScheme.onSurface)
-                    }
-                    AppDropdownMenu(expanded = offsetMenuOpen, onDismissRequest = { offsetMenuOpen = false }) {
-                        (-6..6).forEach { offset ->
-                            AppDropdownMenuItem(
-                                text = PeerTimetable.weekOffsetLabel(offset),
-                                selected = offset == weekOffset,
-                                onClick = { offsetMenuOpen = false; weekOffset = offset }
-                            )
+            ContentCard(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CardHeader(
+                        title = "开学周次",
+                        icon = Icons.Default.CalendarToday,
+                        tint = MiuixTheme.colorScheme.primary
+                    )
+                    Box {
+                        AppOutlinedButton(onClick = { offsetMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text("周次对齐：${PeerTimetable.weekOffsetLabel(weekOffset)}", color = MiuixTheme.colorScheme.onSurface)
+                        }
+                        AppDropdownMenu(expanded = offsetMenuOpen, onDismissRequest = { offsetMenuOpen = false }) {
+                            (-6..6).forEach { offset ->
+                                AppDropdownMenuItem(
+                                    text = PeerTimetable.weekOffsetLabel(offset),
+                                    selected = offset == weekOffset,
+                                    onClick = { offsetMenuOpen = false; weekOffset = offset }
+                                )
+                            }
                         }
                     }
+                    val mondayHint = peer.weekOneMonday?.let { "对方第 1 周周一：$it。" }.orEmpty()
+                    Text(
+                        text = "${mondayHint}查看本机教学周时，将自动按此偏移展示对方的对应周次课程。",
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    )
                 }
-                val mondayHint = peer.weekOneMonday?.let { "对方第 1 周周一：$it。" }.orEmpty()
-                Text(
-                    text = "${mondayHint}查看本机教学周时，将自动按此偏移展示对方的对应周次课程。",
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                )
+            }
         }
     }
 }
@@ -722,7 +739,7 @@ fun DualSlotDetailSheet(
                     fontWeight = FontWeight.SemiBold,
                     color = MiuixTheme.colorScheme.onSurface
                 )
-                AppTextActionButton(onClick = dismiss) { Text("完成") }
+                AppCloseIconButton(onClick = dismiss, contentDescription = "完成")
             }
 
             DualParticipantDetailSection(selection.first, selection.firstBlocks)
@@ -820,7 +837,7 @@ fun GroupSlotDetailSheet(
                     fontWeight = FontWeight.SemiBold,
                     color = MiuixTheme.colorScheme.onSurface
                 )
-                AppTextActionButton(onClick = dismiss) { Text("完成") }
+                AppCloseIconButton(onClick = dismiss, contentDescription = "完成")
             }
 
             if (run.freeParticipants.isNotEmpty()) {
@@ -950,7 +967,7 @@ fun CommonFreeSlotsSheet(
                         Spacer(Modifier.width(4.dp))
                         Text(if (copied) "已复制" else "复制")
                     }
-                    AppTextActionButton(onClick = dismiss) { Text("完成") }
+                    AppCloseIconButton(onClick = dismiss, contentDescription = "完成")
                 }
             }
 

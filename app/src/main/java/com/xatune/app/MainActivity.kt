@@ -13,6 +13,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.Lifecycle
 import kotlinx.coroutines.launch
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.getValue
 import com.xatune.app.ui.*
 
 class MainActivity : ComponentActivity() {
@@ -91,6 +93,12 @@ class MainActivity : ComponentActivity() {
         model.openDestination(resolveLaunchDestination(intent)); intent.removeExtra("open_page"); intent.data = null
         val announcements = ViewModelProvider(this)[AnnouncementViewModel::class.java]
         lifecycle.addObserver(announcements)
-        setContent { HelperTheme { HelperApp(model, announcements) } }
+        val themePreferences = (application as HelperApplication).themePreferences
+        setContent {
+            val themeConfig by themePreferences.configFlow.collectAsStateWithLifecycle()
+            HelperTheme(themeConfig = themeConfig) {
+                HelperApp(model, announcements, themePreferences)
+            }
+        }
     }
 }

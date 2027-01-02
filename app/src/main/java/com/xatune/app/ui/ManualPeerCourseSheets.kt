@@ -24,8 +24,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Warning
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
@@ -111,59 +113,75 @@ fun ManualPeerCreateDialog(
         onDismissRequest = onDismiss,
         skipPartiallyExpanded = true,
         headerActions = { sheet ->
-            AppTextActionButton(onClick = sheet.dismiss) { Text("取消") }
-            AppTextActionButton(
+            AppCloseIconButton(onClick = sheet.dismiss, contentDescription = "取消")
+            AppConfirmIconButton(
                 enabled = nickname.trim().isNotEmpty(),
+                contentDescription = "创建",
                 onClick = {
                     sheet.hideKeyboard()
                     onCreate(nickname, schoolName, colorIndex, weekOffset)
                     sheet.dismiss()
                 }
-            ) { Text("创建", fontWeight = FontWeight.SemiBold) }
+            )
         }
     ) { _ ->
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-                Text("成员信息", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                AppTextField(
-                    value = nickname,
-                    onValueChange = { nickname = if (it.length > 20) it.take(20) else it },
-                    label = "昵称（必填）",
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                AppTextField(
-                    value = schoolName,
-                    onValueChange = { schoolName = if (it.length > 24) it.take(24) else it },
-                    label = "学校名称（选填）",
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                PeerColorPickerRow(colorIndex = colorIndex, onSelect = { colorIndex = it })
+            ContentCard(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CardHeader(
+                        title = "成员信息",
+                        icon = Icons.Default.Person,
+                        tint = MiuixTheme.colorScheme.primary
+                    )
+                    AppTextField(
+                        value = nickname,
+                        onValueChange = { nickname = if (it.length > 20) it.take(20) else it },
+                        label = "昵称（必填）",
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    AppTextField(
+                        value = schoolName,
+                        onValueChange = { schoolName = if (it.length > 24) it.take(24) else it },
+                        label = "学校名称（选填）",
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    PeerColorPickerRow(colorIndex = colorIndex, onSelect = { colorIndex = it })
+                }
+            }
 
-                Spacer(Modifier.height(4.dp))
-                Text("开学周次", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                Box {
-                    AppOutlinedButton(onClick = { offsetMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text("周次对齐：${PeerTimetable.weekOffsetLabel(weekOffset)}", color = MiuixTheme.colorScheme.onSurface)
-                    }
-                    AppDropdownMenu(expanded = offsetMenuOpen, onDismissRequest = { offsetMenuOpen = false }) {
-                        (-6..6).forEach { offset ->
-                            AppDropdownMenuItem(
-                                text = PeerTimetable.weekOffsetLabel(offset),
-                                selected = offset == weekOffset,
-                                onClick = { offsetMenuOpen = false; weekOffset = offset }
-                            )
+            ContentCard(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CardHeader(
+                        title = "开学周次",
+                        icon = Icons.Default.CalendarToday,
+                        tint = MiuixTheme.colorScheme.primary
+                    )
+                    Box {
+                        AppOutlinedButton(onClick = { offsetMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text("周次对齐：${PeerTimetable.weekOffsetLabel(weekOffset)}", color = MiuixTheme.colorScheme.onSurface)
+                        }
+                        AppDropdownMenu(expanded = offsetMenuOpen, onDismissRequest = { offsetMenuOpen = false }) {
+                            (-6..6).forEach { offset ->
+                                AppDropdownMenuItem(
+                                    text = PeerTimetable.weekOffsetLabel(offset),
+                                    selected = offset == weekOffset,
+                                    onClick = { offsetMenuOpen = false; weekOffset = offset }
+                                )
+                            }
                         }
                     }
+                    Text(
+                        text = "若对方学校开学周次与本校不同，可在此调整偏移，查看本校课表时会自动换算对应教学周。",
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    )
                 }
-                Text(
-                    text = "若对方学校开学周次与本校不同，可在此调整偏移，查看本校课表时会自动换算对应教学周。",
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                )
+            }
         }
     }
 }
@@ -208,11 +226,12 @@ fun ManualPeerCourseManagerDialog(
                     modifier = Modifier.weight(1f)
                 )
                 if (peer != null) {
-                    IconButton(onClick = { showAddCourse = true }) {
-                        Icon(Icons.Default.Add, "添加课程", tint = MiuixTheme.colorScheme.onSurface)
+                    AppTonalIconButton(onClick = { showAddCourse = true }, size = 36.dp) {
+                        Icon(Icons.Default.Add, "添加课程", tint = MiuixTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))
                     }
+                    Spacer(Modifier.width(6.dp))
                 }
-                AppTextActionButton(onClick = dismiss) { Text("完成") }
+                AppCloseIconButton(onClick = dismiss, contentDescription = "完成")
             }
             if (peer == null) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -440,109 +459,122 @@ fun ManualPeerCourseEditorDialog(
         onDismissRequest = onDismiss,
         skipPartiallyExpanded = true,
         headerActions = { sheet ->
-            AppTextActionButton(onClick = sheet.dismiss) { Text("取消") }
-            AppTextActionButton(
+            AppCloseIconButton(onClick = sheet.dismiss, contentDescription = "取消")
+            AppConfirmIconButton(
                 enabled = canSave,
+                contentDescription = "保存",
                 onClick = {
                     sheet.hideKeyboard()
                     onSave(name, teacher, room, day, startPeriod, endPeriod, selectedWeeks.sorted())
                     sheet.dismiss()
                 }
-            ) { Text("保存", fontWeight = FontWeight.SemiBold) }
+            )
         }
     ) { _ ->
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-                Text("课程信息", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                AppTextField(
-                    value = name,
-                    onValueChange = { name = if (it.length > 40) it.take(40) else it },
-                    label = "课程名称（必填）",
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                AppTextField(
-                    value = room,
-                    onValueChange = { room = if (it.length > 24) it.take(24) else it },
-                    label = "教室地点（选填）",
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                AppTextField(
-                    value = teacher,
-                    onValueChange = { teacher = if (it.length > 20) it.take(20) else it },
-                    label = "任课教师（选填）",
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Text("上课时间", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    (1..7).forEach { d ->
-                        AppFilterChip(
-                            selected = day == d,
-                            onClick = { day = d },
-                            label = "周${weekdayLabelFor(d)}"
-                        )
-                    }
+            ContentCard(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CardHeader(
+                        title = "课程信息",
+                        icon = Icons.Default.Person,
+                        tint = MiuixTheme.colorScheme.primary
+                    )
+                    AppTextField(
+                        value = name,
+                        onValueChange = { name = if (it.length > 40) it.take(40) else it },
+                        label = "课程名称（必填）",
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    AppTextField(
+                        value = room,
+                        onValueChange = { room = if (it.length > 24) it.take(24) else it },
+                        label = "教室地点（选填）",
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    AppTextField(
+                        value = teacher,
+                        onValueChange = { teacher = if (it.length > 20) it.take(20) else it },
+                        label = "任课教师（选填）",
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
+            }
 
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.weight(1f)) {
-                        AppOutlinedButton(onClick = { startMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
-                            Text("开始：第 $startPeriod 节", color = MiuixTheme.colorScheme.onSurface)
+            ContentCard(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CardHeader(
+                        title = "上课时间",
+                        icon = Icons.Default.CalendarToday,
+                        tint = MiuixTheme.colorScheme.primary
+                    )
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        (1..7).forEach { d ->
+                            AppFilterChip(
+                                selected = day == d,
+                                onClick = { day = d },
+                                label = "周${weekdayLabelFor(d)}"
+                            )
                         }
-                        AppDropdownMenu(expanded = startMenuOpen, onDismissRequest = { startMenuOpen = false }) {
-                            (1..maxPeriod).forEach { p ->
-                                AppDropdownMenuItem(
-                                    text = "第 $p 节 (${Periods.startTime(p, periodSchedule)})",
-                                    selected = p == startPeriod,
-                                    onClick = {
-                                        startMenuOpen = false
-                                        startPeriod = p
-                                        if (endPeriod < p) endPeriod = p
-                                    }
-                                )
+                    }
+
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(Modifier.weight(1f)) {
+                            AppOutlinedButton(onClick = { startMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                                Text("开始：第 $startPeriod 节", color = MiuixTheme.colorScheme.onSurface)
+                            }
+                            AppDropdownMenu(expanded = startMenuOpen, onDismissRequest = { startMenuOpen = false }) {
+                                (1..maxPeriod).forEach { p ->
+                                    AppDropdownMenuItem(
+                                        text = "第 $p 节 (${Periods.startTime(p, periodSchedule)})",
+                                        selected = p == startPeriod,
+                                        onClick = {
+                                            startMenuOpen = false
+                                            startPeriod = p
+                                            if (endPeriod < p) endPeriod = p
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        Box(Modifier.weight(1f)) {
+                            AppOutlinedButton(onClick = { endMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                                Text("结束：第 $endPeriod 节", color = MiuixTheme.colorScheme.onSurface)
+                            }
+                            AppDropdownMenu(expanded = endMenuOpen, onDismissRequest = { endMenuOpen = false }) {
+                                (startPeriod..maxPeriod).forEach { p ->
+                                    AppDropdownMenuItem(
+                                        text = "第 $p 节 (${Periods.endTime(p, periodSchedule)})",
+                                        selected = p == endPeriod,
+                                        onClick = { endMenuOpen = false; endPeriod = p }
+                                    )
+                                }
                             }
                         }
                     }
-                    Box(Modifier.weight(1f)) {
-                        AppOutlinedButton(onClick = { endMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
-                            Text("结束：第 $endPeriod 节", color = MiuixTheme.colorScheme.onSurface)
-                        }
-                        AppDropdownMenu(expanded = endMenuOpen, onDismissRequest = { endMenuOpen = false }) {
-                            (startPeriod..maxPeriod).forEach { p ->
-                                AppDropdownMenuItem(
-                                    text = "第 $p 节 (${Periods.endTime(p, periodSchedule)})",
-                                    selected = p == endPeriod,
-                                    onClick = { endMenuOpen = false; endPeriod = p }
-                                )
-                            }
-                        }
-                    }
                 }
+            }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("上课周次", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                    if (selectedWeeks.isNotEmpty()) {
-                        Text(
-                            "已选 ${selectedWeeks.size} 周",
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                        )
-                    }
+            ContentCard(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CardHeader(
+                        title = "上课周次",
+                        icon = Icons.Default.CalendarMonth,
+                        tint = MiuixTheme.colorScheme.primary,
+                        trailingText = if (selectedWeeks.isNotEmpty()) "已选 ${selectedWeeks.size} 周" else null
+                    )
+                    WeekGridSelector(
+                        selectedWeeks = selectedWeeks,
+                        onSelectionChange = { selectedWeeks = it },
+                        referenceWeek = clampedDefaultWeek
+                    )
                 }
-                WeekGridSelector(
-                    selectedWeeks = selectedWeeks,
-                    onSelectionChange = { selectedWeeks = it },
-                    referenceWeek = clampedDefaultWeek
-                )
+            }
 
                 if (conflicts.isNotEmpty()) {
                     val warnTint = rememberHarmonizedSemantic(CampusSemanticColors.warning(androidx.compose.foundation.isSystemInDarkTheme()))

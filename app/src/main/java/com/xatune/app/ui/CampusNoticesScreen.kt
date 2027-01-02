@@ -253,6 +253,7 @@ fun CampusNoticesScreen(
                             }
                         } else {
                             LazyColumn(
+                                state = rememberPersistedLazyListState("campusNotices"),
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .nestedScroll(scrollBehavior.nestedScrollConnection),

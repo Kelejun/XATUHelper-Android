@@ -53,20 +53,15 @@ fun PeriodScheduleEditorScreen(
                 title = "作息时间",
                 navigationIcon = { AppBackIconButton(onClick = onBack) },
                 actions = {
-                    AppTextActionButton(
+                    AppConfirmIconButton(
                         enabled = draft.hasValidRanges,
-                        modifier = Modifier.testTag("savePeriodSchedule"),
+                        modifier = Modifier.padding(end = 8.dp).testTag("savePeriodSchedule"),
+                        contentDescription = "保存",
                         onClick = {
                             onSave(draft.copy(allowsJiaoSanEarly = false).normalized())
                             onBack()
                         }
-                    ) {
-                        Text(
-                            "保存",
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (draft.hasValidRanges) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.disabledOnSurface
-                        )
-                    }
+                    )
                 },
                 scrollBehavior = scrollBehavior
             )

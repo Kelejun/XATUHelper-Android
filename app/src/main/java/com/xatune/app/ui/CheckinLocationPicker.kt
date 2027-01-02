@@ -101,17 +101,12 @@ import java.util.Locale
                 },
                 actions = {
                     val saveEnabled = selected != null && !locating
-                    val saveTint = if (saveEnabled) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.disabledOnSurface
-                    AppTextActionButton(
+                    AppConfirmIconButton(
                         onClick = { selected?.let { preferences.save(it); onBack() } },
                         enabled = saveEnabled,
-                        contentColor = saveTint,
-                        modifier = Modifier.testTag("saveCheckinLocation")
-                    ) {
-                        Icon(Icons.Default.Check, null, tint = saveTint, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("保存", color = saveTint, fontWeight = FontWeight.Medium)
-                    }
+                        contentDescription = "保存",
+                        modifier = Modifier.padding(end = 8.dp).testTag("saveCheckinLocation")
+                    )
                 },
                 scrollBehavior = scrollBehavior
             )

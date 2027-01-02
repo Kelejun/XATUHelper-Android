@@ -24,6 +24,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xatune.app.BuildConfig
 import com.xatune.app.HelperApplication
 import com.xatune.app.R
+import com.xatune.app.data.AppThemeConfig
 import com.xatune.app.data.ReceivedAnnouncement
 import com.xatune.app.data.UpdateChannel
 import com.xatune.app.data.UpdateServer
@@ -78,7 +79,9 @@ fun SettingsScreen(
     onHomeCardSettings: (() -> Unit)? = null,
     onChaoxingSync: (() -> Unit)? = null,
     chaoxingStatusText: String? = null,
-    onWhatsNew: (() -> Unit)? = null
+    onWhatsNew: (() -> Unit)? = null,
+    themeConfig: AppThemeConfig = AppThemeConfig.defaultForSdk(),
+    onThemeSettings: (() -> Unit)? = null
 ) {
     var confirmLogout by remember { mutableStateOf(false) }
     var privacy by remember { mutableStateOf(false) }
@@ -114,6 +117,7 @@ fun SettingsScreen(
     ) { padding ->
         ResponsiveWidthBox(modifier = Modifier.padding(padding).fillMaxSize()) {
             LazyColumn(
+                state = rememberPersistedLazyListState("settings:${if (showBack) "page" else "tab"}"),
                 modifier = Modifier
                     .fillMaxSize()
                     .nestedScroll(scrollBehavior.nestedScrollConnection)
@@ -232,6 +236,19 @@ fun SettingsScreen(
 
                 item {
                     GroupedSection(title = "通用") {
+                        if (onThemeSettings != null) {
+                            item { shape ->
+                                GroupedNavigationRow(
+                                    shape = shape,
+                                    title = "外观配色",
+                                    subtitle = themeConfig.summaryLabel(),
+                                    icon = Icons.Default.Palette,
+                                    iconTintColor = MiuixTheme.colorScheme.primary,
+                                    modifier = Modifier.testTag("themeSettingsEntry"),
+                                    onClick = onThemeSettings
+                                )
+                            }
+                        }
                         if (onHomeCardSettings != null) {
                             item { shape ->
                                 GroupedNavigationRow(
@@ -379,6 +396,7 @@ fun SettingsScreen(
                                     subtitle = update.settings.channel.label,
                                     value = if (update.offer != null) "有新版本" else null,
                                     icon = Icons.Default.SystemUpdate,
+                                    iconTintColor = CampusSemanticColors.course(dark),
                                     onClick = onAppUpdates
                                 )
                             }
@@ -389,6 +407,7 @@ fun SettingsScreen(
                                 title = "版本",
                                 value = "${BuildConfig.VERSION_NAME} (${BuildConfig.GIT_COMMIT})",
                                 icon = Icons.Default.Info,
+                                iconTintColor = CampusSemanticColors.notices(dark),
                                 modifier = Modifier.testTag("appVersion"),
                                 onClick = {
                                     versionTaps++
@@ -405,6 +424,7 @@ fun SettingsScreen(
                                     shape = shape,
                                     title = "更新日志",
                                     icon = Icons.Default.AutoAwesome,
+                                    iconTintColor = CampusSemanticColors.grade(dark),
                                     modifier = Modifier.testTag("whatsNewEntry"),
                                     onClick = onWhatsNew
                                 )
@@ -415,6 +435,7 @@ fun SettingsScreen(
                                 shape = shape,
                                 title = "隐私政策",
                                 icon = Icons.Default.PrivacyTip,
+                                iconTintColor = CampusSemanticColors.library(dark),
                                 onClick = { privacy = true }
                             )
                         }
@@ -424,6 +445,7 @@ fun SettingsScreen(
                                     shape = shape,
                                     title = "开源许可与致谢",
                                     icon = Icons.Default.Description,
+                                    iconTintColor = CampusSemanticColors.remoteCourse(dark),
                                     onClick = onOpenSourceLicenses
                                 )
                             }
@@ -450,6 +472,7 @@ fun SettingsScreen(
                                     statisticsEnabled = it
                                 },
                                 icon = Icons.Default.BarChart,
+                                iconTintColor = CampusSemanticColors.onlineStudy(dark),
                                 switchModifier = Modifier.testTag("dailyStatisticsSetting")
                             )
                         }
@@ -459,6 +482,7 @@ fun SettingsScreen(
                                 title = "QQ 讨论群",
                                 subtitle = "群号：$settingsQqGroupNumber",
                                 icon = ImageVector.vectorResource(R.drawable.ic_qq_outline),
+                                iconTintColor = CampusSemanticColors.netfee(dark),
                                 modifier = Modifier.testTag("qqDiscussionGroup"),
                                 selectableDetail = true,
                                 onClick = { uriHandler.openUri(settingsQqGroupJoinUrl) }
@@ -470,6 +494,7 @@ fun SettingsScreen(
                                 title = "GitHub 仓库",
                                 subtitle = "Kelejun/XATUHelper-Android",
                                 icon = Icons.Default.Code,
+                                iconTintColor = CampusSemanticColors.exam(dark),
                                 modifier = Modifier.testTag("githubRepository"),
                                 onClick = { uriHandler.openUri("https://github.com/Kelejun/XATUHelper-Android") }
                             )
@@ -479,7 +504,8 @@ fun SettingsScreen(
                                 shape = shape,
                                 title = "备案号",
                                 value = "粤ICP备2026181989号-1A",
-                                icon = Icons.Default.VerifiedUser
+                                icon = Icons.Default.VerifiedUser,
+                                iconTintColor = CampusSemanticColors.plan(dark)
                             )
                         }
                     }
@@ -516,6 +542,7 @@ fun SettingsScreen(
                                     checked = state.showDiagnostics,
                                     onCheckedChange = onDiagnostics,
                                     icon = Icons.Default.BugReport,
+                                    iconTintColor = CampusSemanticColors.warning(dark),
                                     switchModifier = Modifier.testTag("diagnosticsSetting")
                                 )
                             }
@@ -562,6 +589,7 @@ fun SettingsScreen(
                                             "%.6f, %.6f".format(Locale.ROOT, it.latitude, it.longitude)
                                         } ?: "未选择",
                                         icon = Icons.Default.LocationOn,
+                                        iconTintColor = CampusSemanticColors.checkin(dark),
                                         modifier = Modifier.testTag("checkinLocationPicker"),
                                         onClick = onCheckinLocation
                                     )
@@ -658,6 +686,7 @@ fun TimetableSettingsScreen(
     onPeriodSchedule: (() -> Unit)? = null,
     onManageSemesters: (() -> Unit)? = null
 ) {
+    val dark = isSystemInDarkTheme()
     val scrollBehavior = MiuixScrollBehavior()
     Scaffold(
         topBar = {
@@ -670,6 +699,7 @@ fun TimetableSettingsScreen(
     ) { padding ->
         ResponsiveWidthBox(modifier = Modifier.padding(padding).fillMaxSize()) {
             LazyColumn(
+                state = rememberPersistedLazyListState("timetableSettings"),
                 modifier = Modifier
                     .fillMaxSize()
                     .nestedScroll(scrollBehavior.nestedScrollConnection)
@@ -687,6 +717,7 @@ fun TimetableSettingsScreen(
                                 checked = state.showWeekend,
                                 onCheckedChange = onWeekend,
                                 icon = Icons.Default.ViewWeek,
+                                iconTintColor = CampusSemanticColors.course(dark),
                                 switchModifier = Modifier.testTag("weekendSetting")
                             )
                         }
@@ -698,6 +729,7 @@ fun TimetableSettingsScreen(
                                 checked = state.hideRemoteCourses,
                                 onCheckedChange = onHideRemoteCourses,
                                 icon = Icons.Default.VisibilityOff,
+                                iconTintColor = CampusSemanticColors.onlineStudy(dark),
                                 switchModifier = Modifier.testTag("hideRemoteCoursesSetting")
                             )
                         }
@@ -707,7 +739,8 @@ fun TimetableSettingsScreen(
                                     shape = shape,
                                     title = "上次更新",
                                     value = settingsTime(table.fetchedAt),
-                                    icon = Icons.Default.Update
+                                    icon = Icons.Default.Update,
+                                    iconTintColor = CampusSemanticColors.holiday(dark)
                                 )
                             }
                         }
@@ -724,6 +757,7 @@ fun TimetableSettingsScreen(
                                         subtitle = "支持 6 至 16 节与自定义每节起止时间",
                                         value = "${state.periodSchedule.periodCount} 节",
                                         icon = Icons.Default.Schedule,
+                                        iconTintColor = CampusSemanticColors.deadline(dark),
                                         onClick = onPeriodSchedule
                                     )
                                 }
@@ -736,6 +770,7 @@ fun TimetableSettingsScreen(
                                         subtitle = "新增、重命名或删除本地学期",
                                         value = "${state.standaloneSemesters.size} 个学期",
                                         icon = Icons.Default.CalendarMonth,
+                                        iconTintColor = CampusSemanticColors.course(dark),
                                         onClick = onManageSemesters
                                     )
                                 }
@@ -757,6 +792,7 @@ fun TimetableSettingsScreen(
                                     title = "提醒",
                                     subtitle = if (state.isStandalone || state.isGraduate) "设置上课前通知" else "设置上课与考试前通知",
                                     icon = Icons.Default.Notifications,
+                                    iconTintColor = CampusSemanticColors.notices(dark),
                                     onClick = onReminders
                                 )
                             }
@@ -776,6 +812,7 @@ fun TimetableSettingsScreen(
                                     table.parsedMonday()?.let { "当前第一周周一：$it" } ?: "当前学期未设置开学日期"
                                 } ?: "按当前教学周修正本地课表",
                                 icon = Icons.Default.EditCalendar,
+                                iconTintColor = CampusSemanticColors.exam(dark),
                                 onClick = onCalibrate
                             )
                         }
@@ -794,6 +831,7 @@ fun InformationUpdatesScreen(
     onAutoElectric: (Boolean) -> Unit,
     onReducedInformationUpdates: (Boolean) -> Unit
 ) {
+    val dark = isSystemInDarkTheme()
     val scrollBehavior = MiuixScrollBehavior()
     Scaffold(
         topBar = {
@@ -806,6 +844,7 @@ fun InformationUpdatesScreen(
     ) { padding ->
         ResponsiveWidthBox(modifier = Modifier.padding(padding).fillMaxSize()) {
             LazyColumn(
+                state = rememberPersistedLazyListState("informationUpdates"),
                 modifier = Modifier
                     .fillMaxSize()
                     .nestedScroll(scrollBehavior.nestedScrollConnection)
@@ -823,6 +862,7 @@ fun InformationUpdatesScreen(
                                 checked = campus.autoElectric,
                                 onCheckedChange = onAutoElectric,
                                 icon = Icons.Default.Bolt,
+                                iconTintColor = CampusSemanticColors.electricity(dark),
                                 enabled = !campus.busy
                             )
                         }
@@ -840,6 +880,7 @@ fun InformationUpdatesScreen(
                                 checked = state.reducedInformationUpdates,
                                 onCheckedChange = onReducedInformationUpdates,
                                 icon = Icons.Default.School,
+                                iconTintColor = CampusSemanticColors.course(dark),
                                 switchModifier = Modifier.testTag("reduceInformationUpdates")
                             )
                         }

@@ -9,10 +9,17 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -77,6 +84,7 @@ fun UniversalImportDialog(
         periodSchedule: PeriodScheduleConfig?,
         schoolId: String?
     ) -> Unit,
+    startWithAIImport: Boolean = false,
     onGoAppLogin: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
@@ -88,7 +96,16 @@ fun UniversalImportDialog(
     val schools = remember(indexDocument) { indexDocument?.schools.orEmpty() }
     val genericTemplates = remember(indexDocument) { indexDocument?.genericTemplates.orEmpty() }
 
-    val backStack = remember { mutableStateListOf<ImportRoute>(ImportRoute.SchoolPicker) }
+    val backStack = remember(startWithAIImport) {
+        mutableStateListOf<ImportRoute>(
+            if (startWithAIImport) ImportRoute.AIImport else ImportRoute.SchoolPicker
+        )
+    }
+    var schoolQuery by remember { mutableStateOf("") }
+    val schoolListState = remember { LazyListState() }
+    var previousDepth by remember { mutableIntStateOf(backStack.size) }
+    val navDirection = if (backStack.size < previousDepth) -1 else 1
+    SideEffect { previousDepth = backStack.size }
     var activeWebTarget by remember { mutableStateOf<UniversalImportTarget?>(null) }
 
     val webLauncher = rememberLauncherForActivityResult(
@@ -140,68 +157,86 @@ fun UniversalImportDialog(
         ApplyDialogTransition()
         BackHandler { popOrDismiss() }
         Surface(Modifier.fillMaxSize(), color = MiuixTheme.colorScheme.surface) {
-            when (val route = backStack.last()) {
-                ImportRoute.SchoolPicker -> SchoolPickerStep(
-                    schools = schools,
-                    lastSchoolId = state.lastImportedSchoolId,
-                    fallbackSchoolName = state.standaloneSchoolName,
-                    onClose = onDismiss,
-                    onOpenCustomPortal = { backStack.add(ImportRoute.CustomPortal) },
-                    onOpenAIImport = { backStack.add(ImportRoute.AIImport) },
-                    onOpenLicenses = { backStack.add(ImportRoute.Licenses) },
-                    onSelectSchool = { school ->
-                        if (school.isSelfSchool()) {
-                            onGoAppLogin?.invoke() ?: onDismiss()
-                            return@SchoolPickerStep
+            AnimatedContent(
+                targetState = backStack.last(),
+                transitionSpec = {
+                    val push = navDirection >= 0
+                    val enter = slideInHorizontally(AppMotion.DefaultSpatialIntOffset) { w ->
+                        if (push) w / 4 else -w / 6
+                    } + fadeIn(AppMotion.DefaultEffectsFloat)
+                    val exit = slideOutHorizontally(AppMotion.DefaultSpatialIntOffset) { w ->
+                        if (push) -w / 6 else w / 4
+                    } + fadeOut(AppMotion.FastEffectsFloat)
+                    enter togetherWith exit
+                },
+                label = "universalImportRoute"
+            ) { route ->
+                when (route) {
+                    ImportRoute.SchoolPicker -> SchoolPickerStep(
+                        schools = schools,
+                        query = schoolQuery,
+                        onQueryChange = { schoolQuery = it },
+                        listState = schoolListState,
+                        lastSchoolId = state.lastImportedSchoolId,
+                        fallbackSchoolName = state.standaloneSchoolName,
+                        onClose = onDismiss,
+                        onOpenCustomPortal = { backStack.add(ImportRoute.CustomPortal) },
+                        onOpenAIImport = { backStack.add(ImportRoute.AIImport) },
+                        onOpenLicenses = { backStack.add(ImportRoute.Licenses) },
+                        onSelectSchool = { school ->
+                            if (school.isSelfSchool()) {
+                                onGoAppLogin?.invoke() ?: onDismiss()
+                                return@SchoolPickerStep
+                            }
+                            onRememberSchool(school.id)
+                            if (school.adapters.size == 1) {
+                                launchPortal(makeTarget(school, school.adapters.first()))
+                            } else {
+                                backStack.add(ImportRoute.AdapterPicker(school))
+                            }
                         }
-                        onRememberSchool(school.id)
-                        if (school.adapters.size == 1) {
-                            launchPortal(makeTarget(school, school.adapters.first()))
-                        } else {
-                            backStack.add(ImportRoute.AdapterPicker(school))
+                    )
+                    is ImportRoute.AdapterPicker -> SchoolAdapterPickerStep(
+                        school = route.school,
+                        onBack = ::popOrDismiss,
+                        onSelect = { target -> launchPortal(target) }
+                    )
+                    ImportRoute.CustomPortal -> CustomPortalSetupStep(
+                        genericTemplates = genericTemplates,
+                        onBack = ::popOrDismiss,
+                        onOpen = { target -> launchPortal(target) },
+                        onOpenAIImport = { backStack.add(ImportRoute.AIImport) }
+                    )
+                    ImportRoute.AIImport -> AIImportSetupStep(
+                        onBack = ::popOrDismiss,
+                        onParsed = { target, result ->
+                            backStack.add(ImportRoute.Preview(target, result))
                         }
-                    }
-                )
-                is ImportRoute.AdapterPicker -> SchoolAdapterPickerStep(
-                    school = route.school,
-                    onBack = ::popOrDismiss,
-                    onSelect = { target -> launchPortal(target) }
-                )
-                ImportRoute.CustomPortal -> CustomPortalSetupStep(
-                    genericTemplates = genericTemplates,
-                    onBack = ::popOrDismiss,
-                    onOpen = { target -> launchPortal(target) },
-                    onOpenAIImport = { backStack.add(ImportRoute.AIImport) }
-                )
-                ImportRoute.AIImport -> AIImportSetupStep(
-                    onBack = ::popOrDismiss,
-                    onParsed = { target, result ->
-                        backStack.add(ImportRoute.Preview(target, result))
-                    }
-                )
-                is ImportRoute.Preview -> UniversalImportPreviewStep(
-                    target = route.target,
-                    result = route.result,
-                    currentSemesterHasCourses = state.table?.courses?.isNotEmpty() == true,
-                    onBack = ::popOrDismiss,
-                    onTryAIImport = if (route.target.id == "ai-import") null else {
-                        { backStack.add(ImportRoute.AIImport) }
-                    },
-                    onConfirm = { semesterName, mode, monday, courses, detectedSchedule ->
-                        route.target.schoolId?.let(onRememberSchool)
-                        onConfirmImport(
-                            route.target.schoolName,
-                            semesterName,
-                            mode,
-                            monday,
-                            courses,
-                            detectedSchedule,
-                            route.target.schoolId
-                        )
-                        onDismiss()
-                    }
-                )
-                ImportRoute.Licenses -> OpenSourceLicensesScreen(onBack = ::popOrDismiss)
+                    )
+                    is ImportRoute.Preview -> UniversalImportPreviewStep(
+                        target = route.target,
+                        result = route.result,
+                        currentSemesterHasCourses = state.table?.courses?.isNotEmpty() == true,
+                        onBack = ::popOrDismiss,
+                        onTryAIImport = if (route.target.id == "ai-import") null else {
+                            { backStack.add(ImportRoute.AIImport) }
+                        },
+                        onConfirm = { semesterName, mode, monday, courses, detectedSchedule ->
+                            route.target.schoolId?.let(onRememberSchool)
+                            onConfirmImport(
+                                route.target.schoolName,
+                                semesterName,
+                                mode,
+                                monday,
+                                courses,
+                                detectedSchedule,
+                                route.target.schoolId
+                            )
+                            onDismiss()
+                        }
+                    )
+                    ImportRoute.Licenses -> OpenSourceLicensesScreen(onBack = ::popOrDismiss)
+                }
             }
         }
     }
@@ -224,6 +259,9 @@ private fun makeTarget(school: SchoolEntry, adapter: SchoolAdapterEntry): Univer
 @Composable
 private fun SchoolPickerStep(
     schools: List<SchoolEntry>,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    listState: LazyListState,
     lastSchoolId: String?,
     fallbackSchoolName: String?,
     onClose: () -> Unit,
@@ -232,7 +270,6 @@ private fun SchoolPickerStep(
     onOpenLicenses: () -> Unit,
     onSelectSchool: (SchoolEntry) -> Unit
 ) {
-    var query by remember { mutableStateOf("") }
     val trimmedQuery = query.trim()
 
     val filtered = remember(schools, query) {
@@ -251,9 +288,7 @@ private fun SchoolPickerStep(
             TopAppBar(
                 title = "导入课表",
                 navigationIcon = {
-                    IconButton(onClick = onClose) {
-                        Icon(Icons.Default.Close, "关闭", tint = MiuixTheme.colorScheme.onSurface)
-                    }
+                    AppCloseIconButton(onClick = onClose, contentDescription = "关闭")
                 },
                 scrollBehavior = scrollBehavior
             )
@@ -261,6 +296,7 @@ private fun SchoolPickerStep(
     ) { padding ->
         ResponsiveWidthBox(modifier = Modifier.padding(padding).fillMaxSize()) {
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .nestedScroll(scrollBehavior.nestedScrollConnection)
@@ -271,7 +307,7 @@ private fun SchoolPickerStep(
                 item {
                     AppTextField(
                         value = query,
-                        onValueChange = { query = it },
+                        onValueChange = onQueryChange,
                         placeholder = "搜索学校名、拼音或首字母",
                         leadingIcon = {
                             Icon(
@@ -1251,5 +1287,172 @@ private fun UniversalImportPreviewStep(
                 showDatePicker = false
             }
         )
+    }
+}
+
+/**
+ * Campus-mode AI batch course import overlay: reuses [AIImportSetupStep] and appends selected
+ * courses as [TimetableEdit] entries onto the current semester without overwriting synced courses.
+ */
+@Composable
+fun CampusAIImportDialog(
+    state: UiState,
+    onSaveEdits: (Timetable, List<TimetableEdit>) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val scope = state.baseTable ?: return
+    var preview by remember { mutableStateOf<Pair<UniversalImportTarget, UniversalImportResult>?>(null) }
+
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        ApplyDialogTransition()
+        BackHandler {
+            if (preview != null) preview = null else onDismiss()
+        }
+        Surface(Modifier.fillMaxSize(), color = MiuixTheme.colorScheme.surface) {
+            AnimatedContent(
+                targetState = preview,
+                transitionSpec = {
+                    val push = targetState != null
+                    val enter = slideInHorizontally(AppMotion.DefaultSpatialIntOffset) { w ->
+                        if (push) w / 4 else -w / 6
+                    } + fadeIn(AppMotion.DefaultEffectsFloat)
+                    val exit = slideOutHorizontally(AppMotion.DefaultSpatialIntOffset) { w ->
+                        if (push) -w / 6 else w / 4
+                    } + fadeOut(AppMotion.FastEffectsFloat)
+                    enter togetherWith exit
+                },
+                label = "campusAiImportRoute"
+            ) { currentPreview ->
+                if (currentPreview == null) {
+                    AIImportSetupStep(
+                        onBack = onDismiss,
+                        onParsed = { target, result -> preview = target to result }
+                    )
+                } else {
+                    val courses = remember(currentPreview.second) { currentPreview.second.toCourses() }
+                    val blocks = remember(courses) { courseBlocksFrom(courses) }
+                    val selectedIds = remember(blocks) {
+                        mutableStateListOf<String>().apply { addAll(blocks.map { it.id }) }
+                    }
+                    val scrollBehavior = MiuixScrollBehavior()
+                    Scaffold(
+                        topBar = {
+                            TopAppBar(
+                                title = "确认叠加导入",
+                                navigationIcon = { AppBackIconButton(onClick = { preview = null }) },
+                                actions = {
+                                    AppConfirmIconButton(
+                                        enabled = selectedIds.isNotEmpty() && !state.busy,
+                                        contentDescription = "确认导入",
+                                        onClick = {
+                                            val chosen = blocks.filter { it.id in selectedIds }
+                                            val newEdits = chosen.map { block ->
+                                                val weeks = block.weeks.sorted()
+                                                val isContiguous = weeks.isNotEmpty() && weeks.size == weeks.last() - weeks.first() + 1
+                                                TimetableEdit(
+                                                    id = java.util.UUID.randomUUID().toString(),
+                                                    kind = EditKind.ADD,
+                                                    added = ManualCourse(
+                                                        name = block.name.trim(),
+                                                        teacher = block.teacher.trim(),
+                                                        room = block.room.trim(),
+                                                        days = listOf(block.day),
+                                                        start = block.start,
+                                                        end = block.end,
+                                                        firstWeek = weeks.firstOrNull() ?: 1,
+                                                        lastWeek = weeks.lastOrNull() ?: 1,
+                                                        weekList = if (isContiguous || weeks.isEmpty()) null else weeks
+                                                    )
+                                                )
+                                            }
+                                            if (newEdits.isNotEmpty()) {
+                                                onSaveEdits(scope, state.edits + newEdits)
+                                            }
+                                            onDismiss()
+                                        }
+                                    )
+                                },
+                                scrollBehavior = scrollBehavior
+                            )
+                        }
+                    ) { padding ->
+                        ResponsiveWidthBox(modifier = Modifier.padding(padding).fillMaxSize()) {
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                item {
+                                    ContentCard(modifier = Modifier.fillMaxWidth()) {
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            CardHeader(
+                                                title = "叠加到当前课表",
+                                                icon = Icons.Default.AutoAwesome,
+                                                tint = MiuixTheme.colorScheme.primary
+                                            )
+                                            Text(
+                                                "已勾选 ${selectedIds.size} / ${blocks.size} 条课程，导入后将作为本地修改叠加到当前学期，教务刷新不会丢失，也可在「我的课表修改」中撤销。",
+                                                style = MiuixTheme.textStyles.footnote1,
+                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                            )
+                                        }
+                                    }
+                                }
+                                itemsIndexed(blocks, key = { idx, block -> "${block.id}-$idx" }) { idx, block ->
+                                    val checked = block.id in selectedIds
+                                    Surface(
+                                        onClick = {
+                                            if (checked) selectedIds.remove(block.id) else selectedIds.add(block.id)
+                                        },
+                                        shape = groupedItemShape(idx, blocks.size),
+                                        color = MiuixTheme.colorScheme.surfaceContainer,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Check,
+                                                contentDescription = null,
+                                                tint = if (checked) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.outline.copy(alpha = 0.4f),
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                            ) {
+                                                Text(
+                                                    block.name,
+                                                    style = MiuixTheme.textStyles.body1,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = MiuixTheme.colorScheme.onSurface
+                                                )
+                                                Text(
+                                                    "周${block.weekdayLabel} ${block.periodText} · ${block.weeksText}",
+                                                    style = MiuixTheme.textStyles.footnote1,
+                                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                                )
+                                                val detail = listOf(block.teacher, block.room).filter { it.isNotBlank() }.joinToString(" · ")
+                                                if (detail.isNotBlank()) {
+                                                    Text(detail, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                item { Spacer(Modifier.height(16.dp)) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

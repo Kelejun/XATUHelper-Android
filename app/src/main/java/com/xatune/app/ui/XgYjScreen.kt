@@ -420,6 +420,7 @@ private fun XgYjLoginView(
     }
 
     LazyColumn(
+        state = rememberPersistedLazyListState("xgyj:login"),
         modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
         contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -562,6 +563,7 @@ private fun XgYjHomeTab(
         modifier = Modifier.fillMaxSize()
     ) {
         LazyColumn(
+            state = rememberPersistedLazyListState("xgyj:overview"),
             modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -736,6 +738,7 @@ private fun XgYjScoreTab(
         modifier = Modifier.fillMaxSize()
     ) {
         LazyColumn(
+            state = rememberPersistedLazyListState("xgyj:overview"),
             modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -935,6 +938,7 @@ private fun XgYjActivitiesTab(
             modifier = Modifier.weight(1f).fillMaxWidth()
         ) {
             LazyColumn(
+                state = rememberPersistedLazyListState("xgyj:activities"),
                 modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)

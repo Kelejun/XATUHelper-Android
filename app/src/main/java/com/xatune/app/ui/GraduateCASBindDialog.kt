@@ -56,12 +56,7 @@ fun GraduateCASBindSheet(
         dismissEnabled = !submitting,
         sheetTestTag = "graduateCasBindSheet",
         headerActions = { sheet ->
-            AppTextActionButton(onClick = sheet.dismiss, enabled = !submitting) {
-                Text(
-                    "取消",
-                    color = if (!submitting) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.disabledOnSurface
-                )
-            }
+            AppCloseIconButton(onClick = sheet.dismiss, enabled = !submitting, contentDescription = "取消")
         },
         footer = { sheet ->
             AppPrimaryButton(

@@ -1,0 +1,115 @@
+package com.xatune.app
+
+import androidx.compose.ui.graphics.Color
+import com.xatune.app.data.AppColorSource
+import com.xatune.app.data.AppPaletteStyle
+import com.xatune.app.data.AppThemeConfig
+import com.xatune.app.data.AppThemePresets
+import com.xatune.app.ui.harmonizeMonetSurfaceHierarchy
+import com.xatune.app.ui.toMiuixPaletteStyle
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
+import top.yukonga.miuix.kmp.theme.darkColorScheme
+import top.yukonga.miuix.kmp.theme.lightColorScheme
+
+class ThemeColorTest {
+    @Test
+    fun defaultConfigRespectsSdkVersion() {
+        val api31 = AppThemeConfig.defaultForSdk(31)
+        assertEquals(AppColorSource.SYSTEM, api31.source)
+        assertEquals(AppPaletteStyle.TONAL_SPOT, api31.paletteStyle)
+
+        val api28 = AppThemeConfig.defaultForSdk(28)
+        assertEquals(AppColorSource.PRESET, api28.source)
+        assertEquals(AppPaletteStyle.TONAL_SPOT, api28.paletteStyle)
+    }
+
+    @Test
+    fun normalizationFallsBackOnOlderSdk() {
+        val raw = AppThemeConfig(
+            source = AppColorSource.SYSTEM,
+            seedArgb = 0x00315DA8,
+            paletteStyle = AppPaletteStyle.VIBRANT
+        )
+        val normalized = raw.normalized(supportsSystemDynamic = false)
+        assertEquals(AppColorSource.PRESET, normalized.source)
+        assertEquals(0xFF315DA8.toInt(), normalized.seedArgb)
+        assertEquals(AppPaletteStyle.VIBRANT, normalized.paletteStyle)
+    }
+
+    @Test
+    fun wireParsingHandlesUnknownAndLegacyValues() {
+        assertEquals(AppColorSource.SYSTEM, AppColorSource.fromWire("unknown", supportsSystemDynamic = true))
+        assertEquals(AppColorSource.PRESET, AppColorSource.fromWire("system", supportsSystemDynamic = false))
+        assertEquals(AppColorSource.CUSTOM, AppColorSource.fromWire("custom", supportsSystemDynamic = false))
+        assertEquals(AppPaletteStyle.TONAL_SPOT, AppPaletteStyle.fromWire("invalid"))
+        assertEquals(AppPaletteStyle.EXPRESSIVE, AppPaletteStyle.fromWire("expressive"))
+        assertEquals(ThemePaletteStyle.TonalSpot, AppPaletteStyle.TONAL_SPOT.toMiuixPaletteStyle())
+        assertEquals(ThemePaletteStyle.Vibrant, AppPaletteStyle.VIBRANT.toMiuixPaletteStyle())
+    }
+
+    @Test
+    fun lightSurfaceIsNotPureWhiteAndDiffersFromCards() {
+        val raw = lightColorScheme(
+            primary = Color(AppThemePresets.defaultSeedArgb),
+            secondaryContainer = Color(0xFFDDE5F7),
+            surface = Color(0xFFFDFDFF),
+            surfaceContainer = Color(0xFFF7F7FA),
+            surfaceContainerHigh = Color(0xFFECEFF6),
+            surfaceContainerHighest = Color(0xFFE3E7F1)
+        )
+        val mapped = harmonizeMonetSurfaceHierarchy(raw, dark = false)
+
+        val surfaceDistFromWhite = colorDistance(mapped.surface, Color.White)
+        assertTrue("Light canvas surface should be tinted, not pure white (dist=$surfaceDistFromWhite)", surfaceDistFromWhite > 0.08f)
+        assertTrue("Cards should be brighter than canvas surface", luminance(mapped.surfaceContainer) > luminance(mapped.surface))
+        assertEquals(mapped.surface, mapped.background)
+    }
+
+    @Test
+    fun darkSurfaceAndCardsPreserveHierarchy() {
+        val raw = darkColorScheme(
+            primary = Color(0xFFACC7FF),
+            secondaryContainer = Color(0xFF3D4758),
+            background = Color(0xFF101318),
+            surface = Color(0xFF101318),
+            surfaceContainer = Color(0xFF1B1F27),
+            surfaceContainerHigh = Color(0xFF262A33),
+            surfaceContainerHighest = Color(0xFF313640)
+        )
+        val mapped = harmonizeMonetSurfaceHierarchy(raw, dark = true)
+        assertTrue("Dark cards should be lighter than dark canvas", luminance(mapped.surfaceContainer) > luminance(mapped.surface))
+        assertEquals(mapped.surface, mapped.background)
+    }
+
+    @Test
+    fun secondaryContainerIsNotCollapsedToNeutralCardColor() {
+        val raw = lightColorScheme(
+            primary = Color(0xFFD85C8A),
+            primaryContainer = Color(0xFFFFD8E4),
+            secondaryContainer = Color(0xFFF0EDF0),
+            surfaceContainer = Color(0xFFF0EDF0),
+            surfaceContainerHigh = Color(0xFFE8E2E6)
+        )
+        val mapped = harmonizeMonetSurfaceHierarchy(raw, dark = false)
+        assertNotEquals(mapped.surfaceContainer, mapped.secondaryContainer)
+        assertTrue(colorDistance(mapped.secondaryContainer, mapped.surfaceContainer) > 0.04f)
+    }
+
+    @Test
+    fun presetSummaryLabelNeverContainsMonetKeyword() {
+        for (source in AppColorSource.entries) {
+            for (style in AppPaletteStyle.entries) {
+                val label = AppThemeConfig(source, AppThemePresets.defaultSeedArgb, style).summaryLabel()
+                assertTrue("Label should not mention Monet: $label", !label.contains("莫奈") && !label.contains("monet", ignoreCase = true))
+            }
+        }
+    }
+
+    private fun luminance(c: Color): Float = 0.2126f * c.red + 0.7152f * c.green + 0.0722f * c.blue
+    private fun colorDistance(a: Color, b: Color): Float =
+        kotlin.math.abs(a.red - b.red) + kotlin.math.abs(a.green - b.green) + kotlin.math.abs(a.blue - b.blue)
+}

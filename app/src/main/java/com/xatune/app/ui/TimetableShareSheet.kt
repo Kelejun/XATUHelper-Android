@@ -166,7 +166,7 @@ fun TimetableShareDialog(
         onDismissRequest = onDismiss,
         skipPartiallyExpanded = true,
         headerActions = { sheet ->
-            AppTextActionButton(onClick = sheet.dismiss) { Text("完成") }
+            AppCloseIconButton(onClick = sheet.dismiss, contentDescription = "完成")
         }
     ) { _ ->
         Column(
@@ -174,11 +174,7 @@ fun TimetableShareDialog(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
                 // 二维码卡片区
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MiuixTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                ContentCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -186,6 +182,11 @@ fun TimetableShareDialog(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
+                        CardHeader(
+                            title = "课表二维码",
+                            icon = Icons.Default.QrCode2,
+                            tint = MiuixTheme.colorScheme.primary
+                        )
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             val displayName = nickname.trim()
                             Text(

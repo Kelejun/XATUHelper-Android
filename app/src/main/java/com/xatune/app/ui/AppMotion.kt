@@ -5,6 +5,7 @@ import android.os.Build
 import android.view.WindowManager
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,6 +13,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -32,6 +34,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
@@ -50,8 +53,71 @@ object AppMotion {
     val FastSpatialFloat: FiniteAnimationSpec<Float> = spring(dampingRatio = 0.86f, stiffness = 520f)
     val DefaultSpatialFloat: FiniteAnimationSpec<Float> = spring(dampingRatio = 0.88f, stiffness = 380f)
     val DefaultSpatialIntSize: FiniteAnimationSpec<IntSize> = spring(dampingRatio = 0.9f, stiffness = 380f)
+    val DefaultSpatialIntOffset: FiniteAnimationSpec<IntOffset> = spring(dampingRatio = 0.9f, stiffness = 380f)
     val DefaultEffectsFloat: FiniteAnimationSpec<Float> = tween(180, easing = Easing)
     val FastEffectsFloat: FiniteAnimationSpec<Float> = tween(120, easing = Easing)
+}
+
+/**
+ * Retains scroll positions across secondary page navigation so returning to a parent page
+ * restores its prior scroll offset while popping a child page clears the child's entry.
+ */
+class ScrollPositionStore {
+    private val lazyPositions = mutableMapOf<String, Pair<Int, Int>>()
+    private val scrollValues = mutableMapOf<String, Int>()
+
+    fun getLazy(key: String): Pair<Int, Int> = lazyPositions[key] ?: (0 to 0)
+    fun saveLazy(key: String, index: Int, offset: Int) {
+        lazyPositions[key] = index to offset
+    }
+
+    fun getScroll(key: String): Int = scrollValues[key] ?: 0
+    fun saveScroll(key: String, value: Int) {
+        scrollValues[key] = value
+    }
+
+    fun clear(key: String) {
+        lazyPositions.remove(key)
+        scrollValues.remove(key)
+    }
+
+    fun clearPrefix(prefix: String) {
+        lazyPositions.keys.removeAll { it.startsWith(prefix) }
+        scrollValues.keys.removeAll { it.startsWith(prefix) }
+    }
+}
+
+val LocalScrollPositionStore = staticCompositionLocalOf { ScrollPositionStore() }
+
+@Composable
+internal fun rememberPersistedLazyListState(key: String): LazyListState {
+    val store = LocalScrollPositionStore.current
+    val initial = remember(store, key) { store.getLazy(key) }
+    val state = remember(store, key) {
+        LazyListState(
+            firstVisibleItemIndex = initial.first,
+            firstVisibleItemScrollOffset = initial.second
+        )
+    }
+    DisposableEffect(store, key, state) {
+        onDispose {
+            store.saveLazy(key, state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset)
+        }
+    }
+    return state
+}
+
+@Composable
+internal fun rememberPersistedScrollState(key: String): ScrollState {
+    val store = LocalScrollPositionStore.current
+    val initial = remember(store, key) { store.getScroll(key) }
+    val state = remember(store, key) { ScrollState(initial = initial) }
+    DisposableEffect(store, key, state) {
+        onDispose {
+            store.saveScroll(key, state.value)
+        }
+    }
+    return state
 }
 
 /**

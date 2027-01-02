@@ -55,6 +55,7 @@ internal fun HomeScreen(
     onAcademic: (String) -> Unit,
     campus: CampusState,
     onAddCourse: (() -> Unit)? = null,
+    onAIImportCourses: (() -> Unit)? = null,
     onOpenTimetableSettings: (() -> Unit)? = null,
     onImportTimetable: (() -> Unit)? = null,
     onEditScheduleItem: ((ScheduleItem?, ScheduleItemKind) -> Unit)? = null,
@@ -292,6 +293,7 @@ internal fun HomeScreen(
                 onOpenDeadlines = { onOpenSchedule(ScheduleDisplayMode.DEADLINES) },
                 onEditScheduleItem = onEditScheduleItem,
                 onAddCourse = onAddCourse,
+                onAIImportCourses = onAIImportCourses,
                 onToggleCheck = ::toggleHomeDdl
             )
 
@@ -697,7 +699,7 @@ private fun HomeTodayScheduleCard(
     onToggleCheck: (ScheduleItem) -> Unit
 ) {
     val fmt = remember { DateTimeFormatter.ofPattern("HH:mm") }
-    ContentCard(modifier = modifier) {
+    ContentCard(modifier = modifier, onClick = onOpenTimetable) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -709,16 +711,13 @@ private fun HomeTodayScheduleCard(
                 icon = Icons.Default.CalendarToday,
                 tint = CampusSemanticColors.course(dark),
                 trailingText = "周${weekdayLabelFor(shownDate.dayOfWeek.value)}",
-                showChevron = true,
-                onClick = onOpenTimetable
+                showChevron = true
             )
 
             if (pinnedItems.isEmpty() && timelineEntries.isEmpty()) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable(onClick = onOpenTimetable)
                         .padding(vertical = 18.dp, horizontal = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -865,17 +864,19 @@ private fun HomeUpcomingDeadlinesCard(
     onOpenDeadlines: () -> Unit,
     onEditScheduleItem: ((ScheduleItem?, ScheduleItemKind) -> Unit)?,
     onAddCourse: (() -> Unit)?,
+    onAIImportCourses: (() -> Unit)? = null,
     onToggleCheck: (ScheduleItem) -> Unit
 ) {
     val hasOverdue = overdueCount > 0
     val headerTint = if (hasOverdue) CampusSemanticColors.overdue(dark) else CampusSemanticColors.deadline(dark)
     val totalUrgent = overdueCount + urgentCount
     var showAddMenu by remember { mutableStateOf(false) }
-    val showQuickAdd = onEditScheduleItem != null || onAddCourse != null
+    val showQuickAdd = onEditScheduleItem != null || onAddCourse != null || onAIImportCourses != null
 
     ContentCard(
         modifier = modifier,
-        tint = if (hasOverdue) CampusSemanticColors.overdue(dark) else null
+        tint = if (hasOverdue) CampusSemanticColors.overdue(dark) else null,
+        onClick = onOpenDeadlines
     ) {
         Column(
             modifier = Modifier
@@ -889,7 +890,7 @@ private fun HomeUpcomingDeadlinesCard(
                 tint = headerTint,
                 badgeText = if (totalUrgent > 0) totalUrgent.toString() else null,
                 badgeColor = headerTint,
-                onClick = onOpenDeadlines,
+                showChevron = true,
                 trailingContent = if (showQuickAdd) {
                     {
                         Box {
@@ -908,48 +909,15 @@ private fun HomeUpcomingDeadlinesCard(
                                     )
                                 }
                             }
-                            AppDropdownMenu(
+                            CampusQuickAddMenu(
                                 expanded = showAddMenu,
-                                onDismissRequest = { showAddMenu = false }
-                            ) {
-                                onEditScheduleItem?.let { editSchedule ->
-                                    AppDropdownMenuItem(
-                                        text = "添加作业 / 待办",
-                                        leadingIcon = { Icon(Icons.Default.Checklist, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.onSurface) },
-                                        onClick = {
-                                            showAddMenu = false
-                                            editSchedule(null, ScheduleItemKind.HOMEWORK)
-                                        }
-                                    )
-                                    AppDropdownMenuItem(
-                                        text = "添加日程",
-                                        leadingIcon = { Icon(Icons.Default.CalendarToday, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.onSurface) },
-                                        onClick = {
-                                            showAddMenu = false
-                                            editSchedule(null, ScheduleItemKind.EVENT)
-                                        }
-                                    )
-                                    AppDropdownMenuItem(
-                                        text = "添加自定义考试",
-                                        leadingIcon = { Icon(Icons.Default.Description, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.onSurface) },
-                                        onClick = {
-                                            showAddMenu = false
-                                            editSchedule(null, ScheduleItemKind.CUSTOM_EXAM)
-                                        }
-                                    )
-                                }
-                                onAddCourse?.let { addCourse ->
-                                    if (onEditScheduleItem != null) HorizontalDivider(color = MiuixTheme.colorScheme.dividerLine)
-                                    AppDropdownMenuItem(
-                                        text = "手动添加课程",
-                                        leadingIcon = { Icon(Icons.Default.School, null, Modifier.size(18.dp), tint = MiuixTheme.colorScheme.onSurface) },
-                                        onClick = {
-                                            showAddMenu = false
-                                            addCourse()
-                                        }
-                                    )
-                                }
-                            }
+                                onDismiss = { showAddMenu = false },
+                                canEditTimetable = onAddCourse != null || onAIImportCourses != null,
+                                onAddHomework = { onEditScheduleItem?.invoke(null, ScheduleItemKind.HOMEWORK) },
+                                onAddEvent = { onEditScheduleItem?.invoke(null, ScheduleItemKind.EVENT) },
+                                onAddManualCourse = onAddCourse,
+                                onAIImportCourses = onAIImportCourses
+                            )
                         }
                     }
                 } else {

@@ -68,13 +68,11 @@ fun CampusNoticeSubscriptionsScreen(
                     }
                 },
                 actions = {
-                    AppTextActionButton(onClick = { finish() }) {
-                        Text(
-                            "完成",
-                            fontWeight = FontWeight.SemiBold,
-                            color = MiuixTheme.colorScheme.primary
-                        )
-                    }
+                    AppConfirmIconButton(
+                        onClick = { finish() },
+                        contentDescription = "完成",
+                        modifier = Modifier.padding(end = 8.dp)
+                    )
                 },
                 scrollBehavior = scrollBehavior
             )

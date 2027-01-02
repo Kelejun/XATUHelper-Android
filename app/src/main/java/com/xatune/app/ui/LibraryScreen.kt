@@ -354,6 +354,7 @@ fun LibraryScreen(
                                 modifier = Modifier.fillMaxSize()
                             ) {
                                 LazyColumn(
+                                    state = rememberPersistedLazyListState("library:home"),
                                     modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
                                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
                                     verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -656,6 +657,7 @@ fun LibraryScreen(
                                     }
                                     else -> {
                                         LazyColumn(
+                                            state = rememberPersistedLazyListState("library:search"),
                                             modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
                                             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
                                             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -750,6 +752,7 @@ fun LibraryScreen(
                                 }
                                 else -> {
                                     LazyColumn(
+                                        state = rememberPersistedLazyListState("library:loans"),
                                         modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
                                         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                                         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -891,6 +894,7 @@ fun LibraryScreen(
                                 }
                                 else -> {
                                     LazyColumn(
+                                        state = rememberPersistedLazyListState("library:loans"),
                                         modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
                                         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                                         verticalArrangement = Arrangement.spacedBy(10.dp)

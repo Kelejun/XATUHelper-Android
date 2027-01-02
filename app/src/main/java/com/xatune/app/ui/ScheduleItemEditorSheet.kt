@@ -293,18 +293,17 @@ fun ScheduleItemEditorSheet(
                 }
             } else {
                 if (normalizedEditing != null && isEditing) {
-                    TextButton(
-                        text = "取消",
+                    AppCloseIconButton(
                         onClick = {
                             scope.hideKeyboard()
                             isEditing = false
-                        }
+                        },
+                        contentDescription = "取消"
                     )
                 }
-                TextButton(
-                    text = "保存",
+                AppConfirmIconButton(
                     enabled = canSave,
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    contentDescription = "保存",
                     onClick = {
                         scope.hideKeyboard()
                         val now = System.currentTimeMillis()
@@ -457,87 +456,96 @@ fun ScheduleItemEditorSheet(
             }
         }
 
-        if (orderedKindOptions.size > 1) {
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                items(orderedKindOptions, key = { it.name }) { option ->
-                    SemanticFilterPill(
-                        label = option.label,
-                        selected = kind == option,
-                        tint = scheduleKindAccent(option),
-                        harmonize = false,
-                        leadingIcon = scheduleKindIcon(option),
-                        onClick = {
-                            if (kind != option) {
-                                val oldWasExam = kind == ScheduleItemKind.CUSTOM_EXAM
-                                kind = option
-                                if (option == ScheduleItemKind.CUSTOM_EXAM && !oldWasExam && normalizedEditing == null) {
-                                    endMillis = startMillis + 2 * 3_600_000L
-                                }
-                                if (option.isDeadlineBased && normalizedEditing == null && !hasDeadline) {
-                                    hasDeadline = true
-                                }
-                                if (option == ScheduleItemKind.ONLINE_STUDY && normalizedEditing == null) {
-                                    hasTaskCount = true
-                                }
-                            }
-                        }
-                    )
-                }
-            }
-        }
-
-        AppTextField(
-            value = title,
-            onValueChange = { title = it },
-            label = if (kind == ScheduleItemKind.CUSTOM_EXAM || kind == ScheduleItemKind.ONLINE_EXAM) "考试名称" else "标题",
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth().testTag("scheduleTitleInput")
-        )
-
-        if (kind.isDeadlineBased) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                AppTextField(
-                    value = courseName,
-                    onValueChange = { courseName = it },
-                    label = "关联课程（可选）",
-                    singleLine = true,
-                    trailingIcon = {
-                        if (rankedCourses.isNotEmpty()) {
-                            IconButton(onClick = { showCoursePicker = true }) {
-                                Icon(
-                                    Icons.AutoMirrored.Filled.FormatListBulleted,
-                                    "选择课程",
-                                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                                )
-                            }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth().testTag("scheduleCourseInput")
+        ContentCard(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                CardHeader(
+                    title = "基本信息",
+                    icon = scheduleKindIcon(kind),
+                    tint = scheduleKindAccent(kind)
                 )
-                if (rankedCourses.isNotEmpty()) {
+                if (orderedKindOptions.size > 1) {
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        items(rankedCourses.take(6), key = { it }) { candidate ->
-                            AppFilterChip(
-                                selected = courseName.trim().equals(candidate, ignoreCase = true),
+                        items(orderedKindOptions, key = { it.name }) { option ->
+                            SemanticFilterPill(
+                                label = option.label,
+                                selected = kind == option,
+                                tint = scheduleKindAccent(option),
+                                harmonize = false,
+                                leadingIcon = scheduleKindIcon(option),
                                 onClick = {
-                                    courseName = if (courseName.trim().equals(candidate, ignoreCase = true)) "" else candidate
-                                },
-                                label = candidate
+                                    if (kind != option) {
+                                        val oldWasExam = kind == ScheduleItemKind.CUSTOM_EXAM
+                                        kind = option
+                                        if (option == ScheduleItemKind.CUSTOM_EXAM && !oldWasExam && normalizedEditing == null) {
+                                            endMillis = startMillis + 2 * 3_600_000L
+                                        }
+                                        if (option.isDeadlineBased && normalizedEditing == null && !hasDeadline) {
+                                            hasDeadline = true
+                                        }
+                                        if (option == ScheduleItemKind.ONLINE_STUDY && normalizedEditing == null) {
+                                            hasTaskCount = true
+                                        }
+                                    }
+                                }
                             )
                         }
-                        item(key = "__all__") {
-                            AppFilterChip(
-                                selected = false,
-                                onClick = { showCoursePicker = true },
-                                label = "全部 (${rankedCourses.size})"
-                            )
+                    }
+                }
+
+                AppTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = if (kind == ScheduleItemKind.CUSTOM_EXAM || kind == ScheduleItemKind.ONLINE_EXAM) "考试名称" else "标题",
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("scheduleTitleInput")
+                )
+
+                if (kind.isDeadlineBased) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AppTextField(
+                            value = courseName,
+                            onValueChange = { courseName = it },
+                            label = "关联课程（可选）",
+                            singleLine = true,
+                            trailingIcon = {
+                                if (rankedCourses.isNotEmpty()) {
+                                    IconButton(onClick = { showCoursePicker = true }) {
+                                        Icon(
+                                            Icons.AutoMirrored.Filled.FormatListBulleted,
+                                            "选择课程",
+                                            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                        )
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().testTag("scheduleCourseInput")
+                        )
+                        if (rankedCourses.isNotEmpty()) {
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                items(rankedCourses.take(6), key = { it }) { candidate ->
+                                    AppFilterChip(
+                                        selected = courseName.trim().equals(candidate, ignoreCase = true),
+                                        onClick = {
+                                            courseName = if (courseName.trim().equals(candidate, ignoreCase = true)) "" else candidate
+                                        },
+                                        label = candidate
+                                    )
+                                }
+                                item(key = "__all__") {
+                                    AppFilterChip(
+                                        selected = false,
+                                        onClick = { showCoursePicker = true },
+                                        label = "全部 (${rankedCourses.size})"
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -546,6 +554,11 @@ fun ScheduleItemEditorSheet(
 
         ContentCard(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                CardHeader(
+                    title = "时间安排",
+                    icon = Icons.Default.Schedule,
+                    tint = scheduleKindAccent(kind)
+                )
                 when (kind) {
                     ScheduleItemKind.EVENT -> {
                         Row(
